@@ -1,4 +1,5 @@
 .remember/
+.playwright-mcp/
 .env
 .venv/
 __pycache__/
