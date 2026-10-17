@@ -157,3 +157,24 @@ def test_malformed_topup_question_does_not_wipe_module():
     kit = build_assessment(LLMClient(FakeBackend([reply(short), OK, reply(thin), reply(thin), reply(thin), reply(junk), OK])), sk, req)
     m2 = kit["modules"][1]
     assert len(m2["tasks"]) == 1 and m2["errors"]
+
+
+def test_multiline_code_is_not_flagged_as_one_line():
+    ok = q("Зн1", 'Что выведет код?\n\nx = 10\nif x > 5:\n    print("a")\nelse:\n    print("b")')
+    errs = check_module_assessment({"questions": [ok, q("Зн1", "в2")], "tasks": [task(["Зн1"])]}, ["Зн1"], True)
+    assert not any("в одну строку" in e for e in errs)
+
+
+def test_numbered_options_are_rejected():
+    bad = q("Зн1", "в1", opts=["1. а", "2. б", "3. в", "4. г"])
+    assert any("нумеруются" in e for e in check_module_assessment({"questions": [bad, q("Зн1", "в2")], "tasks": [task(["Зн1"])]}, ["Зн1"], True))
+
+
+def test_task_without_outcomes_does_not_wipe_module():
+    sk, req = skeleton()
+    broken = dict(task(["Зн1"]))
+    del broken["outcomeIds"]
+    bad = {"questions": [q("Зн1", "в1"), q("Зн1", "в2")], "tasks": [task(["Зн1"]), broken]}
+    kit = build_assessment(LLMClient(FakeBackend([reply(bad)] * 3 + [reply(M2), OK])), sk, req)
+    m1 = kit["modules"][0]
+    assert len(m1["questions"]) == 2 and len(m1["tasks"]) == 1 and m1["errors"]

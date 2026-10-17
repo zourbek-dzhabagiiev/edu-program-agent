@@ -12,7 +12,8 @@ JUNK_OPTIONS = {"answer", "ответ", "option", "вариант", "прави�
 JUNK_PATTERN = re.compile(r"^(вариант|option|ответ)\s*[a-dа-г1-4]?$")
 
 
-ONE_LINE_CODE = re.compile(r";\s*(if|for|while|else|elif|def|print|return)\b|:\s*print\([^)]*\)\s*else\b")
+ONE_LINE_CODE = re.compile(r";[ \t]*(if|for|while|else|elif|def|print|return)\b|:[ \t]*print\([^)\n]*\)[ \t]*;?[ \t]*else\b")
+NUMBERED_OPTION = re.compile(r"^\s*\d+\s*[.)]\s")
 
 
 def well_formed_question(q: Any, valid: set) -> bool:
@@ -57,6 +58,8 @@ def check_module_assessment(data: Dict[str, Any], outcome_ids: List[str], needs_
             errors.append(f"{where}: нужно ровно 4 непустых разных варианта")
         if ONE_LINE_CODE.search(text):
             errors.append(f"{where}: код в условии записан в одну строку через «;»: перепиши его в несколько строк с отступами")
+        if any(NUMBERED_OPTION.match(o) for o in opts):
+            errors.append(f"{where}: варианты не нумеруются, номер или букву добавит система")
         if any(_junk(o) for o in opts):
             errors.append(f"{where}: в вариантах служебное или шаблонное слово (answer, ответ, вариант, «все перечисленное»)")
         ans = q.get("answer")

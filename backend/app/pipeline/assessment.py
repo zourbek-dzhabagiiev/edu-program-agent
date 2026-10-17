@@ -52,6 +52,15 @@ def _brief(sk: Skeleton, m: Module, request: Request, outcome_ids: List[str], ma
     return "\n".join(lines)
 
 
+def _task_ok(t: Any) -> bool:
+    return bool(
+        isinstance(t, dict) and str(t.get("title") or "").strip() and str(t.get("description") or "").strip()
+        and isinstance(t.get("outcomeIds"), list) and t["outcomeIds"]
+        and isinstance(t.get("criteria"), list) and t["criteria"]
+        and all(isinstance(c, dict) and str(c.get("text") or "").strip() for c in t["criteria"])
+    )
+
+
 def _finalize(m: Module, data: Dict[str, Any], flags: Dict[str, str]) -> Dict[str, Any]:
     questions = []
     valid = set(_module_outcomes(m))
@@ -65,7 +74,8 @@ def _finalize(m: Module, data: Dict[str, Any], flags: Dict[str, str]) -> Dict[st
                           **({"review": flags[f"q{i}"]} if f"q{i}" in flags else {})})
     tasks = []
     topic_ids = {t.id for t in m.topics}
-    for i, t in enumerate(data.get("tasks", []), 1):
+    well_formed_tasks = [t for t in data.get("tasks", []) if _task_ok(t)]
+    for i, t in enumerate(well_formed_tasks, 1):
         weights = [max(1, int(c.get("weight") or 1)) for c in t["criteria"]]
         points = apportion(100, [float(w) for w in weights])
         tasks.append({"id": f"{m.id}-z{i}", "title": t["title"].strip(), "description": t["description"].strip(),
