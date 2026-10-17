@@ -15,8 +15,14 @@ export const STEPS: { id: StepId; title: string; executor: Executor }[] = [
 ];
 
 export const TEMPLATE_NAMES: Record<TemplateId, string> = {
-  dpp_pk: 'ДПП ПК',
-  dop: 'ДОП',
+  dpp_pk: 'Повышение квалификации',
+  dop: 'Общеразвивающая программа',
+};
+
+/** Названия с титульных листов образцов АЦР. */
+export const TEMPLATE_FULL_NAMES: Record<TemplateId, string> = {
+  dpp_pk: 'Дополнительная профессиональная программа повышения квалификации',
+  dop: 'Дополнительная общеобразовательная общеразвивающая программа',
 };
 
 export type OutcomeKind = 'knowledge' | 'ability' | 'skill';
@@ -105,12 +111,20 @@ export interface Checks {
 }
 
 export type SourceStatus = 'confirmed' | 'unconfirmed' | 'missing';
+/** Решение методиста по источнику, который агент не смог подтвердить. */
+export type SourceDecision = 'verified' | 'keep' | 'exclude';
+
 export interface Source {
   id: string;
   title: string;
   note: string;
   status: SourceStatus;
+  decision?: SourceDecision;
 }
+
+/** Источники, по которым методист ещё не принял решение. */
+export const pendingSources = (sources: Source[]): Source[] =>
+  sources.filter((s) => s.status !== 'confirmed' && !s.decision);
 
 export interface Report {
   sources: Source[];

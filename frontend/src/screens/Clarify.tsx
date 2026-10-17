@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { api } from '../api';
 import type { Params, Project, Question } from '../domain/types';
-import { TEMPLATE_NAMES } from '../domain/types';
+import { TEMPLATE_FULL_NAMES, TEMPLATE_NAMES } from '../domain/types';
 import { Badge, Button, Field, Note } from '../ui/kit';
 import { Icon } from '../ui/Icon';
 import { go } from '../hooks/useRoute';
@@ -149,7 +149,7 @@ export function ClarifyScreen({ project, readOnly, reload }: { project: Project;
         <div className="grid2">
           <Field
             label="Шаблон"
-            hint={project.templateReason}
+            hint={project.template ? `${project.templateReason}. В документе: ${TEMPLATE_FULL_NAMES[project.template]}` : project.templateReason}
             disabled
             value={project.template ? `${TEMPLATE_NAMES[project.template]} (выбран агентом)` : ''}
             readOnly

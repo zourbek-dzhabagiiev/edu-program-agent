@@ -1,4 +1,4 @@
-import { STEPS } from './types';
+import { STEPS, TEMPLATE_NAMES } from './types';
 import type { Project, StepId, StepState } from './types';
 import { checkSkeleton, errorsOf } from './validators';
 import type { BadgeState } from '../ui/kit';
@@ -56,6 +56,6 @@ export function projectBadge(p: Project): { state: BadgeState; label: string } {
 }
 
 export const projectSubtitle = (p: Project): string =>
-  `${p.template === 'dop' ? 'ДОП' : p.template === 'dpp_pk' ? 'ДПП ПК' : 'Шаблон не выбран'}${p.params.volume ? `, ${p.params.volume} ч` : ''}`;
+  `${p.template ? TEMPLATE_NAMES[p.template] : 'Шаблон не выбран'}${p.params.volume ? `, ${p.params.volume} ч` : ''}`;
 
 export const stageStepNumber = (p: Project): number => order(p.stage) + 1;

@@ -144,3 +144,6 @@
   .logo__v--tablet { display: none; }
   .logo__v--mobile { display: flex; }
 }
+
+.btn--s { height: 36px; padding: 0 var(--space-md); font-size: 13px; }
+.btn--picked { border-color: var(--color-border-focus); background: var(--color-bg-soft); box-shadow: inset 0 0 0 1px var(--color-border-focus); }

@@ -1,4 +1,4 @@
-import type { Checks, Params, Project, Skeleton } from '../domain/types';
+import type { Checks, Params, Project, Skeleton, SourceDecision } from '../domain/types';
 
 export type ExportFormat = 'docx' | 'pptx' | 'gift' | 'moodle-xml' | 'csv' | 'json';
 
@@ -15,6 +15,7 @@ export interface Api {
   getChecks(id: string): Promise<Checks | null>;
   approve(id: string, input: { acceptIssues: boolean }): Promise<Project>;
   finishCheck(id: string): Promise<Project>;
+  setSourceDecision(id: string, sourceId: string, decision: SourceDecision | null): Promise<Project>;
   exportFile(id: string, format: ExportFormat): Promise<{ filename: string; blob: Blob; stub: boolean }>;
   /** Только для заглушки: вернуть демонстрационные данные к исходным. */
   resetDemo(): Promise<void>;

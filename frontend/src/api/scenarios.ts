@@ -40,9 +40,9 @@ const src273: Source = {
 };
 const src499: Source = {
   id: 's-499',
-  title: 'Приказ Минобрнауки России № 499',
-  note: 'Найден в справочнике.',
-  status: 'confirmed',
+  title: 'Приказ Минобрнауки России от 24.03.2025 № 266',
+  note: 'Заменил приказ № 499. Агент не открывал первоисточник: сверьте редакцию на pravo.gov.ru.',
+  status: 'unconfirmed',
 };
 const src629: Source = {
   id: 's-629',

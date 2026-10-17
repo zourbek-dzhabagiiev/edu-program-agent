@@ -17,7 +17,9 @@ const FORMATS: { id: ExportFormat; ext: string; title: (p: Project) => string; n
 export function ExportScreen({ project }: { project: Project }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
-  const bad = project.report?.sources.filter((s) => s.status !== 'confirmed').length ?? 0;
+  const sources = project.report?.sources ?? [];
+  const unresolved = sources.filter((s) => s.status !== 'confirmed' && (!s.decision || s.decision === 'keep')).length;
+  const excluded = sources.filter((s) => s.decision === 'exclude').length;
 
   const download = async (fmt: ExportFormat) => {
     setBusy(fmt);
@@ -75,9 +77,12 @@ export function ExportScreen({ project }: { project: Project }) {
             ))}
           </Note>
         )}
-        {bad > 0 && (
-          <Note title={`Источники не подтверждены: ${bad}`}>В документе они выделены. Сверьте их вручную до использования.</Note>
+        {unresolved > 0 && (
+          <Note title={`В документе помечено «не подтверждён»: ${unresolved}`}>
+            Эти источники выделены в программе. Сверьте их до использования: без проверки их нельзя считать существующими.
+          </Note>
         )}
+        {excluded > 0 && <Note title={`Убрано из литературы: ${excluded}`}>Решение принято вами на самопроверке.</Note>}
         <div className="card">
           <h2 className="t-title">Расход на проект</h2>
           <dl className="usage">

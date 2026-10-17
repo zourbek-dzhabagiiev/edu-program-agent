@@ -215,6 +215,17 @@ export const mockApi: Api = {
     return structuredClone(p);
   },
 
+  async setSourceDecision(id, sourceId, decision) {
+    await delay(80);
+    const p = find(id);
+    const s = p.report?.sources.find((x) => x.id === sourceId);
+    if (!s) throw new Error('Источник не найден');
+    if (decision) s.decision = decision;
+    else delete s.decision;
+    commit();
+    return structuredClone(p);
+  },
+
   async finishCheck(id) {
     await delay(100);
     const p = find(id);

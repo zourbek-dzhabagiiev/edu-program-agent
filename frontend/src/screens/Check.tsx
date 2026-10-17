@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { api } from '../api';
 import { scenarioById } from '../api/scenarios';
-import type { Project } from '../domain/types';
-import { TEMPLATE_NAMES } from '../domain/types';
+import type { Project, SourceDecision } from '../domain/types';
+import { TEMPLATE_NAMES, pendingSources } from '../domain/types';
 import { checkSkeleton } from '../domain/validators';
 import { Badge, Button, Note } from '../ui/kit';
 import type { BadgeState } from '../ui/kit';
@@ -14,6 +14,18 @@ const SRC_BADGE: Record<string, { state: BadgeState; label: string }> = {
   missing: { state: 'source-missing', label: 'Не найден' },
 };
 
+const DECISION_BADGE: Record<SourceDecision, { state: BadgeState; label: string }> = {
+  verified: { state: 'source-confirmed', label: 'Проверен вами' },
+  keep: { state: 'source-unconfirmed', label: 'Останется с пометкой' },
+  exclude: { state: 'source-missing', label: 'Будет убран' },
+};
+
+const DECISION_ACTIONS: { id: SourceDecision; label: string; hint: string }[] = [
+  { id: 'verified', label: 'Проверил сам', hint: 'Источник существует, пометка в документе не нужна' },
+  { id: 'keep', label: 'Оставить с пометкой', hint: 'В документе будет стоять «не подтверждён»' },
+  { id: 'exclude', label: 'Убрать', hint: 'Источник не попадёт в литературу программы' },
+];
+
 export function CheckScreen({ project, readOnly, reload }: { project: Project; readOnly: boolean; reload: () => void }) {
   const [busy, setBusy] = useState(false);
   const skel = project.skeleton;
@@ -24,17 +36,23 @@ export function CheckScreen({ project, readOnly, reload }: { project: Project; r
   const hoursIssues = checks.issues.filter((i) => i.code.startsWith('hours.') || i.code === 'constraint.practice');
   const covIssues = checks.issues.filter((i) => i.code === 'coverage.outcome');
   const topics = skel.modules.reduce((s, m) => s + m.topics.length, 0);
-  const badSources = report.sources.filter((s) => s.status !== 'confirmed');
+  const badSources = pendingSources(report.sources);
+  const marked = report.sources.filter((s) => s.status !== 'confirmed' && s.decision === 'keep');
   const tpl = project.template ?? 'dpp_pk';
 
   const passes = [
     hoursIssues.length === 0,
     covIssues.length === 0 && report.assessmentCoverage.covered === report.assessmentCoverage.total,
     report.templateSections.filled,
-    badSources.length === 0,
+    badSources.length === 0 && marked.length === 0,
     project.knownIssues.length === 0,
   ];
   const passed = passes.filter(Boolean).length;
+
+  const decide = async (sourceId: string, decision: SourceDecision | null) => {
+    await api.setSourceDecision(project.id, sourceId, decision);
+    reload();
+  };
 
   const next = async () => {
     setBusy(true);
@@ -92,7 +110,7 @@ export function CheckScreen({ project, readOnly, reload }: { project: Project; r
 
         <div className="card">
           <div className="card__head">
-            <h2 className="t-title">Полнота разделов шаблона {TEMPLATE_NAMES[tpl]}</h2>
+            <h2 className="t-title">Полнота разделов шаблона «{TEMPLATE_NAMES[tpl]}»</h2>
             <Badge state="done">Заполнены</Badge>
           </div>
           <p className="t-secondary">Все обязательные разделы заполнены. Реквизиты приказа, фамилии преподавателей и подписи агент не заполняет.</p>
@@ -102,21 +120,46 @@ export function CheckScreen({ project, readOnly, reload }: { project: Project; r
           <div className="card__head">
             <h2 className="t-title">Источники</h2>
             {badSources.length > 0 ? (
-              <Badge state="pending">{badSources.length} требуют проверки</Badge>
+              <Badge state="decision">{badSources.length} ждут вашего решения</Badge>
+            ) : marked.length > 0 ? (
+              <Badge state="source-unconfirmed">{marked.length} с пометкой в документе</Badge>
             ) : (
-              <Badge state="done">Все подтверждены</Badge>
+              <Badge state="done">Все проверены</Badge>
             )}
           </div>
+          {report.sources.some((s) => s.status !== 'confirmed') && (
+            <p className="t-secondary">
+              Агент не выдумывает источники и не может проверить их без доступа к справочникам. Всё, что он не нашёл, он помечает, а решение принимаете вы.
+            </p>
+          )}
           <ul className="rows">
             {report.sources.map((s) => {
-              const b = SRC_BADGE[s.status];
+              const b = s.decision ? DECISION_BADGE[s.decision] : SRC_BADGE[s.status];
+              const open = s.status !== 'confirmed';
               return (
-                <li key={s.id} className="rows__item rows__item--soft">
-                  <span className="rows__text">
-                    <span className="t-strong">{s.title}</span>
-                    <span className="t-caption t-secondary">{s.note}</span>
-                  </span>
-                  <Badge state={b.state}>{b.label}</Badge>
+                <li key={s.id} className="rows__item rows__item--soft rows__item--stack">
+                  <div className="rows__line">
+                    <span className="rows__text">
+                      <span className="t-strong">{s.title}</span>
+                      <span className="t-caption t-secondary">{s.note}</span>
+                    </span>
+                    <Badge state={b.state}>{b.label}</Badge>
+                  </div>
+                  {open && !readOnly && (
+                    <div className="rows__actions" role="group" aria-label={`Решение по источнику: ${s.title}`}>
+                      {DECISION_ACTIONS.map((a) => (
+                        <Button
+                          key={a.id}
+                          className={`btn--s${s.decision === a.id ? ' btn--picked' : ''}`}
+                          aria-pressed={s.decision === a.id}
+                          title={a.hint}
+                          onClick={() => decide(s.id, s.decision === a.id ? null : a.id)}
+                        >
+                          {a.label}
+                        </Button>
+                      ))}
+                    </div>
+                  )}
                 </li>
               );
             })}
@@ -146,8 +189,8 @@ export function CheckScreen({ project, readOnly, reload }: { project: Project; r
           Часы, покрытие, полнота, источники и принятые ошибки.
         </Note>
         {badSources.length > 0 && (
-          <Note title="Источники требуют вашего решения">
-            {badSources.length} из {report.sources.length} не подтверждены. В документе они будут помечены.
+          <Note title="Источники ждут вашего решения">
+            {badSources.length} из {report.sources.length} агент не смог подтвердить. Проверьте их сами, оставьте с пометкой или уберите. Если ничего не выбирать, в документе они останутся с пометкой «не подтверждён».
           </Note>
         )}
         {project.template && getNotes(project).map((n) => (
