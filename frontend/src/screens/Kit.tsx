@@ -20,12 +20,16 @@ export function KitScreen({ project }: { project: Project }) {
   const topics = project.skeleton?.modules.reduce((s, m) => s + m.topics.length, 0) ?? 0;
   const checklist = project.report?.fullReport?.checklist ?? [];
   const summary = (checklist.find((i) => i.number === 3)?.details.summary ?? null) as
-    | { questions: number; tasks: number; quarantined: number; keyDoubts: number }
+    | { questions: number; tasks: number; quarantined: number; keyDoubts: number; attestationCriteria?: boolean; finalTest?: { size: number; requested: number } | null }
     | null;
   if (!api.demo && summary) {
     const real = [
       { title: 'Тесты с ключами', note: `${summary.questions} вопросов, каждый привязан к результату обучения`, done: true },
       { title: 'Задания семинаров с критериями', note: `${summary.tasks} заданий, баллы критериев в сумме 100`, done: true },
+      ...(summary.finalTest
+        ? [{ title: 'Итоговый тест', note: `${summary.finalTest.size} вопросов из ${summary.finalTest.requested} запрошенных, собраны из проверенных`, done: summary.finalTest.size > 0 }]
+        : []),
+      { title: 'Критерии итоговой аттестации', note: summary.attestationCriteria ? 'Баллы критериев в сумме 100, порог зачёта задаёт методист' : 'Не сформированы, составьте их сами', done: !!summary.attestationCriteria },
       { title: 'Рабочие программы модулей', note: 'В этой версии не создаются', done: false },
       { title: 'Планы лекций и слайды', note: 'В этой версии не создаются', done: false },
       { title: 'Литература', note: 'Агент её не подбирает, раздел помечен для методиста', done: false },

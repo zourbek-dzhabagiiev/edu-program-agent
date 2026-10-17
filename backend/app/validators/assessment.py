@@ -31,6 +31,22 @@ def well_formed_question(q: Any, valid: set) -> bool:
     )
 
 
+WORD = re.compile(r"[\w']+", re.UNICODE)
+SIMILAR = 0.85
+
+
+def _tokens(text: str) -> set:
+    return {w for w in WORD.findall(text.lower())}
+
+
+def _same_meaning(a: str, b: str) -> bool:
+    """Варианты совпадают, если после снятия регистра, знаков и пояснений в скобках остаётся одно и то же."""
+    def norm(x: str) -> str:
+        x = re.sub(r"\s*\([^)]*\)", "", x.lower()).strip()
+        return " ".join(re.sub(r"[^\w]+", " ", x).split()) or x
+    return bool(norm(a)) and norm(a) == norm(b)
+
+
 def _junk(option: str) -> bool:
     o = " ".join(option.lower().strip(" .").split())
     return o in JUNK_OPTIONS or bool(JUNK_PATTERN.match(o))
@@ -58,6 +74,10 @@ def check_module_assessment(data: Dict[str, Any], outcome_ids: List[str], needs_
             errors.append(f"{where}: нужно ровно 4 непустых разных варианта")
         if ONE_LINE_CODE.search(text):
             errors.append(f"{where}: код в условии записан в одну строку через «;»: перепиши его в несколько строк с отступами")
+        for x in range(len(opts)):
+            for y in range(x + 1, len(opts)):
+                if opts[x] and opts[y] and _same_meaning(opts[x], opts[y]):
+                    errors.append(f"{where}: варианты «{opts[x]}» и «{opts[y]}» совпадают по смыслу")
         if any(NUMBERED_OPTION.match(o) for o in opts):
             errors.append(f"{where}: варианты не нумеруются, номер или букву добавит система")
         if any(_junk(o) for o in opts):
@@ -72,6 +92,12 @@ def check_module_assessment(data: Dict[str, Any], outcome_ids: List[str], needs_
         if q.get("difficulty") not in DIFFICULTIES:
             errors.append(f"{where}: difficulty должен быть basic, medium или advanced")
 
+    token_sets = [(_tokens(str(q.get("text") or "")), i) for i, q in enumerate(questions, 1)]
+    for a in range(len(token_sets)):
+        for b in range(a + 1, len(token_sets)):
+            ta, tb = token_sets[a][0], token_sets[b][0]
+            if len(ta) >= 5 and len(ta | tb) and len(ta & tb) / len(ta | tb) >= SIMILAR:
+                errors.append(f"Вопрос {b + 1} почти повторяет вопрос {a + 1}: замените его вопросом о другом")
     for i, t in enumerate(tasks, 1):
         where = f"Задание {i}"
         if not (t.get("title") or "").strip() or not (t.get("description") or "").strip():

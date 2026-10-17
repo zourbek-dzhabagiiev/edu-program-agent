@@ -10,7 +10,7 @@ DOP_SECTIONS = [
     ("1.3", "Цель и задачи", "goal"),
     ("1.4", "Сроки реализации", "volume"),
     ("1.5", "Планируемые результаты", "outcomes"),
-    ("1.6", "Календарный учебный график", None),
+    ("1.6", "Календарный учебный график", "calendar"),
     ("2.1", "Учебный план", "plan"),
     ("2.2", "Учебно-тематический план", "thematic"),
     ("2.3", "Оценочные материалы", "attestation"),
@@ -33,7 +33,7 @@ DPP_SECTIONS = [
     ("1.9", "Выдаваемый документ", "document"),
     ("2.1", "Учебный план", "plan"),
     ("2.2", "Учебно-тематический план", "thematic"),
-    ("2.3", "Календарный учебный график", None),
+    ("2.3", "Календарный учебный график", "calendar"),
     ("2.4", "Рабочие программы дисциплин", None),
     ("2.5", "Оценка качества освоения программы", "attestation"),
     ("3.1", "Материально-техническое обеспечение", None),
@@ -46,14 +46,16 @@ DPP_SECTIONS = [
 ALWAYS_FILLED = {"goal", "audience", "form", "volume", "outcomes", "plan", "thematic", "document"}
 
 
-def section_status(template: str, has_assessment: bool) -> List[Dict[str, str]]:
+def section_status(template: str, has_attestation_criteria: bool) -> List[Dict[str, str]]:
     sections = DPP_SECTIONS if template == "dpp_pk" else DOP_SECTIONS
     out = []
     for num, title, key in sections:
         if key in ALWAYS_FILLED:
             status = "filled"
         elif key == "attestation":
-            status = "filled" if has_assessment else "partial"
+            status = "filled" if has_attestation_criteria else "partial"
+        elif key == "calendar":
+            status = "partial"  # последовательность строится кодом, недели и даты задаёт методист
         elif key == "staff":
             status = "requisites"
         elif key == "basis":

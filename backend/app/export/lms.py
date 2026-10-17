@@ -7,15 +7,23 @@ from io import StringIO
 from typing import Any, Dict, Iterator, List, Tuple
 from xml.etree import ElementTree as ET
 
+from app.pipeline.extras import final_test_questions
+
 LETTERS = "ABCD"
 GIFT_SPECIAL = re.compile(r"([~=#{}:\\])")
 
 
+FINAL = "Итоговый тест"
+
+
 def _questions(kit: Dict[str, Any], titles: Dict[str, str]) -> Iterator[Tuple[str, Dict[str, Any]]]:
+    """Вопросы по модулям, затем копии вопросов итогового теста в отдельной категории."""
     for m in kit.get("modules", []):
         name = titles.get(m["moduleId"], m["moduleId"])
         for q in m.get("questions", []):
             yield name, q
+    for q in final_test_questions(kit):
+        yield FINAL, q
 
 
 def _gift_escape(s: str) -> str:

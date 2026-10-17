@@ -11,6 +11,7 @@ from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.shared import Pt
 
 from app.models import Request, Skeleton
+from app.pipeline.extras import calendar_rows, final_test_questions, requirement_status
 from app.templates.sections import DOP_SECTIONS, DPP_SECTIONS
 
 KIND_TITLES = {"knowledge": "Знания", "ability": "Умения", "skill": "Навыки"}
@@ -72,6 +73,20 @@ def _coverage_table(doc, sk: Skeleton, kit: Dict[str, Any]) -> None:
         q, t = q_count.get(o.id, 0), t_count.get(o.id, 0)
         rows.append([o.id, o.text, str(q), str(t), "да" if q + t >= 2 else "НЕТ: меньше двух средств"])
     _table(doc, ["Результат", "Формулировка", "Вопросов", "Заданий", "Проверяется двумя средствами"], rows)
+
+
+def _final_test(doc, kit: Dict[str, Any]) -> None:
+    final = kit.get("finalTest")
+    if not final:
+        return
+    doc.add_heading(f"Итоговый тест ({final['size']} вопросов)", level=3)
+    if final["shortage"]:
+        _pending(doc, f"[Запрошено {final['requested']} вопросов, прошедших проверку не хватило: собрано {final['size']}.]")
+    for i, q in enumerate(final_test_questions(kit), 1):
+        doc.add_paragraph(f"{i}. {q['text']}")
+        for j, o in enumerate(q["options"]):
+            doc.add_paragraph(f"{'ABCD'[j]}) {o}")
+        doc.add_paragraph(f"Ключ: {'ABCD'[q['answer']]}. Результат {q['outcomeId']}.").runs[0].italic = True
 
 
 def _appendix(doc, sk: Skeleton, kit: Dict[str, Any]) -> None:
@@ -141,6 +156,17 @@ def _section_body(doc, key, sk: Skeleton, req: Request, template: str, kit: Opti
             return True
         doc.add_paragraph("Каждый результат обучения проверяется тестовыми вопросами и заданиями семинаров (приложение).")
         _coverage_table(doc, sk, kit)
+        att = kit.get("attestation")
+        if att:
+            doc.add_paragraph().add_run("Критерии итоговой аттестации").bold = True
+            _table(doc, ["Критерий", "Баллы", "Результаты"], [[c["text"], str(c["points"]), ", ".join(c["outcomeIds"])] for c in att["criteria"]]
+                   + [["Итого", str(sum(c["points"] for c in att["criteria"])), ""]])
+            _pending(doc, "[Порог зачёта не задан агентом: его устанавливает методист.]")
+        else:
+            _pending(doc, "[Критерии итоговой аттестации не сформированы: составьте их сами.]")
+        final = kit.get("finalTest")
+        if final:
+            doc.add_paragraph(f"Итоговый тест: {final['size']} вопросов из {final['requested']} запрошенных (приложение).")
         if kit.get("uncovered"):
             _pending(doc, "[Результаты с недостаточным числом оценочных средств: " + ", ".join(kit["uncovered"]) + "]")
         return True
@@ -157,6 +183,11 @@ def _section_body(doc, key, sk: Skeleton, req: Request, template: str, kit: Opti
         doc.add_paragraph("Удостоверение о повышении квалификации (реквизиты бланка заполняются организацией).")
     elif key == "staff":
         _table(doc, ["ФИО преподавателя", "Должность", "Раздел программы"], [[EMPTY, EMPTY, EMPTY]])
+        return True
+    elif key == "calendar":
+        _table(doc, ["№", "Модуль / тема", "Часы", "Нарастающим итогом", "Неделя, даты"],
+               [[str(i), f"{r['module']}: {r['topic']}", _num(r["hours"]), _num(r["cumulative"]), ""] for i, r in enumerate(calendar_rows(sk), 1)])
+        _pending(doc, "[Последовательность построена по каркасу. Недели и даты занятий задаёт методист.]")
         return True
     elif key == "literature":
         _pending(doc, "[Источники не подобраны агентом. Любой добавленный источник требует проверки существования.]")
@@ -196,8 +227,14 @@ def build_docx(sk: Skeleton, req: Request, kit: Optional[Dict[str, Any]] = None)
 
     if kit:
         _appendix(doc, sk, kit)
+        _final_test(doc, kit)
 
     doc.add_heading("Сведения о черновике", level=2)
+    unmet = [r for r in requirement_status(req, kit) if r["status"] in ("not_done", "todo", "partial", "manual")]
+    if unmet:
+        doc.add_paragraph("Пожелания запроса, требующие вашего внимания:")
+        for r in unmet:
+            doc.add_paragraph(f"{r['text']}: {r['note']}", style="List Bullet")
     if missing:
         doc.add_paragraph("Разделы, требующие заполнения:")
         for m in missing:

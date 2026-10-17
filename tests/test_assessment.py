@@ -329,3 +329,14 @@ def test_quarantine_uses_coverage_of_the_whole_kit():
     wrong_m1 = _mismatch(reply(ok_m1))
     kit = build_assessment(LLMClient(FakeBackend([reply(ok_m1), wrong_m1, reply(ok_m1), wrong_m1, reply(m2), wrong, reply(m2), wrong])), sk, req)
     assert kit["summary"]["quarantined"] >= 1
+
+
+def test_near_duplicate_questions_and_same_meaning_options_are_rejected():
+    dup1 = q("Зн1", "Какое значение будет у переменной result после выполнения кода x = 5 y = 10 result = x + y print(result)")
+    dup2 = q("Зн1", "Какое значение будет у переменной result после выполнения кода x = 10 y = 5 result = x + y print(result)")
+    errs = "\n".join(check_module_assessment({"questions": [dup1, dup2], "tasks": [task(["Зн1"])]}, ["Зн1"], True))
+    assert "почти повторяет" in errs
+    same = q("Зн1", "в1", opts=["''", "'' (пустая строка)", "None", "0"])
+    assert any("совпадают по смыслу" in e for e in check_module_assessment({"questions": [same, q("Зн1", "в2")], "tasks": [task(["Зн1"])]}, ["Зн1"], True))
+    distinct = [q("Зн1", "Что делает цикл for в Python при обходе списка из пяти элементов"), q("Зн1", "Как называется ошибка при делении числа на ноль в Python программе")]
+    assert not any("повторяет" in e for e in check_module_assessment({"questions": distinct, "tasks": [task(["Зн1"])]}, ["Зн1"], True))

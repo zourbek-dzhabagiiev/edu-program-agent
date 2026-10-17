@@ -137,8 +137,11 @@ export interface ChecklistItem {
 }
 
 /** Полный отчёт самопроверки с бэкенда (GET /projects/{id}/report). В демонстрационных данных его нет. */
+export type RequirementStatus = 'done' | 'partial' | 'todo' | 'not_done' | 'manual';
+
 export interface FullReport {
   verdict: CheckStatus;
+  requirements?: { text: string; status: RequirementStatus; note: string }[];
   checklist: ChecklistItem[];
   assumptions: { field: string; question: string; value: string; note: string }[];
   knownIssues: string[];

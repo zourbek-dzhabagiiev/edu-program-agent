@@ -119,8 +119,34 @@ def allocate_hours(draft: dict, request: Request) -> Skeleton:
             donor.hours.srs -= 1
         donor.hours.pr += 1
         need -= 1
+    _first_topic_gets_lecture(sk, request)
     sync_module_hours(sk)
     return sk
+
+
+def _first_topic_gets_lecture(sk: Skeleton, request: Request) -> None:
+    """Первая тема модуля включает лекцию: час берётся из СРС, а если её нет, из практики, пока минимум практики цел."""
+    if request.self_study_only:
+        return
+    min_pr = request.min_practice_hours or 0
+    practice = sum(t.hours.pr + t.hours.lab for m in sk.modules for t in m.topics)
+    for m in sk.modules:
+        if not m.topics:
+            continue
+        h = m.topics[0].hours
+        if h.lec > 0 or h.total < 2:
+            continue
+        if h.srs >= 1:
+            h.srs -= 1
+        elif h.pr >= 1 and practice - 1 >= min_pr:
+            h.pr -= 1
+            practice -= 1
+        elif h.lab >= 1 and practice - 1 >= min_pr:
+            h.lab -= 1
+            practice -= 1
+        else:
+            continue
+        h.lec += 1
 
 
 def sync_module_hours(sk: Skeleton) -> None:

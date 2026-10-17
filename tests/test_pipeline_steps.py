@@ -138,3 +138,12 @@ def test_required_topics_reach_skeleton_prompt_and_self_study_ignores_practice()
     build_skeleton(c2, Request(topic="Данные", volume=72, required_topics=req.required_topics, extra_requirements=req.extra_requirements))
     prompt = backend.calls[0]["messages"][1]["content"]
     assert "SQL для выгрузки данных" in prompt and "данные обезличены" in prompt
+
+
+def test_first_topic_of_each_module_gets_a_lecture_without_breaking_totals():
+    req = Request(topic="Python", volume=16, min_practice_hours=8)
+    c, _ = client(draft(split={"lec": 0, "pr": 80, "lab": 0, "srs": 20}))
+    res = build_skeleton(c, req)
+    assert res.ok
+    assert all(m.topics[0].hours.lec > 0 for m in res.value.modules)
+    assert final_checks(res.value, req).sum == 16 and final_checks(res.value, req).practice >= 8

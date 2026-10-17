@@ -6,6 +6,7 @@ from __future__ import annotations
 from typing import Any, Dict, List, Optional
 
 from app.models import Request, Skeleton
+from app.pipeline.extras import requirement_status
 from app.templates.sections import section_status
 
 from .skeleton import check_skeleton
@@ -33,7 +34,7 @@ def build_report(run: Dict[str, Any], kit: Optional[Dict[str, Any]]) -> Dict[str
          "modules": checks.modules, "issues": [i.to_dict() for i in checks.issues]},
     )
 
-    sections = section_status(template, kit is not None)
+    sections = section_status(template, bool(kit and kit.get("attestation")))
     filled = [s for s in sections if s["status"] == "filled"]
     missing = [s for s in sections if s["status"] in ("empty", "partial", "unconfirmed")]
     sections_item = _item(
@@ -92,6 +93,7 @@ def build_report(run: Dict[str, Any], kit: Optional[Dict[str, Any]]) -> Dict[str
     return {
         "verdict": worst,
         "checklist": checklist,
+        "requirements": requirement_status(req, kit),
         "assumptions": run.get("assumptions", []),
         "knownIssues": list(run.get("errors") or []) + list(run.get("notes") or []),
         "generation": {"attempts": run.get("attempts"), "usage": run.get("usage")},

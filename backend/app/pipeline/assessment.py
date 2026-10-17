@@ -5,6 +5,8 @@ from __future__ import annotations
 import os
 import random
 import re
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -12,10 +14,12 @@ from app.llm import PRO, REASONING, BudgetExceeded, LLMClient, LLMError, parse_j
 from app.models import Module, Request, Skeleton
 from app.validators.assessment import check_module_assessment, missing_items, outcome_coverage, well_formed_question
 
+from .extras import build_final_test, final_test_size
 from .retry import ValidatedResult, generate_validated
 from .skeleton import apportion
 
 PROMPT = (Path(__file__).parent / "prompts" / "assessment.md").read_text(encoding="utf-8")
+ATTESTATION_PROMPT = (Path(__file__).parent / "prompts" / "attestation.md").read_text(encoding="utf-8")
 REVIEW_PROMPT = (Path(__file__).parent / "prompts" / "review.md").read_text(encoding="utf-8")
 
 
@@ -298,28 +302,119 @@ def _failed_module(m: Module, message: str) -> Dict[str, Any]:
     return {"moduleId": m.id, "questions": [], "tasks": [], "errors": [message], "reviewed": False, "flagged": 0}
 
 
+def build_attestation(client: LLMClient, sk: Skeleton, request: Request) -> Optional[Dict[str, Any]]:
+    """Критерии итоговой аттестации. Порог зачёта не придумывается: его задаёт методист."""
+    ids = [o.id for o in sk.outcomes]
+    lines = [f"Программа: {request.topic}", f"Слушатели: {request.audience or 'не указано'}",
+             f"Форма аттестации: {sk.attestation.form or request.attestation or 'не указана'}; {sk.attestation.hours:g} ч",
+             "Результаты обучения:"] + [f"- {o.id} ({o.kind}): {o.text}" for o in sk.outcomes]
+    brief = "\n".join(lines)
+    state = {"text": ""}
+
+    def generate(errors: List[str]) -> str:
+        user = brief
+        if errors:
+            user += "\n\nПрошлый ответ:\n" + state["text"] + "\n\nИсправь ошибки и верни JSON целиком:\n- " + "\n- ".join(errors)
+        reply = client.complete([{"role": "system", "content": ATTESTATION_PROMPT}, {"role": "user", "content": user}],
+                                step="attestation", max_tokens=2000, temperature=0.2, json_mode=True)
+        state["text"] = reply.text
+        return reply.text
+
+    def parse(text: str) -> Dict[str, Any]:
+        data = parse_json(text)
+        if not isinstance(data, dict) or not isinstance(data.get("criteria"), list):
+            raise ValueError("ожидался объект с полем criteria")
+        return data
+
+    def validate(data: Dict[str, Any]) -> List[str]:
+        crit = data["criteria"]
+        errors: List[str] = []
+        if not 3 <= len(crit) <= 6:
+            errors.append("Нужно от 3 до 6 критериев")
+        covered = set()
+        for i, c in enumerate(crit, 1):
+            if not isinstance(c, dict) or not str(c.get("text") or "").strip():
+                errors.append(f"Критерий {i}: пустая формулировка")
+                continue
+            oids = c.get("outcomeIds")
+            if not isinstance(oids, list) or not oids or any(o not in ids for o in oids):
+                errors.append(f"Критерий {i}: outcomeIds должен быть непустым списком из {', '.join(ids)}")
+            else:
+                covered.update(oids)
+        errors += [f"Результат {o} не проверяется ни одним критерием" for o in ids if o not in covered]
+        return errors
+
+    try:
+        res = generate_validated(generate, parse, validate, 2)
+    except BudgetExceeded:
+        raise
+    except LLMError:
+        return None
+    if res.value is None:
+        return None
+    good = [c for c in res.value["criteria"] if isinstance(c, dict) and str(c.get("text") or "").strip()
+            and isinstance(c.get("outcomeIds"), list) and c["outcomeIds"] and all(o in ids for o in c["outcomeIds"])]
+    if not good:
+        return None
+    points = apportion(100, [float(max(1, int(c.get("weight") or 1))) for c in good])
+    return {"form": sk.attestation.form, "hours": sk.attestation.hours,
+            "criteria": [{"text": _clean(c["text"]).strip(), "points": p, "outcomeIds": list(dict.fromkeys(c["outcomeIds"]))}
+                         for c, p in zip(good, points)],
+            "errors": res.errors}
+
+
+def _warnings(modules: List[Dict[str, Any]], outcome_ids: List[str]) -> List[str]:
+    total = sum(len(m["questions"]) for m in modules)
+    if len(outcome_ids) < 3 or total < 6:
+        return []
+    counts = {o: sum(1 for m in modules for q in m["questions"] if q["outcomeId"] == o) for o in outcome_ids}
+    top = max(counts, key=lambda o: counts[o])
+    if counts[top] / total > 0.7:
+        return [f"Больше 70 % вопросов проверяют один результат ({top}): {counts[top]} из {total}. Остальные результаты проверяются слабо."]
+    return []
+
+
 def build_assessment(client: LLMClient, sk: Skeleton, request: Request) -> Dict[str, Any]:
-    """Сбой одного модуля или исчерпание бюджета не отменяют уже оплаченные модули: они остаются в результате с ошибкой."""
-    modules: List[Dict[str, Any]] = []
-    budget_stop = False
-    for m in sk.modules:
-        if budget_stop:
-            modules.append(_failed_module(m, "Не создан: исчерпан дневной бюджет, шаг остановлен"))
-            continue
+    """Модули идут параллельно (ASSESSMENT_WORKERS, по умолчанию 3). Сбой модуля или исчерпание бюджета не отменяют
+    уже оплаченные модули: они остаются в результате."""
+    stop = threading.Event()
+
+    def one(m: Module) -> Dict[str, Any]:
+        if stop.is_set():
+            return _failed_module(m, "Не создан: исчерпан дневной бюджет, шаг остановлен")
         try:
-            modules.append(build_module_assessment(client, sk, m, request))
+            return build_module_assessment(client, sk, m, request)
         except BudgetExceeded:
-            budget_stop = True
-            modules.append(_failed_module(m, "Не создан: исчерпан дневной бюджет, шаг остановлен"))
+            stop.set()
+            return _failed_module(m, "Не создан: исчерпан дневной бюджет, шаг остановлен")
         except LLMError as e:
-            modules.append(_failed_module(m, f"Сбой модели, модуль не создан: {e}"))
+            return _failed_module(m, f"Сбой модели, модуль не создан: {e}")
+
+    workers = max(1, int(os.environ.get("ASSESSMENT_WORKERS", "3")))
+    if workers == 1 or len(sk.modules) <= 1:
+        modules = [one(m) for m in sk.modules]
+    else:
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            modules = list(pool.map(one, sk.modules))
+
     _quarantine_across_kit(modules)
+    outcome_ids = [o.id for o in sk.outcomes]
     kit: Dict[str, Any] = {"modules": modules}
-    cover = outcome_coverage(kit, [o.id for o in sk.outcomes])
+    cover = outcome_coverage(kit, outcome_ids)
     kit["coverage"] = cover
     kit["uncovered"] = [o for o, n in cover.items() if n < 2]
     kit["flagged"] = sum(m.get("flagged", 0) for m in modules)
-    kit["budgetExceeded"] = budget_stop
+
+    kit["attestation"] = None
+    if not stop.is_set() and os.environ.get("ASSESSMENT_ATTESTATION", "1") != "0":
+        try:
+            kit["attestation"] = build_attestation(client, sk, request)
+        except BudgetExceeded:
+            stop.set()
+    size = final_test_size(request)
+    kit["finalTest"] = build_final_test(modules, size, outcome_ids) if size else None
+    kit["warnings"] = _warnings(modules, outcome_ids)
+    kit["budgetExceeded"] = stop.is_set()
     kit["summary"] = {
         "questions": sum(len(m["questions"]) for m in modules),
         "tasks": sum(len(m["tasks"]) for m in modules),
@@ -330,6 +425,8 @@ def build_assessment(client: LLMClient, sk: Skeleton, request: Request) -> Dict[
         "modulesWithErrors": [m["moduleId"] for m in modules if m["errors"]],
         "unreviewedModules": [m["moduleId"] for m in modules if m["questions"] and not m.get("reviewed", False)],
         "uncovered": kit["uncovered"],
+        "attestationCriteria": bool(kit["attestation"]),
+        "finalTest": kit["finalTest"],
     }
     kit["ok"] = not kit["uncovered"] and not any(m["errors"] for m in modules)
     return kit

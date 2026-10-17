@@ -42,6 +42,7 @@ export function CheckScreen({ project, readOnly, reload }: { project: Project; r
   const checklist = report.fullReport?.checklist ?? [];
   const sections = ((checklist.find((i) => i.number === 2)?.details.sections ?? []) as { number: string; title: string; status: string }[]);
   const sectionsFilled = sections.filter((s) => s.status === 'filled').length;
+  const requirements = report.fullReport?.requirements ?? [];
   const testsSummary = (checklist.find((i) => i.number === 3)?.details.summary ?? null) as
     | { keyDoubts: number; quarantined: number; taskRemarks: number; unreviewedModules: string[] }
     | null;
@@ -156,6 +157,28 @@ export function CheckScreen({ project, readOnly, reload }: { project: Project; r
           )}
         </div>
 
+        {requirements.length > 0 && (
+          <div className="card">
+            <div className="card__head">
+              <h2 className="t-title">Пожелания из вашего запроса</h2>
+              {requirements.every((r) => r.status === 'done') ? <Badge state="done">Все выполнены</Badge> : <Badge state="decision">Есть невыполненные</Badge>}
+            </div>
+            <ul className="rows">
+              {requirements.map((r) => (
+                <li key={r.text} className="rows__item">
+                  <span className="rows__text">
+                    <span className="t-strong">{r.text}</span>
+                    <span className="t-caption t-secondary">{r.note}</span>
+                  </span>
+                  <Badge state={r.status === 'done' ? 'done' : r.status === 'manual' || r.status === 'partial' ? 'decision' : 'pending'}>
+                    {REQUIREMENT_LABEL[r.status]}
+                  </Badge>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
         <div className="card">
           <div className="card__head">
             <h2 className="t-title">Источники</h2>
@@ -252,6 +275,14 @@ export function CheckScreen({ project, readOnly, reload }: { project: Project; r
     </div>
   );
 }
+
+const REQUIREMENT_LABEL: Record<string, string> = {
+  done: 'Выполнено',
+  partial: 'Частично',
+  todo: 'Ещё не сделано',
+  not_done: 'Не выполняется',
+  manual: 'Проверьте сами',
+};
 
 const SECTION_STATUS: Record<string, string> = {
   empty: 'Не заполнен',
