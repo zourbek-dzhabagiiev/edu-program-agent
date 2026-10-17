@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Callable, List
 
 
@@ -9,6 +9,7 @@ class ValidatedResult:
     value: Any
     errors: List[str]
     attempts: int
+    notes: List[str] = field(default_factory=list)
 
     @property
     def ok(self) -> bool:

@@ -70,7 +70,7 @@ def test_skeleton_retries_with_errors_and_passes():
 
 
 def test_skeleton_returned_with_errors_if_never_fixed():
-    req = Request(topic="Python", volume=16)
+    req = Request(topic="Python", volume=16, min_practice_hours=30)
     c, _ = client(sk(4, 1), sk(4, 1), sk(4, 1))
     res = build_skeleton(c, req)
     assert not res.ok and res.value is not None and res.attempts == 3
@@ -81,3 +81,19 @@ def test_skeleton_bad_structure_is_retried():
     c, _ = client(json.dumps({"modules": [{"title": "без id"}]}), sk(4, 2))
     res = build_skeleton(c, req)
     assert res.ok and res.attempts == 2
+
+
+def test_never_fixed_hours_are_rebalanced_by_code_and_marked():
+    req = Request(topic="Python", volume=16, min_practice_hours=8)
+    c, _ = client(sk(8, 0), sk(8, 0), sk(8, 0))
+    res = build_skeleton(c, req)
+    assert res.ok and res.notes
+    assert final_checks(res.value, req).sum == 16
+    assert final_checks(res.value, req).practice >= 8
+
+
+def test_retry_prompt_contains_code_computed_table():
+    req = Request(topic="Python", volume=16)
+    c, backend = client(sk(8, 2), sk(4, 2))
+    build_skeleton(c, req)
+    assert "Итого 20 ч, нужно 16 ч: убери 4 ч." in backend.calls[1]["messages"][1]["content"]

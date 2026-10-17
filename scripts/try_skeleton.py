@@ -44,6 +44,8 @@ if not req.volume:
 t1 = time.time()
 res = build_skeleton(client, req)
 print(f"\n== Каркас == {time.time() - t1:.1f} с, попыток {res.attempts}, {'сошёлся' if res.ok else 'С ОШИБКАМИ'}")
+for n in res.notes:
+    print("  пометка:", n)
 for e in res.errors:
     print("  ошибка:", e)
 if res.value is not None:
