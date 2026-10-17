@@ -1,0 +1,72 @@
+"""Проверки оценочных материалов модуля: структура вопросов и заданий, привязка к результатам, покрытие.
+Число оценочных средств на результат считает код."""
+from __future__ import annotations
+
+from collections import Counter
+from typing import Any, Dict, List
+
+DIFFICULTIES = ("basic", "medium", "advanced")
+MIN_ITEMS_PER_OUTCOME = 2
+
+
+def check_module_assessment(data: Dict[str, Any], outcome_ids: List[str], needs_task: bool) -> List[str]:
+    errors: List[str] = []
+    valid = set(outcome_ids)
+    questions = data.get("questions") or []
+    tasks = data.get("tasks") or []
+    seen_texts = set()
+    count: Counter = Counter()
+
+    for i, q in enumerate(questions, 1):
+        where = f"Вопрос {i}"
+        text = (q.get("text") or "").strip()
+        opts = [str(o).strip() for o in (q.get("options") or [])]
+        if not text:
+            errors.append(f"{where}: пустая формулировка")
+        elif text in seen_texts:
+            errors.append(f"{where}: повторяет другой вопрос")
+        seen_texts.add(text)
+        if len(opts) != 4 or not all(opts) or len(set(opts)) != 4:
+            errors.append(f"{where}: нужно ровно 4 непустых разных варианта")
+        ans = q.get("answer")
+        if not isinstance(ans, int) or isinstance(ans, bool) or not 0 <= ans < 4:
+            errors.append(f"{where}: answer должен быть целым числом от 0 до 3")
+        if q.get("outcomeId") not in valid:
+            errors.append(f"{where}: outcomeId «{q.get('outcomeId')}» не из результатов модуля ({', '.join(outcome_ids)})")
+        else:
+            count[q["outcomeId"]] += 1
+        if q.get("difficulty") not in DIFFICULTIES:
+            errors.append(f"{where}: difficulty должен быть basic, medium или advanced")
+
+    for i, t in enumerate(tasks, 1):
+        where = f"Задание {i}"
+        if not (t.get("title") or "").strip() or not (t.get("description") or "").strip():
+            errors.append(f"{where}: нужны название и описание")
+        crit = t.get("criteria") or []
+        if not 3 <= len(crit) <= 5 or not all((c.get("text") or "").strip() for c in crit):
+            errors.append(f"{where}: нужно 3–5 непустых критериев")
+        oids = t.get("outcomeIds") or []
+        if not oids or any(o not in valid for o in oids):
+            errors.append(f"{where}: outcomeIds должен быть непустым списком из результатов модуля")
+        for o in set(oids) & valid:
+            count[o] += 1
+    if needs_task and not tasks:
+        errors.append("В модуле есть практика: нужно хотя бы одно задание семинара")
+    if len(tasks) > 3:
+        errors.append("Заданий не больше 3 на модуль")
+    for o in outcome_ids:
+        if count[o] < MIN_ITEMS_PER_OUTCOME:
+            errors.append(f"Результат {o} проверяется {count[o]} средствами, нужно не меньше {MIN_ITEMS_PER_OUTCOME} (вопросы и задания)")
+    return errors
+
+
+def outcome_coverage(kit: Dict[str, Any], outcome_ids: List[str]) -> Dict[str, int]:
+    """Сколько оценочных средств (вопросов и заданий) проверяет каждый результат по всему комплекту."""
+    count: Counter = Counter({o: 0 for o in outcome_ids})
+    for m in kit.get("modules", []):
+        for q in m.get("questions", []):
+            count[q["outcomeId"]] += 1
+        for t in m.get("tasks", []):
+            for o in set(t.get("outcomeIds", [])):
+                count[o] += 1
+    return dict(count)

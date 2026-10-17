@@ -1,0 +1,115 @@
+"""Шаг «Оценочные материалы»: по каждому модулю вопросы с ключами и задания семинаров с критериями.
+Модель пишет содержание, код проверяет структуру и покрытие, проставляет id, считает проценты критериев."""
+from __future__ import annotations
+
+import random
+from pathlib import Path
+from typing import Any, Dict, List
+
+from app.llm import LLMClient, parse_json
+from app.models import Module, Request, Skeleton
+from app.validators.assessment import check_module_assessment, outcome_coverage
+
+from .retry import generate_validated
+from .skeleton import apportion
+
+PROMPT = (Path(__file__).parent / "prompts" / "assessment.md").read_text(encoding="utf-8")
+
+
+def _module_outcomes(m: Module) -> List[str]:
+    seen: List[str] = []
+    for t in m.topics:
+        for o in t.outcome_ids:
+            if o not in seen:
+                seen.append(o)
+    return seen
+
+
+def _brief(sk: Skeleton, m: Module, request: Request, outcome_ids: List[str]) -> str:
+    texts = {o.id: o for o in sk.outcomes}
+    lines = [
+        f"Программа: {request.topic}",
+        f"Слушатели: {request.audience or 'не указано'}; входной уровень: {request.entry_level or 'не указано'}",
+        f"Модуль: {m.title}",
+        "Темы модуля:",
+    ]
+    for t in m.topics:
+        h = t.hours
+        lines.append(f"- {t.id}. {t.title} (практика {h.pr + h.lab:g} ч)")
+    lines.append("Результаты обучения модуля:")
+    for oid in outcome_ids:
+        o = texts[oid]
+        lines.append(f"- {o.id} ({o.kind}): {o.text}")
+    return "\n".join(lines)
+
+
+def _finalize(m: Module, data: Dict[str, Any]) -> Dict[str, Any]:
+    questions = []
+    for i, q in enumerate(data.get("questions", []), 1):
+        opts = [str(o).strip() for o in q["options"]]
+        right = opts[q["answer"]]
+        random.Random(f"{m.id}-{i}").shuffle(opts)
+        questions.append({"id": f"{m.id}-q{i}", "text": q["text"].strip(), "options": opts,
+                          "answer": opts.index(right), "outcomeId": q["outcomeId"], "difficulty": q["difficulty"]})
+    tasks = []
+    topic_ids = {t.id for t in m.topics}
+    for i, t in enumerate(data.get("tasks", []), 1):
+        weights = [max(1, int(c.get("weight") or 1)) for c in t["criteria"]]
+        points = apportion(100, [float(w) for w in weights])
+        tasks.append({"id": f"{m.id}-z{i}", "title": t["title"].strip(), "description": t["description"].strip(),
+                      "topicIds": [x for x in t.get("topicIds", []) if x in topic_ids],
+                      "outcomeIds": list(dict.fromkeys(t["outcomeIds"])),
+                      "criteria": [{"text": c["text"].strip(), "points": p} for c, p in zip(t["criteria"], points)]})
+    return {"moduleId": m.id, "questions": questions, "tasks": tasks}
+
+
+def build_module_assessment(client: LLMClient, sk: Skeleton, m: Module, request: Request, max_attempts: int = 3) -> Dict[str, Any]:
+    outcome_ids = _module_outcomes(m)
+    if not outcome_ids:
+        return {"moduleId": m.id, "questions": [], "tasks": [], "errors": ["У тем модуля нет результатов обучения, материалы не созданы"]}
+    needs_task = any(t.hours.pr + t.hours.lab > 0 for t in m.topics)
+    brief = _brief(sk, m, request, outcome_ids)
+    state = {"text": ""}
+
+    def generate(errors: List[str]) -> str:
+        user = brief
+        if errors:
+            user += ("\n\nПрошлый ответ:\n" + state["text"]
+                     + "\n\nПроверка нашла ошибки, исправь их и верни JSON целиком:\n- " + "\n- ".join(errors))
+        reply = client.complete([{"role": "system", "content": PROMPT}, {"role": "user", "content": user}],
+                                step=f"assessment:{m.id}", max_tokens=6000, temperature=0.3, json_mode=True)
+        state["text"] = reply.text
+        return reply.text
+
+    def parse(text: str) -> Dict[str, Any]:
+        data = parse_json(text)
+        if not isinstance(data, dict):
+            raise ValueError("ожидался JSON-объект")
+        return data
+
+    def validate(data: Dict[str, Any]) -> List[str]:
+        try:
+            return check_module_assessment(data, outcome_ids, needs_task)
+        except (AttributeError, TypeError) as e:
+            return [f"неверная структура: {e!r}"]
+
+    res = generate_validated(generate, parse, validate, max_attempts)
+    if res.value is None:
+        return {"moduleId": m.id, "questions": [], "tasks": [], "errors": res.errors}
+    try:
+        out = _finalize(m, res.value)
+    except (KeyError, TypeError, ValueError, IndexError) as e:
+        return {"moduleId": m.id, "questions": [], "tasks": [], "errors": res.errors + [f"неверная структура: {e!r}"]}
+    out["errors"] = res.errors
+    out["attempts"] = res.attempts
+    return out
+
+
+def build_assessment(client: LLMClient, sk: Skeleton, request: Request) -> Dict[str, Any]:
+    modules = [build_module_assessment(client, sk, m, request) for m in sk.modules]
+    kit = {"modules": modules}
+    cover = outcome_coverage(kit, [o.id for o in sk.outcomes])
+    kit["coverage"] = cover
+    kit["uncovered"] = [o for o, n in cover.items() if n < 2]
+    kit["ok"] = not kit["uncovered"] and not any(m["errors"] for m in modules)
+    return kit

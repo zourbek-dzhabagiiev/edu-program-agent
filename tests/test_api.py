@@ -50,3 +50,69 @@ def test_serves_frontend_when_built(tmp_path):
     (tmp_path / "dist" / "index.html").write_text("<h1>ok</h1>", encoding="utf-8")
     c, _ = make(tmp_path, static=tmp_path / "dist")
     assert "ok" in c.get("/").text and c.get("/health").json() == {"status": "ok"}
+
+
+def test_export_docx(tmp_path):
+    from io import BytesIO
+
+    from docx import Document
+
+    c, _ = make(tmp_path, intake_reply(volume=16, audience="школьники", entryLevel="без опыта", form="очно",
+                                       attestation="защита проекта", kindHint="general"), draft())
+    pid = c.post("/run", json={"text": "Общеразвивающая программа для школьников, 16 часов"}).json()["projectId"]
+    r = c.get(f"/projects/{pid}/export/docx")
+    assert r.status_code == 200
+    doc = Document(BytesIO(r.content))
+    text = "\n".join(p.text for p in doc.paragraphs)
+    assert "Учебно-тематический план" in text and "Черновик" in text
+    assert len(doc.tables) >= 2
+    assert c.get("/projects/zzzzzzzz/export/docx").status_code == 404
+    assert c.get("/projects/..%2F..%2Fx/export/docx").status_code == 404
+
+
+def test_assessment_endpoint(tmp_path):
+    from test_assessment import M1, M2, reply
+
+    c, _ = make(tmp_path, intake_reply(volume=16, audience="школьники", entryLevel="без опыта", form="очно",
+                                       attestation="защита проекта", kindHint="general"), draft(), reply(M1), reply(M2))
+    pid = c.post("/run", json={"text": "Общеразвивающая программа для школьников, 16 часов"}).json()["projectId"]
+    r = c.post(f"/projects/{pid}/assessment")
+    assert r.status_code == 200 and r.json()["ok"]
+    assert (tmp_path / "projects" / pid / "assessment.json").exists()
+    assert c.post("/projects/zzzzzzzz/assessment").status_code == 404
+
+
+def test_export_tests_formats(tmp_path):
+    from test_assessment import M1, M2, reply
+
+    c, _ = make(tmp_path, intake_reply(volume=16, audience="школьники", entryLevel="без опыта", form="очно",
+                                       attestation="защита проекта", kindHint="general"), draft(), reply(M1), reply(M2))
+    pid = c.post("/run", json={"text": "Общеразвивающая программа для школьников, 16 часов"}).json()["projectId"]
+    assert c.get(f"/projects/{pid}/export/gift").status_code == 404
+    c.post(f"/projects/{pid}/assessment")
+    for fmt, marker in (("gift", "$CATEGORY"), ("moodle-xml", "<quiz>"), ("csv", "module,id")):
+        r = c.get(f"/projects/{pid}/export/{fmt}")
+        assert r.status_code == 200 and marker in r.content.decode("utf-8-sig")
+    assert c.get(f"/projects/{pid}/export/docx").status_code == 200
+    assert c.get(f"/projects/{pid}/export/pdf").status_code == 404
+
+
+def test_docx_includes_assessment_when_present(tmp_path):
+    from io import BytesIO
+
+    from docx import Document
+    from test_assessment import M1, M2, reply
+
+    c, _ = make(tmp_path, intake_reply(volume=16, audience="школьники", entryLevel="без опыта", form="очно",
+                                       attestation="защита проекта", kindHint="general"), draft(), reply(M1), reply(M2))
+    pid = c.post("/run", json={"text": "Общеразвивающая программа для школьников, 16 часов"}).json()["projectId"]
+
+    def text():
+        d = Document(BytesIO(c.get(f"/projects/{pid}/export/docx").content))
+        return "\n".join(p.text for p in d.paragraphs), d
+
+    assert "Приложение. Оценочные материалы" not in text()[0]
+    c.post(f"/projects/{pid}/assessment")
+    t, d = text()
+    assert "Приложение. Оценочные материалы" in t and "Ключ: " in t and "Задание m1-z1" in t
+    assert any(row.cells[0].text == "Итого" and row.cells[1].text == "100" for tb in d.tables for row in tb.rows)

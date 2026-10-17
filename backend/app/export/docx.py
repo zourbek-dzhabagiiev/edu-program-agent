@@ -1,0 +1,236 @@
+"""Выгрузка черновика программы в .docx по разделам шаблона АЦР (приложение A спецификации).
+Заполняется только то, что есть в каркасе и запросе. Остальные разделы остаются с явной пометкой.
+Реквизиты, ФИО и подписи не заполняются."""
+from __future__ import annotations
+
+from io import BytesIO
+from typing import Any, Dict, List, Optional
+
+from docx import Document
+from docx.enum.text import WD_ALIGN_PARAGRAPH
+from docx.shared import Pt
+
+from app.models import Request, Skeleton
+
+KIND_TITLES = {"knowledge": "Знания", "ability": "Умения", "skill": "Навыки"}
+EMPTY = "____________"
+PENDING = "[Не сформировано агентом: заполняется методистом или на следующем шаге]"
+UNCONFIRMED = "не подтверждён"
+
+DOP_SECTIONS = [
+    ("1.1", "Актуальность программы", None),
+    ("1.2", "Категории обучающихся", "audience"),
+    ("1.3", "Цель и задачи", "goal"),
+    ("1.4", "Сроки реализации", "volume"),
+    ("1.5", "Планируемые результаты", "outcomes"),
+    ("1.6", "Календарный учебный график", None),
+    ("2.1", "Учебный план", "plan"),
+    ("2.2", "Учебно-тематический план", "thematic"),
+    ("2.3", "Оценочные материалы", "attestation"),
+    ("2.4", "Методические материалы", None),
+    ("3.1", "Материально-технические условия", None),
+    ("3.2", "Учебно-методическое и информационное обеспечение", None),
+    ("3.3", "Литература (основная, дополнительная, интернет-ресурсы)", "literature"),
+    ("3.4", "Кадровое обеспечение", "staff"),
+]
+
+DPP_SECTIONS = [
+    ("1.1", "Аннотация", None),
+    ("1.2", "Цель", "goal"),
+    ("1.3", "Планируемые результаты обучения", "outcomes"),
+    ("1.4", "Основания разработки (нормативная база, профессиональные стандарты)", "basis"),
+    ("1.5", "Профессиональные компетенции", None),
+    ("1.6", "Требования к слушателям", "audience"),
+    ("1.7", "Форма обучения", "form"),
+    ("1.8", "Объём программы", "volume"),
+    ("1.9", "Выдаваемый документ", "document"),
+    ("2.1", "Учебный план", "plan"),
+    ("2.2", "Учебно-тематический план", "thematic"),
+    ("2.3", "Календарный учебный график", None),
+    ("2.4", "Рабочие программы дисциплин", None),
+    ("2.5", "Оценка качества освоения программы", "attestation"),
+    ("3.1", "Материально-техническое обеспечение", None),
+    ("3.2", "Учебно-методическое обеспечение (нормативные документы, литература, интернет-ресурсы, ПО)", "literature"),
+    ("3.3", "Организация образовательного процесса", None),
+    ("3.4", "Кадровое обеспечение", "staff"),
+]
+
+
+def _num(x: float) -> str:
+    return str(int(x)) if float(x).is_integer() else str(x)
+
+
+def _table(doc, header: List[str], rows: List[List[str]]) -> None:
+    t = doc.add_table(rows=1, cols=len(header))
+    t.style = "Table Grid"
+    for i, h in enumerate(header):
+        cell = t.rows[0].cells[i]
+        cell.text = h
+        for r in cell.paragraphs[0].runs:
+            r.bold = True
+    for row in rows:
+        cells = t.add_row().cells
+        for i, v in enumerate(row):
+            cells[i].text = v
+
+
+def _pending(doc, note: str = PENDING) -> None:
+    p = doc.add_paragraph()
+    r = p.add_run(note)
+    r.italic = True
+
+
+def _plan_rows(sk: Skeleton, detailed: bool) -> List[List[str]]:
+    rows: List[List[str]] = []
+    for m in sk.modules:
+        h = [sum(getattr(t.hours, k) for t in m.topics) for k in ("lec", "pr", "lab", "srs")]
+        rows.append([m.title, _num(sum(h)), *[_num(x) for x in h], ""])
+        if detailed:
+            for t in m.topics:
+                th = t.hours
+                rows.append([f"    {t.title}", _num(th.total), _num(th.lec), _num(th.pr), _num(th.lab), _num(th.srs), ""])
+    a = sk.attestation
+    rows.append([f"Итоговая аттестация: {a.form}", _num(a.hours), "", "", "", "", a.form])
+    total = sum(t.hours.total for m in sk.modules for t in m.topics) + a.hours
+    rows.append(["Итого", _num(total), "", "", "", "", ""])
+    return rows
+
+
+def _coverage_table(doc, sk: Skeleton, kit: Dict[str, Any]) -> None:
+    q_count: Dict[str, int] = {}
+    t_count: Dict[str, int] = {}
+    for m in kit.get("modules", []):
+        for q in m.get("questions", []):
+            q_count[q["outcomeId"]] = q_count.get(q["outcomeId"], 0) + 1
+        for t in m.get("tasks", []):
+            for o in t.get("outcomeIds", []):
+                t_count[o] = t_count.get(o, 0) + 1
+    rows = []
+    for o in sk.outcomes:
+        q, t = q_count.get(o.id, 0), t_count.get(o.id, 0)
+        rows.append([o.id, o.text, str(q), str(t), "да" if q + t >= 2 else "НЕТ: меньше двух средств"])
+    _table(doc, ["Результат", "Формулировка", "Вопросов", "Заданий", "Проверяется двумя средствами"], rows)
+
+
+def _appendix(doc, sk: Skeleton, kit: Dict[str, Any]) -> None:
+    doc.add_heading("Приложение. Оценочные материалы", level=2)
+    titles = {m.id: m.title for m in sk.modules}
+    for km in kit.get("modules", []):
+        doc.add_heading(titles.get(km["moduleId"], km["moduleId"]), level=3)
+        for e in km.get("errors", []):
+            _pending(doc, f"[Не устранено проверкой: {e}]")
+        for t in km.get("tasks", []):
+            doc.add_paragraph().add_run(f"Задание {t['id']}. {t['title']}").bold = True
+            doc.add_paragraph(t["description"])
+            doc.add_paragraph("Раскрывает результаты: " + ", ".join(t["outcomeIds"]))
+            _table(doc, ["Критерий", "Баллы"], [[c["text"], str(c["points"])] for c in t["criteria"]]
+                   + [["Итого", str(sum(c["points"] for c in t["criteria"]))]])
+        if km.get("questions"):
+            doc.add_paragraph().add_run("Тестовые вопросы").bold = True
+        for i, q in enumerate(km.get("questions", []), 1):
+            doc.add_paragraph(f"{i}. {q['text']}")
+            for j, o in enumerate(q["options"]):
+                doc.add_paragraph(f"{'ABCD'[j]}) {o}")
+            r = doc.add_paragraph(f"Ключ: {'ABCD'[q['answer']]}. Результат {q['outcomeId']}, сложность: {q['difficulty']}.").runs[0]
+            r.italic = True
+
+
+def _section_body(doc, key, sk: Skeleton, req: Request, template: str, kit: Optional[Dict[str, Any]] = None) -> bool:
+    """Возвращает True, если раздел заполнен."""
+    if key == "goal":
+        doc.add_paragraph(sk.goal)
+    elif key == "audience":
+        doc.add_paragraph(f"Категория обучающихся: {req.audience or 'не указана'}.")
+        if req.entry_level:
+            doc.add_paragraph(f"Входной уровень: {req.entry_level}.")
+    elif key == "form":
+        doc.add_paragraph(req.form or "не указана")
+    elif key == "volume":
+        doc.add_paragraph(f"Объём программы: {_num(req.volume or 0)} ч, включая итоговую аттестацию.")
+    elif key == "outcomes":
+        for kind, title in KIND_TITLES.items():
+            items = [o for o in sk.outcomes if o.kind == kind]
+            if items:
+                doc.add_paragraph(title).runs[0].bold = True
+                for o in items:
+                    doc.add_paragraph(f"{o.id}. {o.text}", style="List Bullet")
+    elif key == "plan":
+        _table(doc, ["Раздел", "Всего, ч", "Лекции", "Практики", "Лаборат.", "СРС", "Форма контроля"], _plan_rows(sk, False))
+    elif key == "thematic":
+        _table(doc, ["Модуль / тема", "Всего, ч", "Лекции", "Практики", "Лаборат.", "СРС", "Форма контроля"], _plan_rows(sk, True))
+    elif key == "attestation":
+        doc.add_paragraph(f"Форма итоговой аттестации: {sk.attestation.form}; {_num(sk.attestation.hours)} ч.")
+        if not kit:
+            _pending(doc, "[Критерии оценивания и оценочные материалы не сформированы агентом]")
+            return True
+        doc.add_paragraph("Каждый результат обучения проверяется тестовыми вопросами и заданиями семинаров (приложение).")
+        _coverage_table(doc, sk, kit)
+        if kit.get("uncovered"):
+            _pending(doc, "[Результаты с недостаточным числом оценочных средств: " + ", ".join(kit["uncovered"]) + "]")
+        return True
+    elif key == "basis":
+        doc.add_paragraph(
+            "Нормативная база и профессиональные стандарты (с кодами трудовых функций) не подтверждены агентом. "
+            "Укажите действующие акты и проверьте их по первоисточнику."
+        )
+        _table(doc, ["Документ", "Реквизиты", "Статус"], [
+            ["Федеральный закон «Об образовании в Российской Федерации» № 273-ФЗ", "", UNCONFIRMED],
+            ["Профессиональный стандарт (код, трудовые функции)", EMPTY, UNCONFIRMED],
+        ])
+    elif key == "document":
+        doc.add_paragraph("Удостоверение о повышении квалификации (реквизиты бланка заполняются организацией).")
+    elif key == "staff":
+        _table(doc, ["ФИО преподавателя", "Должность", "Раздел программы"], [[EMPTY, EMPTY, EMPTY]])
+        return True
+    elif key == "literature":
+        _pending(doc, "[Источники не подобраны агентом. Любой добавленный источник требует проверки существования.]")
+        return False
+    return True
+
+
+def build_docx(sk: Skeleton, req: Request, kit: Optional[Dict[str, Any]] = None) -> bytes:
+    template = req.template or "dpp_pk"
+    sections = DPP_SECTIONS if template == "dpp_pk" else DOP_SECTIONS
+    doc = Document()
+    doc.styles["Normal"].font.name = "Times New Roman"
+    doc.styles["Normal"].font.size = Pt(12)
+
+    kind = ("Дополнительная профессиональная программа повышения квалификации"
+            if template == "dpp_pk" else "Дополнительная общеразвивающая программа")
+    for line, bold in ((kind, False), (f"«{req.topic}»", True)):
+        p = doc.add_paragraph()
+        p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        r = p.add_run(line)
+        r.bold = bold
+    if template == "dpp_pk":
+        doc.add_paragraph("УТВЕРЖДЕНО")
+        doc.add_paragraph(f"Приказ № {EMPTY} от {EMPTY}")
+        doc.add_paragraph(f"Руководитель: {EMPTY}  подпись: {EMPTY}")
+    p = doc.add_paragraph("Черновик, подготовленный ИИ-агентом. Требует проверки и утверждения методистом.")
+    p.runs[0].italic = True
+
+    missing: List[str] = []
+    for num, title, key in sections:
+        doc.add_heading(f"{num}. {title}", level=2)
+        done = _section_body(doc, key, sk, req, template, kit) if key else False
+        if not done:
+            if key != "literature":
+                _pending(doc)
+            missing.append(f"{num} {title}")
+
+    if kit:
+        _appendix(doc, sk, kit)
+
+    doc.add_heading("Сведения о черновике", level=2)
+    if missing:
+        doc.add_paragraph("Разделы, требующие заполнения:")
+        for m in missing:
+            doc.add_paragraph(m, style="List Bullet")
+
+    buf = BytesIO()
+    doc.save(buf)
+    return buf.getvalue()
+
+
+def build_from_run(run: Dict[str, Any], kit: Optional[Dict[str, Any]] = None) -> bytes:
+    return build_docx(Skeleton.from_dict(run["skeleton"]), Request.from_dict(run["request"]), kit)
