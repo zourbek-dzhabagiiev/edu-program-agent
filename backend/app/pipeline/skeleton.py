@@ -19,9 +19,11 @@ def _n(x: float) -> str:
 
 
 def _brief(request: Request) -> str:
+    content = request.volume - max(2, round(request.volume * 0.1))
     lines = [
         f"Тема: {request.topic}",
-        f"Объём: {_n(request.volume)} ч вместе с аттестацией; содержательная часть без аттестации около {_n(request.volume - max(2, round(request.volume * 0.1)))} ч",
+        f"Объём: {_n(request.volume)} ч вместе с аттестацией; содержательная часть без аттестации около {_n(content)} ч",
+        f"Число тем: не больше {max(1, int(content // 2))}, каждая тема занимает не меньше двух часов",
         f"Слушатели: {request.audience or 'не указано'}",
         f"Входной уровень: {request.entry_level or 'не указано'}",
         f"Форма обучения: {request.form or 'не указано'}",
