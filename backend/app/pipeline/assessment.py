@@ -8,9 +8,9 @@ from typing import Any, Dict, List, Optional
 
 from app.llm import BudgetExceeded, LLMClient, LLMError, parse_json
 from app.models import Module, Request, Skeleton
-from app.validators.assessment import check_module_assessment, outcome_coverage
+from app.validators.assessment import check_module_assessment, missing_items, outcome_coverage
 
-from .retry import generate_validated
+from .retry import ValidatedResult, generate_validated
 from .skeleton import apportion
 
 PROMPT = (Path(__file__).parent / "prompts" / "assessment.md").read_text(encoding="utf-8")
@@ -118,6 +118,32 @@ def review_module(client: LLMClient, m: Module, data: Dict[str, Any]) -> Optiona
     return flags
 
 
+def _top_up(client: LLMClient, m: Module, brief: str, outcome_ids: List[str], needs_task: bool, max_tasks: int,
+            res: ValidatedResult) -> ValidatedResult:
+    """Если не сошлось только покрытие результатов, просим модель дописать недостающие вопросы, а не переписывать всё."""
+    data = res.value
+    if not all(e.startswith("Результат ") for e in res.errors):
+        return res
+    need = missing_items(data, outcome_ids)
+    if not need:
+        return res
+    ask = "; ".join(f"{o}: ещё {n} вопроса" if n > 1 else f"{o}: ещё 1 вопрос" for o, n in need.items())
+    user = (brief + "\n\nВопросы и задания по остальным результатам уже готовы. Напиши ТОЛЬКО недостающие вопросы: " + ask
+            + ". Верни JSON в том же формате, tasks пустой список.")
+    try:
+        reply = client.complete([{"role": "system", "content": PROMPT}, {"role": "user", "content": user}],
+                                step=f"assessment-topup:{m.id}", max_tokens=3000, temperature=0.3, json_mode=True)
+        extra = parse_json(reply.text)
+        merged = {"questions": list(data.get("questions") or []) + list(extra.get("questions") or []),
+                  "tasks": data.get("tasks") or []}
+        errors = check_module_assessment(merged, outcome_ids, needs_task, max_tasks)
+    except BudgetExceeded:
+        raise
+    except (LLMError, ValueError, AttributeError, TypeError):
+        return res
+    return ValidatedResult(merged, errors, res.attempts + 1, res.notes)
+
+
 def build_module_assessment(client: LLMClient, sk: Skeleton, m: Module, request: Request, max_attempts: int = 3) -> Dict[str, Any]:
     outcome_ids = _module_outcomes(m)
     if not outcome_ids:
@@ -153,6 +179,9 @@ def build_module_assessment(client: LLMClient, sk: Skeleton, m: Module, request:
     res = generate_validated(generate, parse, validate, max_attempts)
     if res.value is None:
         return {"moduleId": m.id, "questions": [], "tasks": [], "errors": res.errors}
+    if not res.ok and isinstance(res.value, dict):
+        res = _top_up(client, m, brief, outcome_ids, needs_task, max_tasks, res)
+
     flags: Dict[str, str] = {}
     repaired = False
     reviewed = False

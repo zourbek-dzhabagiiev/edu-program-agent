@@ -45,7 +45,7 @@ t2 = time.time()
 total = kit["usage"]["cost_rub"]
 print(f"Оценочные материалы: {t2 - t1:.0f} с, всего с каркасом {total} ₽, ok={kit['ok']}")
 for m in kit["modules"]:
-    print(f"  {m['moduleId']}: вопросов {len(m['questions'])}, заданий {len(m['tasks'])}, попыток {m.get('attempts', '-')}, ошибок {len(m['errors'])}, замечаний рецензента {m.get('flagged', 0)}{', исправлено повтором' if m.get('repaired') else ''}{'' if m.get('reviewed', True) else ', РЕЦЕНЗЕНТ НЕ ОТРАБОТАЛ'}")
+    print(f"  {m['moduleId']}: вопросов {len(m['questions'])}, заданий {len(m['tasks'])}, попыток {m.get('attempts', '-')}, ошибок {len(m['errors'])}, замечаний рецензента {m.get('flagged', 0)}{', исправлено повтором' if m.get('repaired') else ''}{'' if m.get('reviewed', True) else (', рецензент не запускался из-за ошибок проверки' if m['errors'] else ', РЕЦЕНЗЕНТ НЕ ОТРАБОТАЛ')}")
     for item in m["questions"] + m["tasks"]:
         if item.get("review"):
             print("    ?", item["id"], item["review"])

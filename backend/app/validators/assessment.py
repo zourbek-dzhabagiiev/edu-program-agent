@@ -83,3 +83,14 @@ def outcome_coverage(kit: Dict[str, Any], outcome_ids: List[str]) -> Dict[str, i
             for o in set(t.get("outcomeIds", [])):
                 count[o] += 1
     return dict(count)
+
+
+def missing_items(data: Dict[str, Any], outcome_ids: List[str]) -> Dict[str, int]:
+    """Сколько оценочных средств не хватает каждому результату модуля до минимума."""
+    count: Counter = Counter()
+    for q in data.get("questions") or []:
+        count[q.get("outcomeId")] += 1
+    for t in data.get("tasks") or []:
+        for o in set(t.get("outcomeIds") or []):
+            count[o] += 1
+    return {o: MIN_ITEMS_PER_OUTCOME - count[o] for o in outcome_ids if count[o] < MIN_ITEMS_PER_OUTCOME}
