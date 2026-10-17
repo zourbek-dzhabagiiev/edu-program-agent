@@ -1,3 +1,6 @@
+import { useState } from 'react';
+import { api } from './api';
+import { Button, Note } from './ui/kit';
 import { useRoute } from './hooks/useRoute';
 import { useProject } from './hooks/useProject';
 import { STEPS } from './domain/types';
@@ -11,6 +14,35 @@ import { CheckScreen } from './screens/Check';
 import { ExportScreen } from './screens/Export';
 
 const order = (s: StepId) => STEPS.findIndex((x) => x.id === s);
+
+function FailedStep({ id, message, reload }: { id: string; message: string; reload: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
+  const retry = async () => {
+    setBusy(true);
+    setFailure(null);
+    try {
+      await api.retry(id);
+      reload();
+    } catch (e) {
+      setFailure(e instanceof Error ? e.message : 'Не удалось повторить шаг.');
+    }
+    setBusy(false);
+  };
+  return (
+    <section className="col col--narrow">
+      <Note kind="err" role="alert" title="Шаг не выполнен">
+        <p>{message}</p>
+        {failure && <p>{failure}</p>}
+      </Note>
+      <div>
+        <Button variant="primary" disabled={busy} onClick={retry}>
+          Повторить шаг
+        </Button>
+      </div>
+    </section>
+  );
+}
 
 function ProjectPage({ id, step }: { id: string; step: StepId | null }) {
   const { project, error, reload } = useProject(id);
@@ -39,11 +71,14 @@ function ProjectPage({ id, step }: { id: string; step: StepId | null }) {
 
   return (
     <ProjectShell project={project} view={view}>
+      {project.error && !project.running && <FailedStep id={project.id} message={project.error} reload={() => void reload()} />}
+      {!project.error && <>
       {screen === 'clarify' && <ClarifyScreen key={project.id + project.stage} project={project} readOnly={past('clarify')} reload={() => void reload()} />}
       {screen === 'skeleton' && <SkeletonScreen key={project.id} project={project} readOnly={past('approve')} reload={() => void reload()} />}
       {screen === 'kit' && <KitScreen project={project} />}
       {screen === 'check' && project.report && <CheckScreen key={project.stage} project={project} readOnly={past('check')} reload={() => void reload()} />}
       {screen === 'export' && <ExportScreen project={project} />}
+      </>}
     </ProjectShell>
   );
 }

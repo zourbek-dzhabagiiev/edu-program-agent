@@ -39,6 +39,12 @@ export function CheckScreen({ project, readOnly, reload }: { project: Project; r
   const badSources = pendingSources(report.sources);
   const marked = report.sources.filter((s) => s.status !== 'confirmed' && s.decision === 'keep');
   const tpl = project.template ?? 'dpp_pk';
+  const checklist = report.fullReport?.checklist ?? [];
+  const sections = ((checklist.find((i) => i.number === 2)?.details.sections ?? []) as { number: string; title: string; status: string }[]);
+  const sectionsFilled = sections.filter((s) => s.status === 'filled').length;
+  const testsSummary = (checklist.find((i) => i.number === 3)?.details.summary ?? null) as
+    | { keyDoubts: number; quarantined: number; taskRemarks: number; unreviewedModules: string[] }
+    | null;
 
   const passes = [
     hoursIssues.length === 0,
@@ -106,14 +112,44 @@ export function CheckScreen({ project, readOnly, reload }: { project: Project; r
               {i.message}
             </p>
           ))}
+          {testsSummary && (testsSummary.keyDoubts > 0 || testsSummary.quarantined > 0 || testsSummary.unreviewedModules.length > 0) && (
+            <p className="t-secondary">
+              Ключи составлены ИИ и проверены вторым проходом. Сомнений в ключах: {testsSummary.keyDoubts}, вопросов выведено из комплекта: {testsSummary.quarantined}, модулей без второго прохода: {testsSummary.unreviewedModules.length}. Проверьте их сами.
+            </p>
+          )}
+          {testsSummary && testsSummary.taskRemarks > 0 && (
+            <p className="t-secondary">Замечаний к условиям заданий: {testsSummary.taskRemarks}. Они указаны в документе.</p>
+          )}
         </div>
 
         <div className="card">
           <div className="card__head">
             <h2 className="t-title">Полнота разделов шаблона «{TEMPLATE_NAMES[tpl]}»</h2>
-            <Badge state="done">Заполнены</Badge>
+            {report.templateSections.filled ? <Badge state="done">Заполнены</Badge> : <Badge state="decision">Заполнены не все</Badge>}
           </div>
-          <p className="t-secondary">Все обязательные разделы заполнены. Реквизиты приказа, фамилии преподавателей и подписи агент не заполняет.</p>
+          {report.templateSections.filled ? (
+            <p className="t-secondary">Все обязательные разделы заполнены. Реквизиты приказа, фамилии преподавателей и подписи агент не заполняет.</p>
+          ) : (
+            <>
+              <p className="t-secondary">
+                Заполнено {sectionsFilled} из {sections.length} разделов. В документе остальные помечены для вас. Реквизиты приказа, фамилии преподавателей и подписи агент не заполняет.
+              </p>
+              <ul className="rows">
+                {sections
+                  .filter((s) => s.status !== 'filled')
+                  .map((s) => (
+                    <li key={s.number} className="rows__item">
+                      <span className="rows__text">
+                        <span className="t-strong">
+                          {s.number}. {s.title}
+                        </span>
+                      </span>
+                      <Badge state="pending">{SECTION_STATUS[s.status] ?? s.status}</Badge>
+                    </li>
+                  ))}
+              </ul>
+            </>
+          )}
         </div>
 
         <div className="card">
@@ -213,6 +249,15 @@ export function CheckScreen({ project, readOnly, reload }: { project: Project; r
   );
 }
 
+const SECTION_STATUS: Record<string, string> = {
+  empty: 'Не заполнен',
+  partial: 'Заполнен частично',
+  unconfirmed: 'Не подтверждён',
+  requisites: 'Реквизиты пустые',
+};
+
 function getNotes(p: Project): string[] {
+  const full = p.report?.fullReport;
+  if (full) return full.assumptions.map((a) => `${a.question} Принято по умолчанию: ${a.value}.`);
   return scenarioById(p.scenario).notes;
 }

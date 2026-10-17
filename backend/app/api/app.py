@@ -104,6 +104,10 @@ def create_app(
     def approve(project_id: str, body: ApproveBody):
         return service.approve(project_id, body.acceptIssues)
 
+    @app.post("/projects/{project_id}/retry")
+    def retry(project_id: str):
+        return service.retry(project_id)
+
     @app.post("/projects/{project_id}/finish-check")
     def finish_check(project_id: str):
         return service.finish_check(project_id)

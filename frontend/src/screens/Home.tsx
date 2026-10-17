@@ -53,6 +53,7 @@ export function Home() {
   const [projects, setProjects] = useState<Project[]>([]);
   const [busy, setBusy] = useState(false);
   const [empty, setEmpty] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const areaRef = useRef<HTMLTextAreaElement>(null);
 
@@ -67,8 +68,14 @@ export function Home() {
       return;
     }
     setBusy(true);
-    const p = await api.createProject({ text: text.trim(), references: files });
-    go(`/p/${p.id}`);
+    setFailure(null);
+    try {
+      const p = await api.createProject({ text: text.trim(), references: files });
+      go(`/p/${p.id}`);
+    } catch (e) {
+      setFailure(e instanceof Error ? e.message : 'Не удалось создать программу.');
+      setBusy(false);
+    }
   };
 
   return (
@@ -100,6 +107,11 @@ export function Home() {
               }}
             />
             {empty && <p className="t-caption err-text">Опишите программу хотя бы одной фразой.</p>}
+            {failure && (
+              <p className="t-caption err-text" role="alert">
+                {failure}
+              </p>
+            )}
             {files.length > 0 && (
               <ul className="chips">
                 {files.map((f) => (
@@ -127,10 +139,16 @@ export function Home() {
                     e.target.value = '';
                   }}
                 />
-                <Button icon="Clip" onClick={() => fileRef.current?.click()}>
-                  Прикрепить референсы
-                </Button>
-                <span className="t-caption t-muted">DOCX, PDF, TXT</span>
+                {api.demo ? (
+                  <>
+                    <Button icon="Clip" onClick={() => fileRef.current?.click()}>
+                      Прикрепить референсы
+                    </Button>
+                    <span className="t-caption t-muted">DOCX, PDF, TXT</span>
+                  </>
+                ) : (
+                  <span className="t-caption t-muted">Чтение файлов-образцов пока не поддерживается: опишите нужное текстом.</span>
+                )}
               </div>
               <Button variant="primary" onClick={start} disabled={busy}>
                 Начать
@@ -204,16 +222,18 @@ export function Projects() {
           ) : (
             <p className="t-secondary">{projects ? 'Программ пока нет.' : 'Загрузка…'}</p>
           )}
-          <div>
-            <Button
-              onClick={async () => {
-                await api.resetDemo();
-                load();
-              }}
-            >
-              Сбросить демонстрационные данные
-            </Button>
-          </div>
+          {api.demo && (
+            <div>
+              <Button
+                onClick={async () => {
+                  await api.resetDemo();
+                  load();
+                }}
+              >
+                Сбросить демонстрационные данные
+              </Button>
+            </div>
+          )}
         </div>
       </main>
     </PageShell>

@@ -1,6 +1,7 @@
 import type { Api } from './api';
+import { httpApi } from './httpApi';
 import { mockApi } from './mockApi';
 
-// Когда появится бэкенд, здесь подставляется http-реализация с тем же контрактом.
-export const api: Api = mockApi;
+// Рабочий режим ходит на бэкенд. Демонстрационные данные в браузере: VITE_API=mock npm run dev.
+export const api: Api = import.meta.env.VITE_API === 'mock' ? mockApi : httpApi;
 export type { Api, ExportFormat } from './api';

@@ -149,7 +149,7 @@ export function ClarifyScreen({ project, readOnly, reload }: { project: Project;
         <div className="grid2">
           <Field
             label="Шаблон"
-            hint={project.template ? `${project.templateReason}. В документе: ${TEMPLATE_FULL_NAMES[project.template]}` : project.templateReason}
+            hint={project.template ? `${project.templateReason.replace(/\.+$/, '')}. В документе: ${TEMPLATE_FULL_NAMES[project.template]}` : project.templateReason}
             disabled
             value={project.template ? `${TEMPLATE_NAMES[project.template]} (выбран агентом)` : ''}
             readOnly

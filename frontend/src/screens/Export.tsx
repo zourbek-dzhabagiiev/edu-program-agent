@@ -23,15 +23,20 @@ export function ExportScreen({ project }: { project: Project }) {
 
   const download = async (fmt: ExportFormat) => {
     setBusy(fmt);
-    const f = await api.exportFile(project.id, fmt);
-    const url = URL.createObjectURL(f.blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = f.filename;
-    a.click();
-    URL.revokeObjectURL(url);
+    setMsg(null);
+    try {
+      const f = await api.exportFile(project.id, fmt);
+      const url = URL.createObjectURL(f.blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = f.filename;
+      a.click();
+      URL.revokeObjectURL(url);
+      setMsg(f.stub ? `Скачана заглушка «${f.filename}»: сборка формата появится вместе с бэкендом.` : `Скачан файл «${f.filename}».`);
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : 'Не удалось скачать файл.');
+    }
     setBusy(null);
-    setMsg(f.stub ? `Скачана заглушка «${f.filename}»: сборка формата появится вместе с бэкендом.` : `Скачан файл «${f.filename}».`);
   };
 
   return (
@@ -54,9 +59,15 @@ export function ExportScreen({ project }: { project: Project }) {
                   <span className="t-strong">{f.title(project)}</span>
                   <span className="t-caption t-secondary">{f.note(project)}</span>
                 </span>
-                <Button disabled={busy === f.id} onClick={() => download(f.id)} aria-label={`Скачать: ${f.title(project)}`}>
-                  Скачать
-                </Button>
+                {api.formats.includes(f.id) ? (
+                  <Button disabled={busy === f.id} onClick={() => download(f.id)} aria-label={`Скачать: ${f.title(project)}`}>
+                    Скачать
+                  </Button>
+                ) : (
+                  <Button disabled title="В этой версии не создаётся" aria-label={`${f.title(project)}: не создаётся`}>
+                    Не создаётся
+                  </Button>
+                )}
               </li>
             ))}
           </ul>
@@ -99,7 +110,9 @@ export function ExportScreen({ project }: { project: Project }) {
               <dd>{project.usage.rub.toLocaleString('ru-RU', { minimumFractionDigits: 2 })} ₽</dd>
             </div>
           </dl>
-          <p className="t-caption t-muted">Оценка заглушки по ценам GigaChat-3-Pro; настоящий расход считает бэкенд.</p>
+          <p className="t-caption t-muted">
+            {api.demo ? 'Оценка заглушки по ценам GigaChat-3-Pro; настоящий расход считает бэкенд.' : 'Расход считает бэкенд по тарифам шлюза Cloud.ru.'}
+          </p>
           <Button variant="primary" block disabled title="Появится вместе с бэкендом">
             Скачать всё архивом
           </Button>

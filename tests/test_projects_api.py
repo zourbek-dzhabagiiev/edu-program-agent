@@ -118,3 +118,23 @@ def test_unknown_and_malformed_ids(tmp_path):
     assert c.get("/projects/zzzzzzzz").status_code == 404
     assert c.get("/projects/..%2Fx").status_code == 404
     assert c.post("/projects", json={"text": "  ", "references": []}).status_code == 422
+
+
+def test_retry_repeats_failed_step(tmp_path):
+    c, backend = make(tmp_path)  # первый шаг падает: нет ответов у подставной модели
+    pid, p = started(c)
+    assert p["error"] and p["stage"] == "request"
+    backend._responses.append(intake_reply(audience="школьники"))
+    again = c.post(f"/projects/{pid}/retry").json()
+    assert not again["error"] and again["stage"] == "clarify"
+    assert c.post(f"/projects/{pid}/retry").status_code == 409
+
+
+def test_retry_skeleton_step(tmp_path):
+    c, backend = make(tmp_path, intake_reply(audience="школьники"))  # на каркас ответов нет
+    pid, _ = started(c)
+    failed = c.post(f"/projects/{pid}/answers", json={"params": {}, "answers": ANSWERS, "skip": False}).json()
+    assert failed["stage"] == "skeleton" and failed["error"]
+    backend._responses.append(draft())
+    ok = c.post(f"/projects/{pid}/retry").json()
+    assert ok["stage"] == "approve" and ok["skeleton"] and not ok["error"]

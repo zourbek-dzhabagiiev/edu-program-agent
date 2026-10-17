@@ -126,10 +126,29 @@ export interface Source {
 export const pendingSources = (sources: Source[]): Source[] =>
   sources.filter((s) => s.status !== 'confirmed' && !s.decision);
 
+export type CheckStatus = 'ok' | 'todo' | 'warn' | 'error';
+
+export interface ChecklistItem {
+  number: number;
+  title: string;
+  status: CheckStatus;
+  message: string;
+  details: Record<string, unknown>;
+}
+
+/** Полный отчёт самопроверки с бэкенда (GET /projects/{id}/report). В демонстрационных данных его нет. */
+export interface FullReport {
+  verdict: CheckStatus;
+  checklist: ChecklistItem[];
+  assumptions: { field: string; question: string; value: string; note: string }[];
+  knownIssues: string[];
+}
+
 export interface Report {
   sources: Source[];
   assessmentCoverage: { covered: number; total: number };
   templateSections: { template: TemplateId; filled: boolean };
+  fullReport?: FullReport;
 }
 
 export interface Usage {
@@ -165,6 +184,8 @@ export interface Project {
   nextStage: StepId | null;
   report: Report | null;
   usage: Usage;
+  /** Причина, по которой шаг не выполнен; пока она задана, шаг можно повторить. */
+  error?: string | null;
 }
 
 export type ProjectStatusLabel = { state: StepState; label: string };

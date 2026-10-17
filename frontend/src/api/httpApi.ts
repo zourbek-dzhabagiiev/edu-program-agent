@@ -1,0 +1,72 @@
+import type { Checks, Params, Project, Skeleton, SourceDecision } from '../domain/types';
+import type { Api, ExportFormat } from './api';
+
+/** Ошибка с текстом, который бэкенд вернул в detail: его можно показать методисту. */
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+  }
+}
+
+async function request(method: string, path: string, body?: unknown): Promise<Response> {
+  let res: Response;
+  try {
+    res = await fetch(path, {
+      method,
+      headers: body === undefined ? undefined : { 'content-type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch {
+    throw new ApiError('Нет связи с сервером. Проверьте соединение и повторите.', 0);
+  }
+  if (!res.ok) {
+    let detail = `Сервер ответил ошибкой ${res.status}.`;
+    try {
+      const data = await res.json();
+      if (typeof data?.detail === 'string') detail = data.detail;
+      else if (typeof data?.message === 'string') detail = data.message;
+    } catch {
+      /* тело не JSON: остаётся общий текст */
+    }
+    throw new ApiError(detail, res.status);
+  }
+  return res;
+}
+
+const json = async <T>(method: string, path: string, body?: unknown): Promise<T> =>
+  (await request(method, path, body)).json() as Promise<T>;
+
+const enc = encodeURIComponent;
+
+export const httpApi: Api = {
+  demo: false,
+  formats: ['docx', 'gift', 'moodle-xml', 'csv', 'json'],
+
+  listProjects: () => json<Project[]>('GET', '/projects'),
+  getProject: (id) => json<Project>('GET', `/projects/${enc(id)}`),
+  createProject: ({ text, references }) => json<Project>('POST', '/projects', { text, references }),
+  submitAnswers: (id, input: { params: Partial<Params>; answers: Record<string, string>; skip: boolean }) =>
+    json<Project>('POST', `/projects/${enc(id)}/answers`, input),
+  patchSkeleton: (id, skeleton: Skeleton) =>
+    json<{ project: Project; checks: Checks }>('PATCH', `/projects/${enc(id)}/skeleton`, skeleton),
+  getChecks: (id) => json<Checks | null>('GET', `/projects/${enc(id)}/checks`),
+  approve: (id, input) => json<Project>('POST', `/projects/${enc(id)}/approve`, input),
+  finishCheck: (id) => json<Project>('POST', `/projects/${enc(id)}/finish-check`),
+  retry: (id) => json<Project>('POST', `/projects/${enc(id)}/retry`),
+  setSourceDecision: (id, sourceId, decision: SourceDecision | null) =>
+    json<Project>('PUT', `/projects/${enc(id)}/sources/${enc(sourceId)}/decision`, { decision }),
+
+  async exportFile(id, format: ExportFormat) {
+    const res = await request('GET', `/projects/${enc(id)}/export/${enc(format)}`);
+    const disposition = res.headers.get('content-disposition') ?? '';
+    const filename = /filename="([^"]+)"/.exec(disposition)?.[1] ?? `programma-${id}.${format}`;
+    return { filename, blob: await res.blob(), stub: false };
+  },
+
+  async resetDemo() {
+    /* на настоящем бэкенде демонстрационных данных нет */
+  },
+};

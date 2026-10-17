@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { ReactNode } from 'react';
+import { api } from '../api';
 import { Badge, Button, Dialog, Logo, Step } from '../ui/kit';
 import { Icon } from '../ui/Icon';
 import { STEPS } from '../domain/types';
@@ -30,7 +31,9 @@ export function Header() {
 export function Footer() {
   return (
     <footer className="footer">
-      Демонстрационный режим: данные и ответы агента подставляет заглушка, бэкенд ещё не подключён.
+      {api.demo
+        ? 'Демонстрационный режим: данные и ответы агента подставляет заглушка, бэкенд ещё не подключён.'
+        : 'Агент готовит черновик. Цель, результаты, ключи тестов, критерии и источники проверяет и утверждает методист.'}
     </footer>
   );
 }

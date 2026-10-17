@@ -273,6 +273,27 @@ class ProjectService:
 
         self._update(pid, change)
 
+    def retry(self, pid: str) -> Dict[str, Any]:
+        """Повторяет упавший шаг: состояние проекта остаётся на этапе, где произошёл сбой."""
+        p = self.get(pid)
+        if p["running"] or not p.get("error"):
+            raise ProjectError(409, "Повторять нечего: шаг не упал")
+        req = Request.from_dict(self.store.read(pid, "request.json") or {})
+        if p["stage"] == "request":
+            self._update(pid, lambda q: self._running(q, "clarify", 5))
+            self._spawn(pid, lambda: self._do_intake(pid, p["requestText"]))
+        elif p["stage"] == "skeleton":
+            assumptions = self.store.read(pid, "assumptions.json") or []
+            self._update(pid, lambda q: self._running(q, "approve", 30))
+            self._spawn(pid, lambda: self._do_skeleton(pid, req, assumptions))
+        elif p["stage"] == "kit" and p["skeleton"]:
+            sk = Skeleton.from_dict(p["skeleton"])
+            self._update(pid, lambda q: self._running(q, "check", 120))
+            self._spawn(pid, lambda: self._do_kit(pid, sk))
+        else:
+            raise ProjectError(409, "Этот шаг нельзя повторить")
+        return self._load(pid)
+
     def finish_check(self, pid: str) -> Dict[str, Any]:
         p = self.get(pid)
         if p["stage"] != "check" or p["running"]:

@@ -4,6 +4,8 @@ export type ExportFormat = 'docx' | 'pptx' | 'gift' | 'moodle-xml' | 'csv' | 'js
 
 /** Контракт слоя данных. Форма совпадает с API из спецификации (раздел 8). */
 export interface Api {
+  /** true у слоя-заглушки с демонстрационными данными. */
+  readonly demo: boolean;
   listProjects(): Promise<Project[]>;
   getProject(id: string): Promise<Project>;
   createProject(input: { text: string; references: string[] }): Promise<Project>;
@@ -15,8 +17,12 @@ export interface Api {
   getChecks(id: string): Promise<Checks | null>;
   approve(id: string, input: { acceptIssues: boolean }): Promise<Project>;
   finishCheck(id: string): Promise<Project>;
+  /** Повторить шаг, который не выполнился (у проекта задано error). */
+  retry(id: string): Promise<Project>;
   setSourceDecision(id: string, sourceId: string, decision: SourceDecision | null): Promise<Project>;
   exportFile(id: string, format: ExportFormat): Promise<{ filename: string; blob: Blob; stub: boolean }>;
+  /** Форматы, которые сборка умеет выдавать. */
+  readonly formats: ExportFormat[];
   /** Только для заглушки: вернуть демонстрационные данные к исходным. */
   resetDemo(): Promise<void>;
 }

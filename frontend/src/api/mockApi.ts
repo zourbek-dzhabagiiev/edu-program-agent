@@ -149,6 +149,13 @@ const STUB_NOTE =
   'Файл-заглушка. Сборку этого формата выполняет бэкенд, его ещё нет. Демонстрационный интерфейс скачивает только JSON с настоящими данными проекта.';
 
 export const mockApi: Api = {
+  demo: true,
+  formats: ['docx', 'pptx', 'gift', 'moodle-xml', 'csv', 'json'],
+
+  async retry(id) {
+    return structuredClone(find(id));
+  },
+
   async listProjects() {
     await delay(150);
     return [...all()].sort((a, b) => b.createdAt - a.createdAt).map((p) => structuredClone(p));
