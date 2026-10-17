@@ -109,3 +109,17 @@ def test_reviewer_answer_is_compared_with_key_by_code():
     none = json.dumps({"answers": [{"id": "q2", "solution": "нет верного", "letter": "none"}], "problems": []})
     kit = build_assessment(LLMClient(FakeBackend([first, none, first, none, reply(M2), OK])), sk, req)
     assert "не нашёл верного" in kit["modules"][0]["questions"][1]["review"]
+
+
+def test_failed_review_does_not_break_the_step_and_is_reported():
+    from app.llm.errors import TruncatedResponse
+
+    class Boom(FakeBackend):
+        def __call__(self, model, messages, max_tokens, temperature, json_mode):
+            if messages[0]["content"].startswith("Ты рецензент"):
+                raise TruncatedResponse("обрезан")
+            return super().__call__(model, messages, max_tokens, temperature, json_mode)
+
+    sk, req = skeleton()
+    kit = build_assessment(LLMClient(Boom([reply(M1), reply(M2)])), sk, req)
+    assert kit["ok"] and [m["reviewed"] for m in kit["modules"]] == [False, False]

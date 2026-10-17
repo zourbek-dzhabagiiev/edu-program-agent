@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import random
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
-from app.llm import LLMClient, parse_json
+from app.llm import BudgetExceeded, LLMClient, LLMError, parse_json
 from app.models import Module, Request, Skeleton
 from app.validators.assessment import check_module_assessment, outcome_coverage
 
@@ -73,7 +73,7 @@ def _finalize(m: Module, data: Dict[str, Any], flags: Dict[str, str]) -> Dict[st
     return {"moduleId": m.id, "questions": questions, "tasks": tasks}
 
 
-def review_module(client: LLMClient, m: Module, data: Dict[str, Any]) -> Dict[str, str]:
+def review_module(client: LLMClient, m: Module, data: Dict[str, Any]) -> Optional[Dict[str, str]]:
     """Второй проход: модель решает вопросы без ключей, код сверяет её ответ с ключом. Возвращает {метка: замечание}.
     data: уже перемешанные вопросы, буквы совпадают с тем, что увидит методист. Рецензент та же модель Pro:
     это второе мнение, окончательно ключи проверяет методист."""
@@ -87,8 +87,13 @@ def review_module(client: LLMClient, m: Module, data: Dict[str, Any]) -> Dict[st
     for i, t in enumerate(data.get("tasks", []), 1):
         crit = "; ".join(c["text"] for c in t["criteria"])
         lines.append(f"z{i} [{', '.join(t['outcomeIds'])}] {t['title']}. {t['description']} Критерии: {crit}")
-    reply = client.complete([{"role": "system", "content": REVIEW_PROMPT}, {"role": "user", "content": "\n".join(lines)}],
-                            step=f"review:{m.id}", max_tokens=3000, temperature=0.0, json_mode=True)
+    try:
+        reply = client.complete([{"role": "system", "content": REVIEW_PROMPT}, {"role": "user", "content": "\n".join(lines)}],
+                                step=f"review:{m.id}", max_tokens=5000, temperature=0.0, json_mode=True)
+    except BudgetExceeded:
+        raise
+    except LLMError:
+        return None
     flags: Dict[str, str] = {}
     try:
         parsed = parse_json(reply.text)
@@ -109,7 +114,7 @@ def review_module(client: LLMClient, m: Module, data: Dict[str, Any]) -> Dict[st
             if x.get("id") and x.get("problem"):
                 flags.setdefault(str(x["id"]), str(x["problem"]))
     except (ValueError, AttributeError, KeyError, TypeError):
-        return {}
+        return None
     return flags
 
 
@@ -150,17 +155,20 @@ def build_module_assessment(client: LLMClient, sk: Skeleton, m: Module, request:
         return {"moduleId": m.id, "questions": [], "tasks": [], "errors": res.errors}
     flags: Dict[str, str] = {}
     repaired = False
+    reviewed = False
     try:
         out = _finalize(m, res.value, {})
         if res.ok:
-            flags = review_module(client, m, out)
+            first = review_module(client, m, out)
+            reviewed = first is not None
+            flags = first or {}
             if flags:
                 state["seed"] = [f"{k}: {v}" for k, v in flags.items()]
                 second = generate_validated(generate, parse, validate, max_attempts)
                 if second.ok:
                     out2 = _finalize(m, second.value, {})
                     again = review_module(client, m, out2)
-                    if len(again) <= len(flags):
+                    if again is not None and len(again) <= len(flags):
                         res, out, flags, repaired = second, out2, again, True
                         res.attempts += 1
         for label, item in [(f"q{i}", q) for i, q in enumerate(out["questions"], 1)] + [(f"z{i}", t) for i, t in enumerate(out["tasks"], 1)]:
@@ -171,6 +179,7 @@ def build_module_assessment(client: LLMClient, sk: Skeleton, m: Module, request:
     out["errors"] = res.errors
     out["attempts"] = res.attempts
     out["repaired"] = repaired
+    out["reviewed"] = reviewed
     out["flagged"] = len(flags)
     return out
 

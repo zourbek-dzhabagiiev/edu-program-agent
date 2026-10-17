@@ -6,6 +6,7 @@
 import json
 import sys
 import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -23,8 +24,11 @@ out.mkdir(parents=True, exist_ok=True)
 def call(method, path, body=None, timeout=900):
     data = json.dumps(body, ensure_ascii=False).encode("utf-8") if body is not None else None
     req = urllib.request.Request(base + path, data, {"content-type": "application/json"}, method=method)
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-        return resp.read()
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            return resp.read()
+    except urllib.error.HTTPError as e:
+        sys.exit(f"{method} {path}: HTTP {e.code}\n{e.read().decode('utf-8', 'replace')}")
 
 
 t0 = time.time()
@@ -41,7 +45,7 @@ t2 = time.time()
 total = kit["usage"]["cost_rub"]
 print(f"Оценочные материалы: {t2 - t1:.0f} с, всего с каркасом {total} ₽, ok={kit['ok']}")
 for m in kit["modules"]:
-    print(f"  {m['moduleId']}: вопросов {len(m['questions'])}, заданий {len(m['tasks'])}, попыток {m.get('attempts', '-')}, ошибок {len(m['errors'])}, замечаний рецензента {m.get('flagged', 0)}{', исправлено повтором' if m.get('repaired') else ''}")
+    print(f"  {m['moduleId']}: вопросов {len(m['questions'])}, заданий {len(m['tasks'])}, попыток {m.get('attempts', '-')}, ошибок {len(m['errors'])}, замечаний рецензента {m.get('flagged', 0)}{', исправлено повтором' if m.get('repaired') else ''}{'' if m.get('reviewed', True) else ', РЕЦЕНЗЕНТ НЕ ОТРАБОТАЛ'}")
     for item in m["questions"] + m["tasks"]:
         if item.get("review"):
             print("    ?", item["id"], item["review"])

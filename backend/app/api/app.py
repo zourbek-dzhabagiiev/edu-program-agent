@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 from pathlib import Path
@@ -19,6 +20,7 @@ from app.pipeline.assessment import build_assessment
 from app.pipeline.run import run_pipeline
 from app.storage.projects import ProjectStore
 
+log = logging.getLogger("uvicorn.error")
 ROOT = Path(__file__).resolve().parents[3]
 
 
@@ -57,6 +59,7 @@ def create_app(
         except BudgetExceeded as e:
             return JSONResponse(status_code=429, content={"error": "budget", "message": str(e)})
         except LLMError as e:
+            log.warning("LLM error in %s: %r", project_id, e)
             return JSONResponse(status_code=502, content={"error": "llm", "message": str(e)})
         result["projectId"] = project_id
         result["usage"] = client.usage.summary()["total"]
@@ -112,6 +115,7 @@ def create_app(
         except BudgetExceeded as e:
             return JSONResponse(status_code=429, content={"error": "budget", "message": str(e)})
         except LLMError as e:
+            log.warning("LLM error in %s: %r", project_id, e)
             return JSONResponse(status_code=502, content={"error": "llm", "message": str(e)})
         store.write(project_id, "assessment.json", kit)
         kit["usage"] = client.usage.summary()["total"]
