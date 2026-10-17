@@ -18,6 +18,8 @@ class Request:
     form: str = ""
     attestation: str = ""
     min_practice_hours: Optional[float] = None
+    attestation_hours: Optional[float] = None
+    self_study_only: bool = False
     template: Optional[str] = None
     template_reason: str = ""
 
@@ -43,6 +45,8 @@ class Request:
             form=d.get("form", ""),
             attestation=d.get("attestation", ""),
             min_practice_hours=d.get("minPracticeHours"),
+            attestation_hours=d.get("attestationHours"),
+            self_study_only=bool(d.get("selfStudyOnly", False)),
             template=d.get("template"),
             template_reason=d.get("templateReason", ""),
         )
@@ -56,6 +60,8 @@ class Request:
             "form": self.form,
             "attestation": self.attestation,
             "minPracticeHours": self.min_practice_hours,
+            "attestationHours": self.attestation_hours,
+            "selfStudyOnly": self.self_study_only,
             "template": self.template,
             "templateReason": self.template_reason,
         }

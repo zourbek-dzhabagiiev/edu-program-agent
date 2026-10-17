@@ -109,3 +109,20 @@ def test_never_fixed_returns_errors():
     c, _ = client(*[draft(outcome_for_t3=None)] * 3)
     res = build_skeleton(c, req)
     assert not res.ok and res.value is not None and res.attempts == 3
+
+
+def test_requested_attestation_hours_and_self_study_only():
+    req = Request(topic="DevOps", volume=256, attestation_hours=2, self_study_only=True)
+    c, backend = client(draft(att=30))
+    res = build_skeleton(c, req)
+    ch = final_checks(res.value, req)
+    assert res.ok and res.value.attestation.hours == 2 and ch.sum == 256
+    assert all(t.hours.lec == t.hours.pr == t.hours.lab == 0 for m in res.value.modules for t in m.topics)
+    prompt = backend.calls[0]["messages"][1]["content"]
+    assert "ровно 2 ч" in prompt and "самостоятельная" in prompt
+
+
+def test_intake_reads_attestation_hours_and_self_study_flag():
+    c, _ = client(intake_reply(volume=256, attestationHours=2, selfStudyOnly=True, kindHint="professional"))
+    req = parse_request(c, "Стажировка, аудиторных занятий нет, аттестация 2 часа")
+    assert req.attestation_hours == 2 and req.self_study_only

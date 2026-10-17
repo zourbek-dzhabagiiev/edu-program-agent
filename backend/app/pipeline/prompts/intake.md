@@ -4,8 +4,9 @@
 - Заполняй только то, что прямо сказано в запросе. Ничего не додумывай: если параметра нет, ставь null.
 - «Примерно месяц» или «пара недель» не объём в часах: volume = null.
 - volume: число академических часов. minPracticeHours: минимум часов практики, если запрос его задаёт (например, «практики не меньше половины» при 16 ч даёт 8), иначе null.
+- attestationHours: сколько часов занимает итоговая аттестация, если запрос это называет («аттестация занимает 2 часа»), иначе null. selfStudyOnly: true, если запрос прямо говорит, что аудиторных занятий нет и вся работа самостоятельная, иначе false.
 - audience: кто учится. entryLevel: что слушатели уже умеют. form: очно, заочно, очно-заочно, с дистанционными технологиями. attestation: форма итоговой аттестации.
 - kindHint: "professional", если запрос про повышение квалификации, стажировку, профстандарт или удостоверение; "general", если про общеразвивающую программу, школьников, кружок или интенсив; иначе null.
 
 Ответь только JSON без пояснений:
-{"topic": "...", "volume": null, "audience": null, "entryLevel": null, "form": null, "attestation": null, "minPracticeHours": null, "kindHint": null}
+{"topic": "...", "volume": null, "audience": null, "entryLevel": null, "form": null, "attestation": null, "minPracticeHours": null, "attestationHours": null, "selfStudyOnly": false, "kindHint": null}

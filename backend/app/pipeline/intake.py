@@ -89,6 +89,8 @@ def parse_request(client: LLMClient, text: str) -> Request:
         form=_text(data.get("form")),
         attestation=_text(data.get("attestation")),
         min_practice_hours=_num(data.get("minPracticeHours")),
+        attestation_hours=_num(data.get("attestationHours")),
+        self_study_only=data.get("selfStudyOnly") is True,
         template=template,
         template_reason=reason,
     )

@@ -19,17 +19,21 @@ def _n(x: float) -> str:
 
 
 def _brief(request: Request) -> str:
-    content = request.volume - max(2, round(request.volume * 0.1))
+    content = request.volume - attestation_hours_for(request, None)
     lines = [
         f"Тема: {request.topic}",
         f"Объём: {_n(request.volume)} ч вместе с аттестацией; содержательная часть без аттестации около {_n(content)} ч",
-        f"Число тем: не больше {max(1, int(content // 2))}, каждая тема занимает не меньше двух часов",
+        f"Число тем: не больше {max(1, min(MAX_TOPICS, int(content // 2)))}",
         f"Слушатели: {request.audience or 'не указано'}",
         f"Входной уровень: {request.entry_level or 'не указано'}",
         f"Форма обучения: {request.form or 'не указано'}",
         f"Итоговая аттестация: {request.attestation or 'не указано, выбери подходящую'}",
     ]
-    if request.min_practice_hours:
+    if request.self_study_only:
+        lines.append("Вся работа самостоятельная, аудиторных занятий нет: часы всех тем идут в srs (split: srs 100)")
+    if request.attestation_hours:
+        lines.append(f"Итоговая аттестация занимает ровно {_n(request.attestation_hours)} ч")
+    if request.min_practice_hours and not request.self_study_only:
         share = round(100 * request.min_practice_hours / request.volume)
         lines.append(f"Практика: практики и лабораторные вместе не меньше {share}% часов (в сумме pr и lab по темам)")
     return "\n".join(lines)
@@ -48,6 +52,16 @@ def apportion(total: int, weights: List[float]) -> List[int]:
     return out
 
 
+MAX_TOPICS = 30
+
+
+def attestation_hours_for(request: Request, proposed) -> int:
+    """Часы аттестации: названные в запросе имеют приоритет, иначе предложение модели в разумных пределах."""
+    if request.attestation_hours:
+        return max(1, int(round(request.attestation_hours)))
+    return _clamp_attestation(proposed, request.volume)
+
+
 def _clamp_attestation(hours, volume: float) -> int:
     top = max(2, round(volume * 0.1))
     try:
@@ -58,7 +72,7 @@ def _clamp_attestation(hours, volume: float) -> int:
 
 def allocate_hours(draft: dict, request: Request) -> Skeleton:
     """Черновик модели (веса и доли) -> каркас с целыми часами, сумма равна объёму, практика не меньше минимума."""
-    att_hours = _clamp_attestation((draft.get("attestation") or {}).get("hours"), request.volume)
+    att_hours = attestation_hours_for(request, (draft.get("attestation") or {}).get("hours"))
     topics = [t for m in draft["modules"] for t in m["topics"]]
     if not topics:
         raise ValueError("в каркасе нет тем")
@@ -78,7 +92,9 @@ def allocate_hours(draft: dict, request: Request) -> Skeleton:
         for t in m["topics"]:
             sp = t.get("split") or {}
             shares = [max(0.0, float(sp.get(k) or 0)) for k in ("lec", "pr", "lab", "srs")]
-            if sum(shares) == 0:
+            if request.self_study_only:
+                shares = [0, 0, 0, 1]
+            elif sum(shares) == 0:
                 shares = [1, 1, 0, 0]
             lec, pr, lab, srs = apportion(hours[i], shares)
             mod["topics"].append({"id": t["id"], "title": t.get("title", ""), "outcomeIds": t.get("outcomeIds", []),
@@ -87,7 +103,7 @@ def allocate_hours(draft: dict, request: Request) -> Skeleton:
         data["modules"].append(mod)
     sk = Skeleton.from_dict(data)
 
-    need = (request.min_practice_hours or 0) - sum(t.hours.pr + t.hours.lab for m in sk.modules for t in m.topics)
+    need = 0 if request.self_study_only else (request.min_practice_hours or 0) - sum(t.hours.pr + t.hours.lab for m in sk.modules for t in m.topics)
     all_topics = [t for m in sk.modules for t in m.topics]
     while need > 0:
         donor = max(all_topics, key=lambda t: t.hours.lec + t.hours.srs)
@@ -165,7 +181,7 @@ def build_skeleton(client: LLMClient, request: Request, max_attempts: int = 3) -
         reply = client.complete(
             [{"role": "system", "content": PROMPT}, {"role": "user", "content": user}],
             step="skeleton",
-            max_tokens=6000,
+            max_tokens=8000,
             temperature=0.2,
             json_mode=True,
         )
