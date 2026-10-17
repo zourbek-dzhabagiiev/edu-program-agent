@@ -127,6 +127,8 @@ def _appendix(doc, sk: Skeleton, kit: Dict[str, Any]) -> None:
             doc.add_paragraph().add_run(f"Задание {t['id']}. {t['title']}").bold = True
             doc.add_paragraph(t["description"])
             doc.add_paragraph("Раскрывает результаты: " + ", ".join(t["outcomeIds"]))
+            if t.get("materials"):
+                doc.add_paragraph("Материалы, которые подготовит преподаватель: " + t["materials"])
             if t.get("review"):
                 _pending(doc, f"[Требует проверки методистом: {t['review']}]")
             _table(doc, ["Критерий", "Баллы"], [[c["text"], str(c["points"])] for c in t["criteria"]]

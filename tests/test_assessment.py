@@ -1,4 +1,5 @@
 import json
+from xml.etree import ElementTree as ET
 
 from app.llm import FakeBackend, LLMClient
 from app.models import Request
@@ -78,21 +79,46 @@ def test_too_many_tasks_for_practice_hours():
     assert any("Заданий не больше 1" in e for e in check_module_assessment(data, ["Зн1"], True, max_tasks=1))
 
 
-def test_review_flag_triggers_one_repair_and_is_kept_if_not_fixed():
+def _mismatch(first_reply, label="q1"):
+    """Ответ рецензента, расходящийся с ключом первого вопроса при любом перемешивании."""
+    kit0 = build_assessment(LLMClient(FakeBackend([first_reply, OK, reply(M2), OK])), *skeleton())
+    key = "ABCD"[kit0["modules"][0]["questions"][int(label[1:]) - 1]["answer"]]
+    other = "ABCD"[("ABCD".index(key) + 1) % 4]
+    return json.dumps({"answers": [{"id": label, "solution": "считаю иначе", "letter": other}], "problems": []})
+
+
+def test_key_mismatch_triggers_one_repair_and_is_kept_if_not_fixed():
     sk, req = skeleton()
-    flagged = json.dumps({"problems": [{"id": "q1", "problem": "верны два варианта"}]})
+    flagged = _mismatch(reply(M1))
     backend = FakeBackend([reply(M1), flagged, reply(M1), flagged, reply(M2), OK])
     kit = build_assessment(LLMClient(backend), sk, req)
     m1 = kit["modules"][0]
-    assert m1["repaired"] and m1["flagged"] == 1 and m1["questions"][0]["review"] == "верны два варианта"
-    assert "q1: верны два варианта" in backend.calls[2]["messages"][1]["content"]
+    assert m1["repaired"] and m1["flagged"] == 1 and "считаю иначе" in m1["questions"][0]["review"]
+    assert "q1: " in backend.calls[2]["messages"][1]["content"]
     assert kit["flagged"] == 1 and kit["ok"]
+
+
+def test_task_remark_is_kept_for_methodist_without_costly_repair():
+    sk, req = skeleton()
+    remark = json.dumps({"answers": [], "problems": [{"id": "z1", "problem": "не задано равенство"}]})
+    backend = FakeBackend([reply(M1), remark, reply(M2), OK])
+    kit = build_assessment(LLMClient(backend), sk, req)
+    assert len(backend.calls) == 4 and not kit["modules"][0]["repaired"]
+    assert kit["modules"][0]["tasks"][0]["review"] == "не задано равенство" and kit["flagged"] == 1
+
+
+def test_unknown_review_labels_are_ignored():
+    sk, req = skeleton()
+    stray = json.dumps({"answers": [{"id": "q99", "solution": "x", "letter": "A"}],
+                        "problems": [{"id": "Z7", "problem": "нет такого"}]})
+    backend = FakeBackend([reply(M1), stray, reply(M2), OK])
+    kit = build_assessment(LLMClient(backend), sk, req)
+    assert len(backend.calls) == 4 and kit["flagged"] == 0
 
 
 def test_repair_that_fixes_flags_replaces_result():
     sk, req = skeleton()
-    flagged = json.dumps({"problems": [{"id": "z1", "problem": "не задано равенство"}]})
-    kit = build_assessment(LLMClient(FakeBackend([reply(M1), flagged, reply(M1), OK, reply(M2), OK])), sk, req)
+    kit = build_assessment(LLMClient(FakeBackend([reply(M1), _mismatch(reply(M1)), reply(M1), OK, reply(M2), OK])), sk, req)
     assert kit["modules"][0]["repaired"] and kit["flagged"] == 0
 
 
@@ -205,3 +231,65 @@ def test_failed_review_is_retried_once():
     sk, req = skeleton()
     kit = build_assessment(LLMClient(Flaky([reply(M1), OK, reply(M2), OK])), sk, req)
     assert all(m["reviewed"] for m in kit["modules"])
+
+
+def test_llm_failure_in_one_module_keeps_the_others():
+    from app.llm.errors import TruncatedResponse
+
+    class Boom(FakeBackend):
+        def __call__(self, model, messages, max_tokens, temperature, json_mode):
+            if "Модуль 2" in messages[-1]["content"] and not messages[0]["content"].startswith("Ты рецензент"):
+                raise TruncatedResponse("обрезан")
+            return super().__call__(model, messages, max_tokens, temperature, json_mode)
+
+    sk, req = skeleton()
+    kit = build_assessment(LLMClient(Boom([reply(M1), OK])), sk, req)
+    assert kit["modules"][0]["questions"] and "Сбой модели" in kit["modules"][1]["errors"][0]
+    assert not kit["ok"] and kit["summary"]["modulesWithErrors"] == ["m2"]
+
+
+def test_budget_exhaustion_returns_partial_result():
+    from app.llm.errors import BudgetExceeded
+
+    class Broke(FakeBackend):
+        def __call__(self, model, messages, max_tokens, temperature, json_mode):
+            if "Модуль 2" in messages[-1]["content"]:
+                raise BudgetExceeded("лимит")
+            return super().__call__(model, messages, max_tokens, temperature, json_mode)
+
+    sk, req = skeleton()
+    kit = build_assessment(LLMClient(Broke([reply(M1), OK])), sk, req)
+    assert kit["budgetExceeded"] and kit["modules"][0]["questions"] and "бюджет" in kit["modules"][1]["errors"][0]
+
+
+def test_unknown_outcome_in_topic_does_not_crash():
+    sk, req = skeleton()
+    sk.modules[0].topics[0].outcome_ids.append("Нет1")
+    kit = build_assessment(LLMClient(FakeBackend([reply(M1), OK, reply(M2), OK])), sk, req)
+    assert kit["modules"][0]["questions"]
+
+
+def test_control_characters_from_model_are_removed():
+    from app.export.docx import build_docx
+    from app.export.lms import to_moodle_xml
+
+    sk, req = skeleton()
+    dirty = {"questions": [q("Зн1", "в\x00опрос\x0b1"), q("Зн1", "в2")], "tasks": [task(["Зн1"])]}
+    kit = build_assessment(LLMClient(FakeBackend([reply(dirty), OK, reply(M2), OK])), sk, req)
+    ET.fromstring(to_moodle_xml(kit, {"m1": "Модуль 1"}))
+    build_docx(sk, req, kit)
+    assert "\x00" not in kit["modules"][0]["questions"][0]["text"]
+
+
+def test_summary_lists_unreviewed_modules():
+    from app.llm.errors import TruncatedResponse
+
+    class NoReview(FakeBackend):
+        def __call__(self, model, messages, max_tokens, temperature, json_mode):
+            if messages[0]["content"].startswith("Ты рецензент"):
+                raise TruncatedResponse("обрезан")
+            return super().__call__(model, messages, max_tokens, temperature, json_mode)
+
+    sk, req = skeleton()
+    kit = build_assessment(LLMClient(NoReview([reply(M1), reply(M2)])), sk, req)
+    assert kit["summary"]["unreviewedModules"] == ["m1", "m2"] and kit["summary"]["questions"] == 4

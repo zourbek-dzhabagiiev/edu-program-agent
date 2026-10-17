@@ -34,3 +34,11 @@ def test_review_flag_is_visible_in_all_formats():
     assert "// ТРЕБУЕТ ПРОВЕРКИ: верны два варианта" in to_gift(kit, TITLES)
     assert "ТРЕБУЕТ ПРОВЕРКИ: верны два варианта" in to_moodle_xml(kit, TITLES)
     assert list(csv.reader(StringIO(to_csv(kit, TITLES))))[1][-1] == "верны два варианта"
+
+
+def test_gift_keeps_code_line_breaks_and_indent():
+    kit = {"modules": [{"moduleId": "m1", "tasks": [], "questions": [dict(
+        KIT["modules"][0]["questions"][0], text="Что выведет?\n\nx = 10\nif x > 5:\n    print('a')", options=["1\n2", "3", "4", "5"], answer=0)]}]}
+    g = to_gift(kit, TITLES)
+    assert "Что выведет?\\n\\nx \\= 10\\nif x > 5\\:\\n    print('a')" in g
+    assert "=1\\n2" in g

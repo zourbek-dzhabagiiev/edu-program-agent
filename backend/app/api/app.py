@@ -4,6 +4,7 @@ import json
 import logging
 import os
 import re
+import threading
 from pathlib import Path
 from typing import Callable, Dict, Optional
 
@@ -27,6 +28,7 @@ ROOT = Path(__file__).resolve().parents[3]
 class RunRequest(BaseModel):
     text: str
     answers: Optional[Dict[str, str]] = None
+    assessment: bool = False  # заодно собрать тесты и задания (дороже: около 2 ₽ на модуль)
 
 
 def create_app(
@@ -36,6 +38,8 @@ def create_app(
 ) -> FastAPI:
     data_dir = data_dir or Path(os.environ.get("DATA_DIR", ROOT / "data"))
     store = ProjectStore(data_dir / "projects")
+    running: set = set()
+    running_lock = threading.Lock()
     app = FastAPI(title="Агент образовательных программ")
 
     def make_client(project_id: str) -> LLMClient:
@@ -67,6 +71,13 @@ def create_app(
         if result["skeleton"]:
             store.write(project_id, "skeleton.json", result["skeleton"])
         store.write(project_id, "run.json", result)
+        if body.assessment and result["skeleton"]:
+            try:
+                result["assessment"] = run_assessment(project_id, result, client)
+            except LLMError as e:
+                log.warning("LLM error in assessment %s: %r", project_id, e)
+                result["assessment"] = {"ok": False, "error": str(e)}
+            result["usage"] = client.usage.summary()["total"]
         return result
 
     @app.get("/projects/{project_id}/export/docx")
@@ -87,6 +98,15 @@ def create_app(
 
     @app.get("/projects/{project_id}/export/{fmt}")
     def export_tests(project_id: str, fmt: str):
+        if fmt == "json":
+            folder = store.root / project_id
+            if not re.fullmatch(r"[0-9a-f]{8}", project_id) or not (folder / "run.json").is_file():
+                raise HTTPException(status_code=404, detail="Проект не найден")
+            kit_path = folder / "assessment.json"
+            return JSONResponse({
+                "run": json.loads((folder / "run.json").read_text(encoding="utf-8")),
+                "assessment": json.loads(kit_path.read_text(encoding="utf-8")) if kit_path.is_file() else None,
+            })
         if fmt not in FORMATS:
             raise HTTPException(status_code=404, detail="Неизвестный формат")
         folder = store.root / project_id
@@ -101,6 +121,12 @@ def create_app(
         return Response(content=data, media_type=f"{media}; charset=utf-8",
                         headers={"Content-Disposition": f'attachment; filename="{project_id}-{name}"'})
 
+    def run_assessment(project_id: str, run_data: dict, client: LLMClient) -> dict:
+        kit = build_assessment(client, Skeleton.from_dict(run_data["skeleton"]), Request.from_dict(run_data["request"]))
+        store.write(project_id, "assessment.json", kit)
+        kit["usage"] = client.usage.summary()["total"]
+        return kit
+
     @app.post("/projects/{project_id}/assessment")
     def assessment(project_id: str):
         run_path = store.root / project_id / "run.json"
@@ -109,17 +135,18 @@ def create_app(
         run_data = json.loads(run_path.read_text(encoding="utf-8"))
         if not run_data.get("skeleton"):
             raise HTTPException(status_code=409, detail="В проекте нет каркаса")
-        client = make_client(project_id)
+        with running_lock:
+            if project_id in running:
+                raise HTTPException(status_code=409, detail="Тесты и задания уже создаются, дождитесь окончания")
+            running.add(project_id)
         try:
-            kit = build_assessment(client, Skeleton.from_dict(run_data["skeleton"]), Request.from_dict(run_data["request"]))
-        except BudgetExceeded as e:
-            return JSONResponse(status_code=429, content={"error": "budget", "message": str(e)})
+            return run_assessment(project_id, run_data, make_client(project_id))
         except LLMError as e:
             log.warning("LLM error in %s: %r", project_id, e)
             return JSONResponse(status_code=502, content={"error": "llm", "message": str(e)})
-        store.write(project_id, "assessment.json", kit)
-        kit["usage"] = client.usage.summary()["total"]
-        return kit
+        finally:
+            with running_lock:
+                running.discard(project_id)
 
     dist = static_dir if static_dir is not None else ROOT / "frontend" / "dist"
     if dist.is_dir():

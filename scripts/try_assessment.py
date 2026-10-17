@@ -54,6 +54,20 @@ for m in kit["modules"]:
 print("Проверяется меньше двух средствами:", kit["uncovered"] or "нет")
 print("Распределение ключей A/B/C/D:", [sum(1 for m in kit["modules"] for q in m["questions"] if q["answer"] == i) for i in range(4)])
 
+import os  # noqa: E402
+
+usage_file = Path(os.environ.get("DATA_DIR", ROOT / "data")) / "projects" / pid / "usage.json"
+if usage_file.is_file():
+    groups = {}
+    for step, v in json.loads(usage_file.read_text(encoding="utf-8"))["by_step"].items():
+        g = groups.setdefault(step.split(":")[0], {"calls": 0, "completion_tokens": 0, "cost_rub": 0.0})
+        g["calls"] += v["calls"]
+        g["completion_tokens"] += v["completion_tokens"]
+        g["cost_rub"] += v["cost_rub"]
+    print("Расход по шагам:")
+    for name, g in sorted(groups.items(), key=lambda x: -x[1]["cost_rub"]):
+        print(f"  {name}: {g['calls']} вызовов, {g['completion_tokens']} токенов вывода, {g['cost_rub']:.2f} ₽")
+
 for fmt, name in (("docx", "program.docx"), ("gift", "gift.txt"), ("moodle-xml", "moodle.xml"), ("csv", "tests.csv")):
     (out / name).write_bytes(call("GET", f"/projects/{pid}/export/{fmt}"))
 print("Файлы:", out)

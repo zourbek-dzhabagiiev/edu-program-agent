@@ -19,7 +19,9 @@ def _questions(kit: Dict[str, Any], titles: Dict[str, str]) -> Iterator[Tuple[st
 
 
 def _gift_escape(s: str) -> str:
-    return GIFT_SPECIAL.sub(r"\\\1", " ".join(s.split()))
+    """Спецсимволы GIFT экранируются, переводы строк идут как \\n, чтобы отступы кода сохранились."""
+    lines = [GIFT_SPECIAL.sub(r"\\\1", line.rstrip()) for line in s.strip().splitlines()]
+    return "\\n".join(lines)
 
 
 def to_gift(kit: Dict[str, Any], titles: Dict[str, str]) -> str:

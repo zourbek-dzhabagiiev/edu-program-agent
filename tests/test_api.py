@@ -116,3 +116,35 @@ def test_docx_includes_assessment_when_present(tmp_path):
     t, d = text()
     assert "Приложение. Оценочные материалы" in t and "Ключ: " in t and "Задание m1-z1" in t
     assert any(row.cells[0].text == "Итого" and row.cells[1].text == "100" for tb in d.tables for row in tb.rows)
+
+
+def test_run_with_assessment_flag_and_json_export(tmp_path):
+    from test_assessment import M1, M2, OK, reply
+
+    c, _ = make(tmp_path, intake_reply(volume=16, audience="школьники", entryLevel="без опыта", form="очно",
+                                       attestation="защита проекта", kindHint="general"), draft(), reply(M1), OK, reply(M2), OK)
+    body = c.post("/run", json={"text": "Общеразвивающая программа для школьников, 16 часов", "assessment": True}).json()
+    assert body["assessment"]["ok"] and body["assessment"]["summary"]["questions"] == 4
+    exported = c.get(f"/projects/{body['projectId']}/export/json").json()
+    assert exported["assessment"]["summary"]["tasks"] == 2 and exported["run"]["skeleton"]
+    assert c.get("/projects/zzzzzzzz/export/json").status_code == 404
+
+
+def test_assessment_rejects_parallel_start_and_keeps_partial_on_budget(tmp_path):
+    from app.llm.errors import BudgetExceeded
+    from test_assessment import M1, OK, reply
+
+    class Broke(FakeBackend):
+        def __call__(self, model, messages, max_tokens, temperature, json_mode):
+            if "Модуль 2" in messages[-1]["content"]:
+                raise BudgetExceeded("лимит")
+            return super().__call__(model, messages, max_tokens, temperature, json_mode)
+
+    backend = Broke([intake_reply(volume=16, audience="школьники", entryLevel="без опыта", form="очно",
+                                  attestation="защита проекта", kindHint="general"), draft(), reply(M1), OK])
+    app = create_app(tmp_path, lambda usage: LLMClient(backend, usage), static_dir=tmp_path / "none")
+    c = TestClient(app)
+    pid = c.post("/run", json={"text": "Общеразвивающая программа для школьников, 16 часов"}).json()["projectId"]
+    r = c.post(f"/projects/{pid}/assessment")
+    assert r.status_code == 200 and r.json()["budgetExceeded"] and r.json()["modules"][0]["questions"]
+    assert (tmp_path / "projects" / pid / "assessment.json").exists()

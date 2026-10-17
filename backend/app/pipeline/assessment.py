@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import random
+import re
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -18,17 +19,26 @@ PROMPT = (Path(__file__).parent / "prompts" / "assessment.md").read_text(encodin
 REVIEW_PROMPT = (Path(__file__).parent / "prompts" / "review.md").read_text(encoding="utf-8")
 
 
+_CTRL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+
+
+def _clean(value: Any) -> str:
+    """Убирает управляющие символы из текста модели: они ломают Moodle XML и .docx."""
+    return _CTRL.sub("", str(value))
+
+
 def max_tasks_for(m: Module) -> int:
     """Одно задание на каждые 2 ч практики модуля, от 1 до 3."""
     practice = sum(t.hours.pr + t.hours.lab for t in m.topics)
     return max(1, min(3, round(practice / 2)))
 
 
-def _module_outcomes(m: Module) -> List[str]:
+def _module_outcomes(m: Module, known: Optional[set] = None) -> List[str]:
+    """Результаты тем модуля; id, которых нет в каркасе (допустимо при утверждении с ошибками), пропускаются."""
     seen: List[str] = []
     for t in m.topics:
         for o in t.outcome_ids:
-            if o not in seen:
+            if o not in seen and (known is None or o in known):
                 seen.append(o)
     return seen
 
@@ -47,7 +57,7 @@ def _brief(sk: Skeleton, m: Module, request: Request, outcome_ids: List[str], ma
     lines.append(f"Заданий семинаров: не больше {max_tasks}")
     lines.append("Результаты обучения модуля:")
     for oid in outcome_ids:
-        o = texts[oid]
+        o = texts[oid]  # outcome_ids уже отфильтрованы по каркасу
         lines.append(f"- {o.id} ({o.kind}): {o.text}")
     return "\n".join(lines)
 
@@ -61,16 +71,15 @@ def _task_ok(t: Any) -> bool:
     )
 
 
-def _finalize(m: Module, data: Dict[str, Any], flags: Dict[str, str]) -> Dict[str, Any]:
+def _finalize(m: Module, data: Dict[str, Any], flags: Dict[str, str], valid: set) -> Dict[str, Any]:
     questions = []
-    valid = set(_module_outcomes(m))
     for i, q in enumerate([q for q in data.get("questions", []) if well_formed_question(q, valid)], 1):
-        opts = [str(o).strip() for o in q["options"]]
+        opts = [_clean(o).strip() for o in q["options"]]
         right = opts[q["answer"]]
         random.Random(f"{m.id}-{i}").shuffle(opts)
-        questions.append({"id": f"{m.id}-q{i}", "text": q["text"].strip(), "options": opts,
+        questions.append({"id": f"{m.id}-q{i}", "text": _clean(q["text"]).strip(), "options": opts,
                           "answer": opts.index(right), "outcomeId": q["outcomeId"], "difficulty": q["difficulty"],
-                          **({"explanation": " ".join(str(q["solution"]).split())} if q.get("solution") else {}),
+                          **({"explanation": " ".join(_clean(q["solution"]).split())} if q.get("solution") else {}),
                           **({"review": flags[f"q{i}"]} if f"q{i}" in flags else {})})
     tasks = []
     topic_ids = {t.id for t in m.topics}
@@ -78,10 +87,11 @@ def _finalize(m: Module, data: Dict[str, Any], flags: Dict[str, str]) -> Dict[st
     for i, t in enumerate(well_formed_tasks, 1):
         weights = [max(1, int(c.get("weight") or 1)) for c in t["criteria"]]
         points = apportion(100, [float(w) for w in weights])
-        tasks.append({"id": f"{m.id}-z{i}", "title": t["title"].strip(), "description": t["description"].strip(),
+        tasks.append({"id": f"{m.id}-z{i}", "title": _clean(t["title"]).strip(), "description": _clean(t["description"]).strip(),
                       "topicIds": [x for x in t.get("topicIds", []) if x in topic_ids],
+                      **({"materials": " ".join(_clean(t["materials"]).split())} if str(t.get("materials") or "").strip() else {}),
                       "outcomeIds": list(dict.fromkeys(t["outcomeIds"])),
-                      "criteria": [{"text": c["text"].strip(), "points": p} for c, p in zip(t["criteria"], points)],
+                      "criteria": [{"text": _clean(c["text"]).strip(), "points": p} for c, p in zip(t["criteria"], points)],
                       **({"review": flags[f"z{i}"]} if f"z{i}" in flags else {})})
     return {"moduleId": m.id, "questions": questions, "tasks": tasks}
 
@@ -113,7 +123,7 @@ def review_module(client: LLMClient, m: Module, data: Dict[str, Any]) -> Optiona
     try:
         parsed = parse_json(reply.text)
         for x in parsed.get("answers", []):
-            label, letter = str(x.get("id")), str(x.get("letter", "")).strip().upper()
+            label, letter = str(x.get("id")).strip().lower(), str(x.get("letter", "")).strip().upper()
             idx = int(label[1:]) - 1 if label[:1] == "q" and label[1:].isdigit() else -1
             if not 0 <= idx < len(data.get("questions", [])):
                 continue
@@ -125,9 +135,11 @@ def review_module(client: LLMClient, m: Module, data: Dict[str, Any]) -> Optiona
                 flags[label] = f"Рецензент считает верными несколько вариантов (ключ {key}). Решение рецензента: {why}"
             elif letter in tuple("ABCD") and letter != key:
                 flags[label] = f"Рецензент решил иначе: ответ {letter}, ключ {key}. Решение рецензента: {why}"
+        valid_tasks = {f"z{i}" for i in range(1, len(data.get("tasks", [])) + 1)}
         for x in parsed.get("problems", []):
-            if x.get("id") and x.get("problem"):
-                flags.setdefault(str(x["id"]), str(x["problem"]))
+            label = str(x.get("id") or "").strip().lower()
+            if label in valid_tasks and x.get("problem"):
+                flags.setdefault(label, str(x["problem"]))
     except (ValueError, AttributeError, KeyError, TypeError):
         return None
     return flags
@@ -163,7 +175,8 @@ def _top_up(client: LLMClient, m: Module, brief: str, outcome_ids: List[str], ne
 
 
 def build_module_assessment(client: LLMClient, sk: Skeleton, m: Module, request: Request, max_attempts: int = 3) -> Dict[str, Any]:
-    outcome_ids = _module_outcomes(m)
+    known = {o.id for o in sk.outcomes}
+    outcome_ids = _module_outcomes(m, known)
     if not outcome_ids:
         return {"moduleId": m.id, "questions": [], "tasks": [], "errors": ["У тем модуля нет результатов обучения, материалы не созданы"]}
     needs_task = any(t.hours.pr + t.hours.lab > 0 for t in m.topics)
@@ -218,18 +231,19 @@ def build_module_assessment(client: LLMClient, sk: Skeleton, m: Module, request:
     repaired = False
     reviewed = False
     try:
-        out = _finalize(m, res.value, {})
+        out = _finalize(m, res.value, {}, set(outcome_ids))
         if res.ok:
             first = review_module(client, m, out)
             if first is None:
                 first = review_module(client, m, out)
             reviewed = first is not None
             flags = first or {}
-            if flags:
+            if any(label.startswith("q") for label in flags):
+                # дорогая перегенерация только при сомнении в ключе; замечания к заданиям остаются методисту
                 state["seed"] = [f"{k}: {v}" for k, v in flags.items()]
-                second = generate_validated(generate, parse, validate, max_attempts)
+                second = generate_validated(generate, parse, validate, 1)
                 if second.ok:
-                    out2 = _finalize(m, second.value, {})
+                    out2 = _finalize(m, second.value, {}, set(outcome_ids))
                     again = review_module(client, m, out2)
                     if again is not None and len(again) <= len(flags):
                         res, out, flags, repaired = second, out2, again, True
@@ -247,12 +261,38 @@ def build_module_assessment(client: LLMClient, sk: Skeleton, m: Module, request:
     return out
 
 
+def _failed_module(m: Module, message: str) -> Dict[str, Any]:
+    return {"moduleId": m.id, "questions": [], "tasks": [], "errors": [message], "reviewed": False, "flagged": 0}
+
+
 def build_assessment(client: LLMClient, sk: Skeleton, request: Request) -> Dict[str, Any]:
-    modules = [build_module_assessment(client, sk, m, request) for m in sk.modules]
-    kit = {"modules": modules}
+    """Сбой одного модуля или исчерпание бюджета не отменяют уже оплаченные модули: они остаются в результате с ошибкой."""
+    modules: List[Dict[str, Any]] = []
+    budget_stop = False
+    for m in sk.modules:
+        if budget_stop:
+            modules.append(_failed_module(m, "Не создан: исчерпан дневной бюджет, шаг остановлен"))
+            continue
+        try:
+            modules.append(build_module_assessment(client, sk, m, request))
+        except BudgetExceeded:
+            budget_stop = True
+            modules.append(_failed_module(m, "Не создан: исчерпан дневной бюджет, шаг остановлен"))
+        except LLMError as e:
+            modules.append(_failed_module(m, f"Сбой модели, модуль не создан: {e}"))
+    kit: Dict[str, Any] = {"modules": modules}
     cover = outcome_coverage(kit, [o.id for o in sk.outcomes])
     kit["coverage"] = cover
     kit["uncovered"] = [o for o, n in cover.items() if n < 2]
     kit["flagged"] = sum(m.get("flagged", 0) for m in modules)
+    kit["budgetExceeded"] = budget_stop
+    kit["summary"] = {
+        "questions": sum(len(m["questions"]) for m in modules),
+        "tasks": sum(len(m["tasks"]) for m in modules),
+        "flagged": kit["flagged"],
+        "modulesWithErrors": [m["moduleId"] for m in modules if m["errors"]],
+        "unreviewedModules": [m["moduleId"] for m in modules if m["questions"] and not m.get("reviewed", False)],
+        "uncovered": kit["uncovered"],
+    }
     kit["ok"] = not kit["uncovered"] and not any(m["errors"] for m in modules)
     return kit
