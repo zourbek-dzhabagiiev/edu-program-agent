@@ -12,6 +12,24 @@ JUNK_OPTIONS = {"answer", "ответ", "option", "вариант", "прави�
 JUNK_PATTERN = re.compile(r"^(вариант|option|ответ)\s*[a-dа-г1-4]?$")
 
 
+ONE_LINE_CODE = re.compile(r";\s*(if|for|while|else|elif|def|print|return)\b|:\s*print\([^)]*\)\s*else\b")
+
+
+def well_formed_question(q: Any, valid: set) -> bool:
+    """Вопрос пригоден для сборки: есть все поля, 4 разных варианта, ключ в диапазоне, результат из модуля."""
+    if not isinstance(q, dict):
+        return False
+    opts = q.get("options")
+    ans = q.get("answer")
+    return bool(
+        (q.get("text") or "").strip()
+        and isinstance(opts, list) and len(opts) == 4 and all(str(o).strip() for o in opts)
+        and len({str(o).strip() for o in opts}) == 4
+        and isinstance(ans, int) and not isinstance(ans, bool) and 0 <= ans < 4
+        and q.get("outcomeId") in valid and q.get("difficulty") in DIFFICULTIES
+    )
+
+
 def _junk(option: str) -> bool:
     o = " ".join(option.lower().strip(" .").split())
     return o in JUNK_OPTIONS or bool(JUNK_PATTERN.match(o))
@@ -37,6 +55,8 @@ def check_module_assessment(data: Dict[str, Any], outcome_ids: List[str], needs_
         seen_texts.add(text)
         if len(opts) != 4 or not all(opts) or len(set(opts)) != 4:
             errors.append(f"{where}: нужно ровно 4 непустых разных варианта")
+        if ONE_LINE_CODE.search(text):
+            errors.append(f"{where}: код в условии записан в одну строку через «;»: перепиши его в несколько строк с отступами")
         if any(_junk(o) for o in opts):
             errors.append(f"{where}: в вариантах служебное или шаблонное слово (answer, ответ, вариант, «все перечисленное»)")
         ans = q.get("answer")

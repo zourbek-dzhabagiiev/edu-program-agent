@@ -2,13 +2,14 @@
 Модель пишет содержание, код проверяет структуру и покрытие, проставляет id, считает проценты критериев."""
 from __future__ import annotations
 
+import os
 import random
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from app.llm import BudgetExceeded, LLMClient, LLMError, parse_json
+from app.llm import PRO, REASONING, BudgetExceeded, LLMClient, LLMError, parse_json
 from app.models import Module, Request, Skeleton
-from app.validators.assessment import check_module_assessment, missing_items, outcome_coverage
+from app.validators.assessment import check_module_assessment, missing_items, outcome_coverage, well_formed_question
 
 from .retry import ValidatedResult, generate_validated
 from .skeleton import apportion
@@ -53,12 +54,14 @@ def _brief(sk: Skeleton, m: Module, request: Request, outcome_ids: List[str], ma
 
 def _finalize(m: Module, data: Dict[str, Any], flags: Dict[str, str]) -> Dict[str, Any]:
     questions = []
-    for i, q in enumerate(data.get("questions", []), 1):
+    valid = set(_module_outcomes(m))
+    for i, q in enumerate([q for q in data.get("questions", []) if well_formed_question(q, valid)], 1):
         opts = [str(o).strip() for o in q["options"]]
         right = opts[q["answer"]]
         random.Random(f"{m.id}-{i}").shuffle(opts)
         questions.append({"id": f"{m.id}-q{i}", "text": q["text"].strip(), "options": opts,
                           "answer": opts.index(right), "outcomeId": q["outcomeId"], "difficulty": q["difficulty"],
+                          **({"explanation": " ".join(str(q["solution"]).split())} if q.get("solution") else {}),
                           **({"review": flags[f"q{i}"]} if f"q{i}" in flags else {})})
     tasks = []
     topic_ids = {t.id for t in m.topics}
@@ -75,8 +78,8 @@ def _finalize(m: Module, data: Dict[str, Any], flags: Dict[str, str]) -> Dict[st
 
 def review_module(client: LLMClient, m: Module, data: Dict[str, Any]) -> Optional[Dict[str, str]]:
     """Второй проход: модель решает вопросы без ключей, код сверяет её ответ с ключом. Возвращает {метка: замечание}.
-    data: уже перемешанные вопросы, буквы совпадают с тем, что увидит методист. Рецензент та же модель Pro:
-    это второе мнение, окончательно ключи проверяет методист."""
+    data: уже перемешанные вопросы, буквы совпадают с тем, что увидит методист. Рецензент по умолчанию рассуждающая модель
+    (LLM_REVIEW_MODEL=pro переключает на дешёвую Pro, но Pro плохо считает код). Окончательно ключи проверяет методист."""
     lines = [f"Модуль: {m.title}", "Темы: " + "; ".join(f"{t.id} {t.title}" for t in m.topics),
              f"Часы практики модуля: {sum(t.hours.pr + t.hours.lab for t in m.topics):g}", "", "Вопросы:"]
     for i, q in enumerate(data.get("questions", []), 1):
@@ -87,9 +90,11 @@ def review_module(client: LLMClient, m: Module, data: Dict[str, Any]) -> Optiona
     for i, t in enumerate(data.get("tasks", []), 1):
         crit = "; ".join(c["text"] for c in t["criteria"])
         lines.append(f"z{i} [{', '.join(t['outcomeIds'])}] {t['title']}. {t['description']} Критерии: {crit}")
+    reasoning = os.environ.get("LLM_REVIEW_MODEL", "reasoning") != "pro"
     try:
         reply = client.complete([{"role": "system", "content": REVIEW_PROMPT}, {"role": "user", "content": "\n".join(lines)}],
-                                step=f"review:{m.id}", max_tokens=5000, temperature=0.0, json_mode=True)
+                                step=f"review:{m.id}", model=REASONING if reasoning else PRO,
+                                max_tokens=9000 if reasoning else 5000, temperature=0.0, json_mode=not reasoning)
     except BudgetExceeded:
         raise
     except LLMError:
@@ -134,12 +139,15 @@ def _top_up(client: LLMClient, m: Module, brief: str, outcome_ids: List[str], ne
         reply = client.complete([{"role": "system", "content": PROMPT}, {"role": "user", "content": user}],
                                 step=f"assessment-topup:{m.id}", max_tokens=3000, temperature=0.3, json_mode=True)
         extra = parse_json(reply.text)
-        merged = {"questions": list(data.get("questions") or []) + list(extra.get("questions") or []),
-                  "tasks": data.get("tasks") or []}
+        valid = set(outcome_ids)
+        good = [q for q in (extra.get("questions") or []) if well_formed_question(q, valid)]
+        merged = {"questions": list(data.get("questions") or []) + good, "tasks": data.get("tasks") or []}
         errors = check_module_assessment(merged, outcome_ids, needs_task, max_tasks)
     except BudgetExceeded:
         raise
     except (LLMError, ValueError, AttributeError, TypeError):
+        return res
+    if len(errors) >= len(res.errors):
         return res
     return ValidatedResult(merged, errors, res.attempts + 1, res.notes)
 
@@ -168,6 +176,8 @@ def build_module_assessment(client: LLMClient, sk: Skeleton, m: Module, request:
         data = parse_json(text)
         if not isinstance(data, dict):
             raise ValueError("ожидался JSON-объект")
+        if isinstance(data.get("tasks"), list):
+            data["tasks"] = data["tasks"][:max_tasks]
         return data
 
     def validate(data: Dict[str, Any]) -> List[str]:

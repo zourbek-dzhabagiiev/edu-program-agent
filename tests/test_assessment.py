@@ -135,3 +135,25 @@ def test_missing_coverage_is_topped_up_with_only_missing_questions():
     m2 = kit["modules"][1]
     assert kit["ok"] and not m2["errors"] and len(m2["questions"]) == 1
     assert "ещё 1 вопрос" in backend.calls[5]["messages"][1]["content"]
+
+
+def test_extra_tasks_are_trimmed_by_code_not_rejected():
+    sk, req = skeleton()
+    many = {"questions": [q("Ум1", "в3"), q("Ум1", "в4")], "tasks": [task(["Ум1"]), task(["Ум1"]), task(["Ум1"])]}
+    kit = build_assessment(LLMClient(FakeBackend([reply(M1), OK, reply(many), OK])), sk, req)
+    assert not kit["modules"][1]["errors"] and len(kit["modules"][1]["tasks"]) <= 3
+
+
+def test_one_line_code_is_rejected():
+    bad = q("Зн1", "x = 7; if x > 5: print('a') else: print('b')")
+    assert any("в одну строку" in e for e in check_module_assessment({"questions": [bad, q("Зн1", "в2")], "tasks": [task(["Зн1"])]}, ["Зн1"], True))
+
+
+def test_malformed_topup_question_does_not_wipe_module():
+    sk, req = skeleton()
+    short = {"questions": [q("Зн1", "в1"), q("Зн1", "в2")], "tasks": [task(["Зн1"])]}
+    thin = {"questions": [], "tasks": [task(["Ум1"])]}
+    junk = {"questions": [{"text": "без полей"}], "tasks": []}
+    kit = build_assessment(LLMClient(FakeBackend([reply(short), OK, reply(thin), reply(thin), reply(thin), reply(junk), OK])), sk, req)
+    m2 = kit["modules"][1]
+    assert len(m2["tasks"]) == 1 and m2["errors"]
