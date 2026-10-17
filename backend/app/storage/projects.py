@@ -24,3 +24,14 @@ class ProjectStore:
         tmp = path.with_suffix(".tmp")
         tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
         tmp.replace(path)
+
+    def read(self, project_id: str, name: str) -> Any:
+        path = self.root / project_id / name
+        if not path.is_file():
+            return None
+        return json.loads(path.read_text(encoding="utf-8"))
+
+    def ids_with(self, name: str) -> list:
+        if not self.root.is_dir():
+            return []
+        return [d.name for d in self.root.iterdir() if (d / name).is_file()]

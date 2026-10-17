@@ -6,14 +6,15 @@ import os
 import re
 import threading
 from pathlib import Path
-from typing import Callable, Dict, Optional
+from typing import Any, Callable, Dict, List, Optional
 
-from fastapi import FastAPI, HTTPException
+from fastapi import Body, FastAPI, HTTPException
 from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from app.llm import BudgetExceeded, LLMClient, LLMError, UsageTracker, client_from_env
+from app.api.projects import ProjectError, ProjectService
 from app.export.docx import build_from_run
 from app.export.lms import FORMATS
 from app.models import Request, Skeleton
@@ -26,6 +27,25 @@ log = logging.getLogger("uvicorn.error")
 ROOT = Path(__file__).resolve().parents[3]
 
 
+class CreateProject(BaseModel):
+    text: str
+    references: List[str] = []
+
+
+class AnswersBody(BaseModel):
+    params: Dict[str, Any] = {}
+    answers: Dict[str, str] = {}
+    skip: bool = False
+
+
+class ApproveBody(BaseModel):
+    acceptIssues: bool = False
+
+
+class DecisionBody(BaseModel):
+    decision: Optional[str] = None
+
+
 class RunRequest(BaseModel):
     text: str
     answers: Optional[Dict[str, str]] = None
@@ -36,6 +56,7 @@ def create_app(
     data_dir: Optional[Path] = None,
     client_factory: Optional[Callable[[UsageTracker], LLMClient]] = None,
     static_dir: Optional[Path] = None,
+    background: bool = True,
 ) -> FastAPI:
     data_dir = data_dir or Path(os.environ.get("DATA_DIR", ROOT / "data"))
     store = ProjectStore(data_dir / "projects")
@@ -43,11 +64,53 @@ def create_app(
     running_lock = threading.Lock()
     app = FastAPI(title="Агент образовательных программ")
 
-    def make_client(project_id: str) -> LLMClient:
-        usage_path = store.dir(project_id) / "usage.json"
+    def make_client(project_id: str, tag: str = "usage") -> LLMClient:
+        usage_path = store.dir(project_id) / f"{tag}.json"
         if client_factory:
             return client_factory(UsageTracker(usage_path))
         return client_from_env(data_dir, usage_path)
+
+    service = ProjectService(store, make_client, background)
+
+    @app.exception_handler(ProjectError)
+    def project_error(_, e: ProjectError):
+        return JSONResponse(status_code=e.status, content={"detail": e.message})
+
+    @app.get("/projects")
+    def list_projects():
+        return service.list()
+
+    @app.post("/projects")
+    def create_project(body: CreateProject):
+        return service.create(body.text, body.references)
+
+    @app.get("/projects/{project_id}")
+    def get_project(project_id: str):
+        return service.get(project_id)
+
+    @app.post("/projects/{project_id}/answers")
+    def submit_answers(project_id: str, body: AnswersBody):
+        return service.submit_answers(project_id, body.params, body.answers, body.skip)
+
+    @app.patch("/projects/{project_id}/skeleton")
+    def patch_skeleton(project_id: str, skeleton: Dict[str, Any] = Body(...)):
+        return service.patch_skeleton(project_id, skeleton)
+
+    @app.get("/projects/{project_id}/checks")
+    def get_checks(project_id: str):
+        return service.checks(project_id)
+
+    @app.post("/projects/{project_id}/approve")
+    def approve(project_id: str, body: ApproveBody):
+        return service.approve(project_id, body.acceptIssues)
+
+    @app.post("/projects/{project_id}/finish-check")
+    def finish_check(project_id: str):
+        return service.finish_check(project_id)
+
+    @app.put("/projects/{project_id}/sources/{source_id}/decision")
+    def source_decision(project_id: str, source_id: str, body: DecisionBody):
+        return service.set_source_decision(project_id, source_id, body.decision)
 
     @app.get("/health")
     def health():
