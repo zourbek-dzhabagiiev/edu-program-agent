@@ -130,11 +130,11 @@ def test_missing_coverage_is_topped_up_with_only_missing_questions():
     short = {"questions": [q("Зн1", "в1"), q("Зн1", "в2")], "tasks": [task(["Зн1"])]}
     thin = {"questions": [], "tasks": [task(["Ум1"])]}
     extra = {"questions": [q("Ум1", "в4")], "tasks": []}
-    backend = FakeBackend([reply(short), OK, reply(thin), reply(thin), reply(thin), reply(extra), OK])
+    backend = FakeBackend([reply(short), OK, reply(thin), reply(extra), OK])
     kit = build_assessment(LLMClient(backend), sk, req)
     m2 = kit["modules"][1]
     assert kit["ok"] and not m2["errors"] and len(m2["questions"]) == 1
-    assert "ещё 1 вопрос" in backend.calls[5]["messages"][1]["content"]
+    assert "ещё 1 вопрос" in backend.calls[3]["messages"][1]["content"]
 
 
 def test_extra_tasks_are_trimmed_by_code_not_rejected():
@@ -154,7 +154,7 @@ def test_malformed_topup_question_does_not_wipe_module():
     short = {"questions": [q("Зн1", "в1"), q("Зн1", "в2")], "tasks": [task(["Зн1"])]}
     thin = {"questions": [], "tasks": [task(["Ум1"])]}
     junk = {"questions": [{"text": "без полей"}], "tasks": []}
-    kit = build_assessment(LLMClient(FakeBackend([reply(short), OK, reply(thin), reply(thin), reply(thin), reply(junk), OK])), sk, req)
+    kit = build_assessment(LLMClient(FakeBackend([reply(short), OK, reply(thin), reply(junk), reply(junk)])), sk, req)
     m2 = kit["modules"][1]
     assert len(m2["tasks"]) == 1 and m2["errors"]
 
@@ -178,3 +178,30 @@ def test_task_without_outcomes_does_not_wipe_module():
     kit = build_assessment(LLMClient(FakeBackend([reply(bad)] * 3 + [reply(M2), OK])), sk, req)
     m1 = kit["modules"][0]
     assert len(m1["questions"]) == 2 and len(m1["tasks"]) == 1 and m1["errors"]
+
+
+def test_coverage_gap_costs_one_small_call_not_full_rewrites():
+    sk, req = skeleton()
+    short = {"questions": [q("Зн1", "в1"), q("Зн1", "в2")], "tasks": [task(["Зн1"])]}
+    thin = {"questions": [], "tasks": [task(["Ум1"])]}
+    extra = {"questions": [q("Ум1", "в4")], "tasks": []}
+    backend = FakeBackend([reply(short), OK, reply(thin), reply(extra), OK])
+    build_assessment(LLMClient(backend), sk, req)
+    assert len(backend.calls) == 5
+
+
+def test_failed_review_is_retried_once():
+    from app.llm.errors import TruncatedResponse
+
+    class Flaky(FakeBackend):
+        failed = False
+
+        def __call__(self, model, messages, max_tokens, temperature, json_mode):
+            if messages[0]["content"].startswith("Ты рецензент") and not self.failed:
+                self.failed = True
+                raise TruncatedResponse("обрезан")
+            return super().__call__(model, messages, max_tokens, temperature, json_mode)
+
+    sk, req = skeleton()
+    kit = build_assessment(LLMClient(Flaky([reply(M1), OK, reply(M2), OK])), sk, req)
+    assert all(m["reviewed"] for m in kit["modules"])

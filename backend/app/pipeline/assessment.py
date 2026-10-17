@@ -196,11 +196,23 @@ def build_module_assessment(client: LLMClient, sk: Skeleton, m: Module, request:
         except (AttributeError, TypeError) as e:
             return [f"неверная структура: {e!r}"]
 
-    res = generate_validated(generate, parse, validate, max_attempts)
+    res = generate_validated(generate, parse, validate, 1)
+    coverage_only = isinstance(res.value, dict) and res.errors and all(e.startswith("Результат ") for e in res.errors)
+    if not res.ok and not coverage_only and max_attempts > 1:
+        # структурные ошибки: модуль переписывается целиком с ошибками в подсказке
+        state["seed"] = list(res.errors)
+        first_attempts = res.attempts
+        res = generate_validated(generate, parse, validate, max_attempts - 1)
+        res.attempts += first_attempts
+        state["seed"] = []
     if res.value is None:
         return {"moduleId": m.id, "questions": [], "tasks": [], "errors": res.errors}
     if not res.ok and isinstance(res.value, dict):
-        res = _top_up(client, m, brief, outcome_ids, needs_task, max_tasks, res)
+        # не хватает только покрытия: дописываем недостающие вопросы маленьким вызовом (до двух раз)
+        for _ in range(2):
+            res = _top_up(client, m, brief, outcome_ids, needs_task, max_tasks, res)
+            if res.ok:
+                break
 
     flags: Dict[str, str] = {}
     repaired = False
@@ -209,6 +221,8 @@ def build_module_assessment(client: LLMClient, sk: Skeleton, m: Module, request:
         out = _finalize(m, res.value, {})
         if res.ok:
             first = review_module(client, m, out)
+            if first is None:
+                first = review_module(client, m, out)
             reviewed = first is not None
             flags = first or {}
             if flags:

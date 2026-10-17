@@ -114,11 +114,15 @@ def _coverage_table(doc, sk: Skeleton, kit: Dict[str, Any]) -> None:
 
 def _appendix(doc, sk: Skeleton, kit: Dict[str, Any]) -> None:
     doc.add_heading("Приложение. Оценочные материалы", level=2)
+    _pending(doc, "[Ключи и критерии составлены ИИ-агентом и проверены вторым проходом ИИ. Методист подтверждает ключи до использования: "
+                  "особенно в вопросах с расчётом по коду.]")
     titles = {m.id: m.title for m in sk.modules}
     for km in kit.get("modules", []):
         doc.add_heading(titles.get(km["moduleId"], km["moduleId"]), level=3)
         for e in km.get("errors", []):
             _pending(doc, f"[Не устранено проверкой: {e}]")
+        if km.get("questions") and not km.get("reviewed", True) and not km.get("errors"):
+            _pending(doc, "[Второй проход ИИ для этого модуля не отработал: ключи проверены только автором. Проверьте их сами.]")
         for t in km.get("tasks", []):
             doc.add_paragraph().add_run(f"Задание {t['id']}. {t['title']}").bold = True
             doc.add_paragraph(t["description"])
