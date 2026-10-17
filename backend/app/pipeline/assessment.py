@@ -96,6 +96,19 @@ def _finalize(m: Module, data: Dict[str, Any], flags: Dict[str, str], valid: set
     return {"moduleId": m.id, "questions": questions, "tasks": tasks}
 
 
+def _quarantine(out: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """Вопрос с сомнением в ключе выводится из комплекта, если у его результата остаётся минимум два других средства.
+    Иначе остаётся с пометкой. Выведенные вопросы сохраняются для методиста."""
+    removed: List[Dict[str, Any]] = []
+    for q in [q for q in out["questions"] if q.get("review")]:
+        others = sum(1 for x in out["questions"] if x is not q and x["outcomeId"] == q["outcomeId"])
+        others += sum(1 for t in out["tasks"] if q["outcomeId"] in t["outcomeIds"])
+        if others >= 2:
+            out["questions"].remove(q)
+            removed.append(q)
+    return removed
+
+
 def review_module(client: LLMClient, m: Module, data: Dict[str, Any]) -> Optional[Dict[str, str]]:
     """Второй проход: модель решает вопросы без ключей, код сверяет её ответ с ключом. Возвращает {метка: замечание}.
     data: уже перемешанные вопросы, буквы совпадают с тем, что увидит методист. Рецензент по умолчанию рассуждающая модель
@@ -251,6 +264,7 @@ def build_module_assessment(client: LLMClient, sk: Skeleton, m: Module, request:
         for label, item in [(f"q{i}", q) for i, q in enumerate(out["questions"], 1)] + [(f"z{i}", t) for i, t in enumerate(out["tasks"], 1)]:
             if label in flags:
                 item["review"] = flags[label]
+        out["quarantined"] = _quarantine(out)
     except (KeyError, TypeError, ValueError, IndexError) as e:
         return {"moduleId": m.id, "questions": [], "tasks": [], "errors": res.errors + [f"неверная структура: {e!r}"]}
     out["errors"] = res.errors
@@ -290,6 +304,9 @@ def build_assessment(client: LLMClient, sk: Skeleton, request: Request) -> Dict[
         "questions": sum(len(m["questions"]) for m in modules),
         "tasks": sum(len(m["tasks"]) for m in modules),
         "flagged": kit["flagged"],
+        "keyDoubts": sum(1 for m in modules for q in m["questions"] if q.get("review")),
+        "taskRemarks": sum(1 for m in modules for t in m["tasks"] if t.get("review")),
+        "quarantined": sum(len(m.get("quarantined", [])) for m in modules),
         "modulesWithErrors": [m["moduleId"] for m in modules if m["errors"]],
         "unreviewedModules": [m["moduleId"] for m in modules if m["questions"] and not m.get("reviewed", False)],
         "uncovered": kit["uncovered"],

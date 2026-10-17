@@ -20,6 +20,7 @@ from app.models import Request, Skeleton
 from app.pipeline.assessment import build_assessment
 from app.pipeline.run import run_pipeline
 from app.storage.projects import ProjectStore
+from app.validators.report import build_report
 
 log = logging.getLogger("uvicorn.error")
 ROOT = Path(__file__).resolve().parents[3]
@@ -95,6 +96,18 @@ def create_app(
             media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
             headers={"Content-Disposition": f'attachment; filename="program-{project_id}.docx"'},
         )
+
+    @app.get("/projects/{project_id}/report")
+    def report(project_id: str):
+        folder = store.root / project_id
+        if not re.fullmatch(r"[0-9a-f]{8}", project_id) or not (folder / "run.json").is_file():
+            raise HTTPException(status_code=404, detail="Проект не найден")
+        run_data = json.loads((folder / "run.json").read_text(encoding="utf-8"))
+        if not run_data.get("skeleton"):
+            raise HTTPException(status_code=409, detail="В проекте нет каркаса")
+        kit_path = folder / "assessment.json"
+        kit = json.loads(kit_path.read_text(encoding="utf-8")) if kit_path.is_file() else None
+        return build_report(run_data, kit)
 
     @app.get("/projects/{project_id}/export/{fmt}")
     def export_tests(project_id: str, fmt: str):

@@ -1,0 +1,98 @@
+"""Отчёт самопроверки: всё считает код по сохранённому каркасу и оценочным материалам, модель не участвует.
+Структура повторяет шесть общих требований чек-листа (часы, разделы, результаты и оценочные средства,
+источники, реквизиты, выгрузка)."""
+from __future__ import annotations
+
+from typing import Any, Dict, List, Optional
+
+from app.models import Request, Skeleton
+from app.templates.sections import section_status
+
+from .skeleton import check_skeleton
+
+STATUS_ORDER = {"ok": 0, "todo": 1, "warn": 2, "error": 3}
+
+
+def _item(number: int, title: str, status: str, message: str, details: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    return {"number": number, "title": title, "status": status, "message": message, "details": details or {}}
+
+
+def build_report(run: Dict[str, Any], kit: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    sk = Skeleton.from_dict(run["skeleton"])
+    req = Request.from_dict(run["request"])
+    template = req.template or "dpp_pk"
+
+    checks = check_skeleton(sk, req.volume or 0, req.min_practice_hours)
+    errors = [i for i in checks.issues if i.severity == "error"]
+    warns = [i for i in checks.issues if i.severity == "warn"]
+    hours_item = _item(
+        1, "Часы сходятся на всех уровнях",
+        "error" if errors else ("warn" if warns else "ok"),
+        (f"Ошибок часов: {len(errors)}." if errors else f"Сумма {checks.sum:g} ч из запрошенных {checks.requested:g} ч, аттестация включена."),
+        {"sum": checks.sum, "requested": checks.requested, "contact": checks.contact, "practice": checks.practice,
+         "modules": checks.modules, "issues": [i.to_dict() for i in checks.issues]},
+    )
+
+    sections = section_status(template, kit is not None)
+    filled = [s for s in sections if s["status"] == "filled"]
+    missing = [s for s in sections if s["status"] in ("empty", "partial", "unconfirmed")]
+    sections_item = _item(
+        2, "Обязательные разделы шаблона заполнены",
+        "ok" if not missing else "warn",
+        f"Заполнено {len(filled)} из {len(sections)} разделов; остальные в документе помечены для методиста.",
+        {"template": template, "sections": sections},
+    )
+
+    topics_per_outcome = {o.id: [t.id for m in sk.modules for t in m.topics if o.id in t.outcome_ids] for o in sk.outcomes}
+    no_topic = [o for o, ts in topics_per_outcome.items() if not ts]
+    topics_no_outcome = [t.id for m in sk.modules for t in m.topics if not t.outcome_ids]
+    details: Dict[str, Any] = {"topicsPerOutcome": topics_per_outcome, "outcomesWithoutTopic": no_topic,
+                               "topicsWithoutOutcome": topics_no_outcome}
+    if no_topic:
+        status, message = "error", "Результаты без темы: " + ", ".join(no_topic) + "."
+        if kit is not None:
+            details.update({"assessmentPerOutcome": kit.get("coverage", {}), "uncoveredByAssessment": kit.get("uncovered", [])})
+    elif kit is None:
+        status, message = "todo", "Оценочные материалы ещё не созданы: проверка «минимум два средства на результат» не выполнена."
+    else:
+        summary = kit.get("summary") or {}
+        details.update({"assessmentPerOutcome": kit.get("coverage", {}), "uncoveredByAssessment": kit.get("uncovered", []),
+                        "summary": summary, "budgetExceeded": kit.get("budgetExceeded", False)})
+        if no_topic or kit.get("uncovered") or summary.get("modulesWithErrors"):
+            status = "error"
+            message = "Есть результаты без темы или с менее чем двумя оценочными средствами, либо модули с ошибками."
+        elif summary.get("keyDoubts") or summary.get("quarantined") or summary.get("unreviewedModules"):
+            status = "warn"
+            message = (f"Покрытие полное, но сомнений в ключах: {summary.get('keyDoubts', 0)}, "
+                       f"вопросов выведено из комплекта: {summary.get('quarantined', 0)}, "
+                       f"модулей без второго прохода: {len(summary.get('unreviewedModules', []))}. Ключи подтверждает методист.")
+        else:
+            status, message = "ok", "Каждый результат раскрыт темой и проверяется минимум двумя средствами. Ключи подтверждает методист."
+    outcomes_item = _item(3, "Результаты обучения раскрыты и проверяются минимум двумя средствами", status, message, details)
+
+    refs = ([{"title": "Федеральный закон № 273-ФЗ «Об образовании в Российской Федерации»", "status": "unconfirmed"},
+             {"title": "Профессиональный стандарт (код, трудовые функции)", "status": "unconfirmed"}]
+            if template == "dpp_pk" else [])
+    sources_item = _item(
+        4, "Источники, акты и профстандарты существуют, неподтверждённое помечено", "warn",
+        ("Агент не подбирает литературу и не подтверждает акты: нормативные ссылки помечены «не подтверждён», раздел литературы пуст."
+         if refs else "Агент не подбирает литературу: раздел литературы пуст и помечен для методиста."),
+        {"confirmed": 0, "unconfirmed": len(refs), "items": refs},
+    )
+
+    requisites_item = _item(5, "Реквизиты, ФИО и подписи пустые", "ok",
+                            "Реквизиты приказа, ФИО преподавателей и подписи не заполняются агентом.")
+
+    formats = ["docx", "json"] + (["gift", "moodle-xml", "csv"] if kit is not None else [])
+    export_item = _item(6, "Выгрузка в .docx и JSON, всё на русском", "ok", "Доступные форматы: " + ", ".join(formats) + ".",
+                        {"formats": formats, "notDone": ["pptx"]})
+
+    checklist = [hours_item, sections_item, outcomes_item, sources_item, requisites_item, export_item]
+    worst = max(checklist, key=lambda i: STATUS_ORDER[i["status"]])["status"]
+    return {
+        "verdict": worst,
+        "checklist": checklist,
+        "assumptions": run.get("assumptions", []),
+        "knownIssues": list(run.get("errors") or []) + list(run.get("notes") or []),
+        "generation": {"attempts": run.get("attempts"), "usage": run.get("usage")},
+    }

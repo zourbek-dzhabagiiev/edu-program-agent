@@ -93,7 +93,8 @@ def test_key_mismatch_triggers_one_repair_and_is_kept_if_not_fixed():
     backend = FakeBackend([reply(M1), flagged, reply(M1), flagged, reply(M2), OK])
     kit = build_assessment(LLMClient(backend), sk, req)
     m1 = kit["modules"][0]
-    assert m1["repaired"] and m1["flagged"] == 1 and "считаю иначе" in m1["questions"][0]["review"]
+    assert m1["repaired"] and m1["flagged"] == 1 and "считаю иначе" in m1["quarantined"][0]["review"]
+    assert len(m1["questions"]) == 1 and kit["summary"]["quarantined"] == 1
     assert "q1: " in backend.calls[2]["messages"][1]["content"]
     assert kit["flagged"] == 1 and kit["ok"]
 
@@ -130,11 +131,11 @@ def test_reviewer_answer_is_compared_with_key_by_code():
     other = "ABCD"[("ABCD".index(key) + 1) % 4]
     wrong = json.dumps({"answers": [{"id": "q1", "solution": "считаю иначе", "letter": other}], "problems": []})
     kit = build_assessment(LLMClient(FakeBackend([first, wrong, first, wrong, reply(M2), OK])), sk, req)
-    q1 = kit["modules"][0]["questions"][0]
+    q1 = kit["modules"][0]["quarantined"][0]
     assert f"ответ {other}, ключ {key}" in q1["review"] and "считаю иначе" in q1["review"]
     none = json.dumps({"answers": [{"id": "q2", "solution": "нет верного", "letter": "none"}], "problems": []})
     kit = build_assessment(LLMClient(FakeBackend([first, none, first, none, reply(M2), OK])), sk, req)
-    assert "не нашёл верного" in kit["modules"][0]["questions"][1]["review"]
+    assert "не нашёл верного" in kit["modules"][0]["quarantined"][0]["review"]
 
 
 def test_failed_review_does_not_break_the_step_and_is_reported():
@@ -293,3 +294,13 @@ def test_summary_lists_unreviewed_modules():
     sk, req = skeleton()
     kit = build_assessment(LLMClient(NoReview([reply(M1), reply(M2)])), sk, req)
     assert kit["summary"]["unreviewedModules"] == ["m1", "m2"] and kit["summary"]["questions"] == 4
+
+
+def test_doubtful_key_stays_in_kit_when_quarantine_would_break_coverage():
+    sk, req = skeleton()
+    minimal = reply({"questions": [q("Зн1", "в1")], "tasks": [task(["Зн1"])]})
+    flagged = _mismatch(minimal)
+    kit = build_assessment(LLMClient(FakeBackend([minimal, flagged, minimal, flagged, reply(M2), OK])), sk, req)
+    m1 = kit["modules"][0]
+    assert not m1["quarantined"] and m1["questions"][0]["review"] and kit["summary"]["keyDoubts"] == 1
+    assert kit["uncovered"] == []
