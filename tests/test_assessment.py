@@ -28,7 +28,7 @@ def reply(data):
     return json.dumps(data, ensure_ascii=False)
 
 
-OK = json.dumps({"problems": []})
+OK = json.dumps({"answers": [], "problems": []})
 M1 = {"questions": [q("Зн1", "в1"), q("Зн1", "в2")], "tasks": [task(["Зн1"])]}
 M2 = {"questions": [q("Ум1", "в3"), q("Ум1", "в4")], "tasks": [task(["Ум1"])]}
 
@@ -94,3 +94,18 @@ def test_repair_that_fixes_flags_replaces_result():
     flagged = json.dumps({"problems": [{"id": "z1", "problem": "не задано равенство"}]})
     kit = build_assessment(LLMClient(FakeBackend([reply(M1), flagged, reply(M1), OK, reply(M2), OK])), sk, req)
     assert kit["modules"][0]["repaired"] and kit["flagged"] == 0
+
+
+def test_reviewer_answer_is_compared_with_key_by_code():
+    sk, req = skeleton()
+    first = reply(M1)
+    kit0 = build_assessment(LLMClient(FakeBackend([first, OK, reply(M2), OK])), sk, req)
+    key = "ABCD"[kit0["modules"][0]["questions"][0]["answer"]]
+    other = "ABCD"[("ABCD".index(key) + 1) % 4]
+    wrong = json.dumps({"answers": [{"id": "q1", "solution": "считаю иначе", "letter": other}], "problems": []})
+    kit = build_assessment(LLMClient(FakeBackend([first, wrong, first, wrong, reply(M2), OK])), sk, req)
+    q1 = kit["modules"][0]["questions"][0]
+    assert f"ответ {other}, ключ {key}" in q1["review"] and "считаю иначе" in q1["review"]
+    none = json.dumps({"answers": [{"id": "q2", "solution": "нет верного", "letter": "none"}], "problems": []})
+    kit = build_assessment(LLMClient(FakeBackend([first, none, first, none, reply(M2), OK])), sk, req)
+    assert "не нашёл верного" in kit["modules"][0]["questions"][1]["review"]
