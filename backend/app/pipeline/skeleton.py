@@ -1,5 +1,5 @@
-"""Шаг «Каркас»: модель предлагает темы и часы, арифметику ведёт код.
-Часы модулей считаются суммой тем; если за попытки итог не сошёлся, код подправляет часы сам и помечает это."""
+"""Шаг «Каркас»: модель предлагает структуру, веса тем и доли видов занятий, часы раскладывает код.
+Итог всегда равен объёму; если проверка всё же не сошлась, код подправляет часы и помечает это."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -21,34 +21,89 @@ def _n(x: float) -> str:
 def _brief(request: Request) -> str:
     lines = [
         f"Тема: {request.topic}",
-        f"Объём: {_n(request.volume)} ч (вместе с аттестацией)",
+        f"Объём: {_n(request.volume)} ч вместе с аттестацией; содержательная часть без аттестации около {_n(request.volume - max(2, round(request.volume * 0.1)))} ч",
         f"Слушатели: {request.audience or 'не указано'}",
         f"Входной уровень: {request.entry_level or 'не указано'}",
         f"Форма обучения: {request.form or 'не указано'}",
         f"Итоговая аттестация: {request.attestation or 'не указано, выбери подходящую'}",
     ]
     if request.min_practice_hours:
-        lines.append(f"Ограничение: практики и лабораторные не меньше {_n(request.min_practice_hours)} ч")
+        share = round(100 * request.min_practice_hours / request.volume)
+        lines.append(f"Практика: практики и лабораторные вместе не меньше {share}% часов (в сумме pr и lab по темам)")
     return "\n".join(lines)
+
+
+def apportion(total: int, weights: List[float]) -> List[int]:
+    """Делит целое число часов по весам без потерь (метод наибольших остатков)."""
+    s = sum(weights)
+    if total <= 0 or s <= 0:
+        return [0] * len(weights)
+    quotas = [total * w / s for w in weights]
+    out = [int(q) for q in quotas]
+    order = sorted(range(len(weights)), key=lambda i: quotas[i] - out[i], reverse=True)
+    for i in order[: total - sum(out)]:
+        out[i] += 1
+    return out
+
+
+def _clamp_attestation(hours, volume: float) -> int:
+    top = max(2, round(volume * 0.1))
+    try:
+        return max(1, min(int(round(float(hours))), top))
+    except (TypeError, ValueError):
+        return 1
+
+
+def allocate_hours(draft: dict, request: Request) -> Skeleton:
+    """Черновик модели (веса и доли) -> каркас с целыми часами, сумма равна объёму, практика не меньше минимума."""
+    att_hours = _clamp_attestation((draft.get("attestation") or {}).get("hours"), request.volume)
+    topics = [t for m in draft["modules"] for t in m["topics"]]
+    if not topics:
+        raise ValueError("в каркасе нет тем")
+    content = int(request.volume) - att_hours
+    weights = [max(1.0, float(t.get("weight") or 1)) for t in topics]
+    hours = apportion(content, weights)
+    while 0 in hours and max(hours) > 1:
+        hours[hours.index(max(hours))] -= 1
+        hours[hours.index(0)] += 1
+
+    data = {k: v for k, v in draft.items() if k != "modules"}
+    data["attestation"] = {"form": (draft.get("attestation") or {}).get("form", ""), "hours": att_hours}
+    data["modules"] = []
+    i = 0
+    for m in draft["modules"]:
+        mod = {"id": m["id"], "title": m.get("title", ""), "topics": []}
+        for t in m["topics"]:
+            sp = t.get("split") or {}
+            shares = [max(0.0, float(sp.get(k) or 0)) for k in ("lec", "pr", "lab", "srs")]
+            if sum(shares) == 0:
+                shares = [1, 1, 0, 0]
+            lec, pr, lab, srs = apportion(hours[i], shares)
+            mod["topics"].append({"id": t["id"], "title": t.get("title", ""), "outcomeIds": t.get("outcomeIds", []),
+                                  "hours": {"lec": lec, "pr": pr, "lab": lab, "srs": srs}})
+            i += 1
+        data["modules"].append(mod)
+    sk = Skeleton.from_dict(data)
+
+    need = (request.min_practice_hours or 0) - sum(t.hours.pr + t.hours.lab for m in sk.modules for t in m.topics)
+    all_topics = [t for m in sk.modules for t in m.topics]
+    while need > 0:
+        donor = max(all_topics, key=lambda t: t.hours.lec + t.hours.srs)
+        if donor.hours.lec + donor.hours.srs == 0:
+            break
+        if donor.hours.lec >= donor.hours.srs:
+            donor.hours.lec -= 1
+        else:
+            donor.hours.srs -= 1
+        donor.hours.pr += 1
+        need -= 1
+    sync_module_hours(sk)
+    return sk
 
 
 def sync_module_hours(sk: Skeleton) -> None:
     for m in sk.modules:
         m.planned_hours = sum(t.hours.total for t in m.topics)
-
-
-def hours_table(sk: Skeleton, request: Request) -> str:
-    """Расчёт кодом для подсказки модели: где сколько часов и на сколько промах."""
-    rows = [f"- {m.title}: {_n(m.planned_hours)} ч" for m in sk.modules]
-    rows.append(f"- Аттестация: {_n(sk.attestation.hours)} ч")
-    c = check_skeleton(sk, request.volume, request.min_practice_hours)
-    diff = c.sum - request.volume
-    if diff:
-        verb = "убери" if diff > 0 else "добавь"
-        rows.append(f"Итого {_n(c.sum)} ч, нужно {_n(request.volume)} ч: {verb} {_n(abs(diff))} ч.")
-    if request.min_practice_hours and c.practice < request.min_practice_hours:
-        rows.append(f"Практики и лабораторные: {_n(c.practice)} ч, нужно не меньше {_n(request.min_practice_hours)} ч.")
-    return "\n".join(rows)
 
 
 def rebalance(sk: Skeleton, request: Request) -> List[str]:
@@ -101,11 +156,9 @@ def build_skeleton(client: LLMClient, request: Request, max_attempts: int = 3) -
     def generate(errors: List[str]) -> str:
         user = brief
         if errors:
-            table = hours_table(state["sk"], request) if state["sk"] else ""
             user += (
                 "\n\nПрошлый ответ:\n" + state["text"]
                 + "\n\nПроверка нашла ошибки, исправь их и верни JSON целиком:\n- " + "\n- ".join(errors)
-                + ("\n\nРасчёт программы по прошлому ответу:\n" + table if table else "")
             )
         reply = client.complete(
             [{"role": "system", "content": PROMPT}, {"role": "user", "content": user}],
@@ -119,10 +172,9 @@ def build_skeleton(client: LLMClient, request: Request, max_attempts: int = 3) -
 
     def parse(text: str) -> Skeleton:
         try:
-            sk = Skeleton.from_dict(parse_json(text))
+            sk = allocate_hours(parse_json(text), request)
         except (KeyError, TypeError, AttributeError) as e:
             raise ValueError(f"неверная структура каркаса: {e!r}")
-        sync_module_hours(sk)
         state["sk"] = sk
         return sk
 

@@ -48,52 +48,64 @@ def test_answers_fill_request():
     assert req.template == "dpp_pk" and req.volume == 72 and req.form == "очно" and req.attestation == ""
 
 
-def sk(h1, h2):
+def topic(tid, weight, oid, split=None):
+    return {"id": tid, "title": f"Тема {tid}", "weight": weight, "outcomeIds": oid,
+            "split": split or {"lec": 40, "pr": 40, "lab": 0, "srs": 20}}
+
+
+def draft(att=2, outcome_for_t3="Ум1", split=None):
     return json.dumps({
         "goal": "Цель",
         "outcomes": [{"id": "Зн1", "kind": "knowledge", "text": "знать"}, {"id": "Ум1", "kind": "ability", "text": "уметь"}],
-        "modules": [{"id": "m1", "title": "Модуль 1. Основы", "plannedHours": 14, "topics": [
-            {"id": "t1", "title": "А", "hours": {"lec": 4, "pr": 6, "lab": 0, "srs": 0}, "outcomeIds": ["Зн1"]},
-            {"id": "t2", "title": "Б", "hours": {"lec": 0, "pr": h1, "lab": 0, "srs": 0}, "outcomeIds": ["Ум1"]}]}],
-        "attestation": {"form": "Защита проекта", "hours": h2},
+        "modules": [
+            {"id": "m1", "title": "Модуль 1. Основы", "topics": [topic("t1", 2, ["Зн1"], split), topic("t2", 3, ["Зн1"], split)]},
+            {"id": "m2", "title": "Модуль 2. Практика", "topics": [topic("t3", 3, [outcome_for_t3] if outcome_for_t3 else [], split)]},
+        ],
+        "attestation": {"form": "Защита проекта", "hours": att},
     }, ensure_ascii=False)
 
 
-def test_skeleton_retries_with_errors_and_passes():
+def test_code_allocates_hours_so_total_always_matches():
+    for volume in (16, 24, 72, 256):
+        req = Request(topic="Python", volume=volume)
+        c, _ = client(draft())
+        res = build_skeleton(c, req)
+        assert res.ok and res.attempts == 1 and not res.notes
+        assert final_checks(res.value, req).sum == volume
+        assert all(t.hours.total >= 1 for m in res.value.modules for t in m.topics)
+
+
+def test_min_practice_is_enforced_by_code():
     req = Request(topic="Python", volume=16, min_practice_hours=8)
-    c, backend = client(sk(4, 1), sk(4, 2))
+    c, _ = client(draft(split={"lec": 70, "pr": 10, "lab": 0, "srs": 20}))
+    res = build_skeleton(c, req)
+    assert res.ok and final_checks(res.value, req).practice >= 8
+
+
+def test_attestation_hours_are_clamped():
+    req = Request(topic="Python", volume=16)
+    c, _ = client(draft(att=8))
+    res = build_skeleton(c, req)
+    assert res.value.attestation.hours == 2 and final_checks(res.value, req).sum == 16
+
+
+def test_uncovered_outcome_is_fed_back_and_fixed():
+    req = Request(topic="Python", volume=16)
+    c, backend = client(draft(outcome_for_t3=None), draft())
     res = build_skeleton(c, req)
     assert res.ok and res.attempts == 2
-    second_prompt = backend.calls[1]["messages"][1]["content"]
-    assert "дают 14 ч" in second_prompt or "вместе дают" in second_prompt
-    assert final_checks(res.value, req).sum == 16
+    assert "Ум1" in backend.calls[1]["messages"][1]["content"]
 
 
-def test_skeleton_returned_with_errors_if_never_fixed():
-    req = Request(topic="Python", volume=16, min_practice_hours=30)
-    c, _ = client(sk(4, 1), sk(4, 1), sk(4, 1))
+def test_bad_structure_is_retried():
+    req = Request(topic="Python", volume=16)
+    c, _ = client(json.dumps({"modules": [{"title": "без id", "topics": [{}]}]}), draft())
+    res = build_skeleton(c, req)
+    assert res.ok and res.attempts == 2
+
+
+def test_never_fixed_returns_errors():
+    req = Request(topic="Python", volume=16)
+    c, _ = client(*[draft(outcome_for_t3=None)] * 3)
     res = build_skeleton(c, req)
     assert not res.ok and res.value is not None and res.attempts == 3
-
-
-def test_skeleton_bad_structure_is_retried():
-    req = Request(topic="Python", volume=16)
-    c, _ = client(json.dumps({"modules": [{"title": "без id"}]}), sk(4, 2))
-    res = build_skeleton(c, req)
-    assert res.ok and res.attempts == 2
-
-
-def test_never_fixed_hours_are_rebalanced_by_code_and_marked():
-    req = Request(topic="Python", volume=16, min_practice_hours=8)
-    c, _ = client(sk(8, 0), sk(8, 0), sk(8, 0))
-    res = build_skeleton(c, req)
-    assert res.ok and res.notes
-    assert final_checks(res.value, req).sum == 16
-    assert final_checks(res.value, req).practice >= 8
-
-
-def test_retry_prompt_contains_code_computed_table():
-    req = Request(topic="Python", volume=16)
-    c, backend = client(sk(8, 2), sk(4, 2))
-    build_skeleton(c, req)
-    assert "Итого 20 ч, нужно 16 ч: убери 4 ч." in backend.calls[1]["messages"][1]["content"]
