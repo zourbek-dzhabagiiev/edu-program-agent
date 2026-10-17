@@ -71,6 +71,10 @@ def _num(v) -> Optional[float]:
     return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) and v > 0 else None
 
 
+def _texts(v, limit: int = 12) -> List[str]:
+    return [x.strip() for x in v if isinstance(x, str) and x.strip()][:limit] if isinstance(v, list) else []
+
+
 def parse_request(client: LLMClient, text: str) -> Request:
     reply = client.complete(
         [{"role": "system", "content": PROMPT}, {"role": "user", "content": text}],
@@ -88,9 +92,11 @@ def parse_request(client: LLMClient, text: str) -> Request:
         entry_level=_text(data.get("entryLevel")),
         form=_text(data.get("form")),
         attestation=_text(data.get("attestation")),
-        min_practice_hours=_num(data.get("minPracticeHours")),
+        min_practice_hours=None if data.get("selfStudyOnly") is True else _num(data.get("minPracticeHours")),
         attestation_hours=_num(data.get("attestationHours")),
         self_study_only=data.get("selfStudyOnly") is True,
+        required_topics=_texts(data.get("requiredTopics")),
+        extra_requirements=_texts(data.get("extraRequirements")),
         template=template,
         template_reason=reason,
     )

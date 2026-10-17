@@ -1,8 +1,8 @@
 """Запрос методиста после разбора. JSON-ключи в camelCase, как Params и Constraints на фронтенде."""
 from __future__ import annotations
 
-from dataclasses import dataclass
-from typing import Any, Dict, Optional
+from dataclasses import dataclass, field
+from typing import Any, Dict, List, Optional
 
 TEMPLATES = ("dpp_pk", "dop")
 # Поля, которые можно спросить у методиста, в порядке важности.
@@ -20,6 +20,8 @@ class Request:
     min_practice_hours: Optional[float] = None
     attestation_hours: Optional[float] = None
     self_study_only: bool = False
+    required_topics: List[str] = field(default_factory=list)
+    extra_requirements: List[str] = field(default_factory=list)
     template: Optional[str] = None
     template_reason: str = ""
 
@@ -47,6 +49,8 @@ class Request:
             min_practice_hours=d.get("minPracticeHours"),
             attestation_hours=d.get("attestationHours"),
             self_study_only=bool(d.get("selfStudyOnly", False)),
+            required_topics=list(d.get("requiredTopics", [])),
+            extra_requirements=list(d.get("extraRequirements", [])),
             template=d.get("template"),
             template_reason=d.get("templateReason", ""),
         )
@@ -62,6 +66,8 @@ class Request:
             "minPracticeHours": self.min_practice_hours,
             "attestationHours": self.attestation_hours,
             "selfStudyOnly": self.self_study_only,
+            "requiredTopics": self.required_topics,
+            "extraRequirements": self.extra_requirements,
             "template": self.template,
             "templateReason": self.template_reason,
         }

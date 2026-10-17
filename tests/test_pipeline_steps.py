@@ -126,3 +126,15 @@ def test_intake_reads_attestation_hours_and_self_study_flag():
     c, _ = client(intake_reply(volume=256, attestationHours=2, selfStudyOnly=True, kindHint="professional"))
     req = parse_request(c, "Стажировка, аудиторных занятий нет, аттестация 2 часа")
     assert req.attestation_hours == 2 and req.self_study_only
+
+
+def test_required_topics_reach_skeleton_prompt_and_self_study_ignores_practice():
+    c, _ = client(intake_reply(volume=72, requiredTopics=["pandas", "SQL для выгрузки данных"],
+                               extraRequirements=["данные обезличены"], minPracticeHours=72, selfStudyOnly=True,
+                               kindHint="professional"))
+    req = parse_request(c, "Программа повышения квалификации")
+    assert req.required_topics == ["pandas", "SQL для выгрузки данных"] and req.min_practice_hours is None
+    c2, backend = client(draft())
+    build_skeleton(c2, Request(topic="Данные", volume=72, required_topics=req.required_topics, extra_requirements=req.extra_requirements))
+    prompt = backend.calls[0]["messages"][1]["content"]
+    assert "SQL для выгрузки данных" in prompt and "данные обезличены" in prompt

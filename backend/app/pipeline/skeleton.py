@@ -29,6 +29,10 @@ def _brief(request: Request) -> str:
         f"Форма обучения: {request.form or 'не указано'}",
         f"Итоговая аттестация: {request.attestation or 'не указано, выбери подходящую'}",
     ]
+    if request.required_topics:
+        lines.append("Темы, названные в запросе (каждая обязательно получает свой модуль или отдельную тему): " + "; ".join(request.required_topics))
+    if request.extra_requirements:
+        lines.append("Пожелания и ограничения запроса (учти в темах и результатах): " + "; ".join(request.extra_requirements))
     if request.self_study_only:
         lines.append("Вся работа самостоятельная, аудиторных занятий нет: часы всех тем идут в srs (split: srs 100)")
     if request.attestation_hours:
