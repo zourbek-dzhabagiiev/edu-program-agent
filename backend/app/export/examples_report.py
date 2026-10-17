@@ -52,7 +52,7 @@ def build_report(requests: List[Dict[str, Any]], results: Dict[str, Dict[str, An
     out = [
         "# Примеры результатов на открытых запросах",
         "",
-        "Каждый запрос из набора организаторов (`data/md/Тест_кейсы_...`) прогнан через `POST /run` на ВМ командой. "
+        "Каждый из пяти открытых запросов организаторов прогнан через `POST /run` на ВМ командой. "
         "Тексты запросов лежат в `requests.json`, полные ответы сервиса в `results/*.json`, сводка ниже. Формулировки запросов пересказаны своими словами, а результаты получены на исходных формулировках. "
         "Часы в таблицах посчитал код, не модель. Здесь показаны только автоматические проверки (часы, покрытие результатов). "
         "Проверку по полному эталонному чек-листу организаторов мы не заявляем: что агент пока не умеет, написано в конце.",
@@ -71,6 +71,9 @@ def build_report(requests: List[Dict[str, Any]], results: Dict[str, Dict[str, An
             out += [f"- {a['question']} → «{a['value']}»" for a in res["assumptions"]]
         if res.get("notes"):
             out += [""] + [f"**Пометка:** {n}" for n in res["notes"]]
+        warns = [i["message"] for i in (res.get("checks") or {}).get("issues", []) if i["severity"] == "warn"]
+        if warns:
+            out += ["", "**Предупреждения проверки (не блокируют, методист решает):**"] + [f"- {w}" for w in warns]
         if res.get("errors"):
             out += ["", "**Ошибки проверки:**"] + [f"- {e}" for e in res["errors"]]
         if res.get("skeleton"):
