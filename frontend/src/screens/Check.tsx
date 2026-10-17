@@ -99,7 +99,11 @@ export function CheckScreen({ project, readOnly, reload }: { project: Project; r
         <div className="card">
           <div className="card__head">
             <h2 className="t-title">Покрытие результатов</h2>
-            {covIssues.length === 0 ? <Badge state="done">Полное</Badge> : <Badge state="error">Неполное</Badge>}
+            {covIssues.length === 0 && report.assessmentCoverage.covered === report.assessmentCoverage.total ? (
+              <Badge state="done">Полное</Badge>
+            ) : (
+              <Badge state="error">Неполное</Badge>
+            )}
           </div>
           <p className="t-secondary">
             Каждый из {checks.coverage.total} результатов раскрыт хотя бы в одной теме: {checks.coverage.covered} из {checks.coverage.total}.

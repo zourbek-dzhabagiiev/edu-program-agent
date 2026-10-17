@@ -182,8 +182,10 @@ def _top_up(client: LLMClient, m: Module, brief: str, outcome_ids: List[str], ne
         raise
     except (LLMError, ValueError, AttributeError, TypeError):
         return res
-    if len(errors) >= len(res.errors):
-        return res
+    deficit_before = sum(missing_items(data, outcome_ids).values())
+    deficit_after = sum(missing_items(merged, outcome_ids).values())
+    if len(errors) >= len(res.errors) and deficit_after >= deficit_before:
+        return res  # дозапрос не приблизил к цели; частичный прогресс (недобор стал меньше) принимается
     return ValidatedResult(merged, errors, res.attempts + 1, res.notes)
 
 
@@ -275,6 +277,23 @@ def build_module_assessment(client: LLMClient, sk: Skeleton, m: Module, request:
     return out
 
 
+def _quarantine_across_kit(modules: List[Dict[str, Any]]) -> None:
+    """Вопрос с сомнением в ключе выводится и тогда, когда результат держат вопросы и задания других модулей."""
+    count: Dict[str, int] = {}
+    for m in modules:
+        for q in m["questions"]:
+            count[q["outcomeId"]] = count.get(q["outcomeId"], 0) + 1
+        for t in m["tasks"]:
+            for o in set(t["outcomeIds"]):
+                count[o] = count.get(o, 0) + 1
+    for m in modules:
+        for q in [q for q in m["questions"] if q.get("review")]:
+            if count.get(q["outcomeId"], 0) - 1 >= 2:
+                m["questions"].remove(q)
+                m.setdefault("quarantined", []).append(q)
+                count[q["outcomeId"]] -= 1
+
+
 def _failed_module(m: Module, message: str) -> Dict[str, Any]:
     return {"moduleId": m.id, "questions": [], "tasks": [], "errors": [message], "reviewed": False, "flagged": 0}
 
@@ -294,6 +313,7 @@ def build_assessment(client: LLMClient, sk: Skeleton, request: Request) -> Dict[
             modules.append(_failed_module(m, "Не создан: исчерпан дневной бюджет, шаг остановлен"))
         except LLMError as e:
             modules.append(_failed_module(m, f"Сбой модели, модуль не создан: {e}"))
+    _quarantine_across_kit(modules)
     kit: Dict[str, Any] = {"modules": modules}
     cover = outcome_coverage(kit, [o.id for o in sk.outcomes])
     kit["coverage"] = cover

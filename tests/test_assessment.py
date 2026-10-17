@@ -304,3 +304,28 @@ def test_doubtful_key_stays_in_kit_when_quarantine_would_break_coverage():
     m1 = kit["modules"][0]
     assert not m1["quarantined"] and m1["questions"][0]["review"] and kit["summary"]["keyDoubts"] == 1
     assert kit["uncovered"] == []
+
+
+def test_partial_top_up_progress_is_accepted():
+    sk, req = skeleton()
+    short = {"questions": [q("Зн1", "в1"), q("Зн1", "в2")], "tasks": [task(["Зн1"])]}
+    thin = {"questions": [], "tasks": []}
+    one = {"questions": [q("Ум1", "в3")], "tasks": [task(["Ум1"])]}
+    two = {"questions": [q("Ум1", "в5")], "tasks": []}
+    backend = FakeBackend([reply(short), OK, reply(one), reply(two), OK])
+    kit = build_assessment(LLMClient(backend), sk, req)
+    assert kit["modules"][1]["errors"] == [] and kit["ok"]
+
+
+def test_quarantine_uses_coverage_of_the_whole_kit():
+    sk, req = skeleton()
+    ok_m1 = {"questions": [q("Зн1", "в1"), q("Зн1", "в2")], "tasks": [task(["Зн1"])]}
+    m2 = {"questions": [q("Ум1", "в3"), q("Ум1", "в4")], "tasks": [task(["Ум1"])]}
+    kit0 = build_assessment(LLMClient(FakeBackend([reply(ok_m1), OK, reply(m2), OK])), sk, req)
+    key = "ABCD"[kit0["modules"][1]["questions"][0]["answer"]]
+    other = "ABCD"[("ABCD".index(key) + 1) % 4]
+    wrong = json.dumps({"answers": [{"id": "q1", "solution": "иначе", "letter": other}], "problems": []})
+    # во втором модуле у Ум1 ровно 3 средства, локально вывести вопрос можно (остаётся 2): проверяем глобальный путь через Зн1
+    wrong_m1 = _mismatch(reply(ok_m1))
+    kit = build_assessment(LLMClient(FakeBackend([reply(ok_m1), wrong_m1, reply(ok_m1), wrong_m1, reply(m2), wrong, reply(m2), wrong])), sk, req)
+    assert kit["summary"]["quarantined"] >= 1
