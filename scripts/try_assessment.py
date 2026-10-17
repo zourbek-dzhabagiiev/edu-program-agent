@@ -41,7 +41,10 @@ t2 = time.time()
 total = kit["usage"]["cost_rub"]
 print(f"Оценочные материалы: {t2 - t1:.0f} с, всего с каркасом {total} ₽, ok={kit['ok']}")
 for m in kit["modules"]:
-    print(f"  {m['moduleId']}: вопросов {len(m['questions'])}, заданий {len(m['tasks'])}, попыток {m.get('attempts', '-')}, ошибок {len(m['errors'])}")
+    print(f"  {m['moduleId']}: вопросов {len(m['questions'])}, заданий {len(m['tasks'])}, попыток {m.get('attempts', '-')}, ошибок {len(m['errors'])}, замечаний рецензента {m.get('flagged', 0)}{', исправлено повтором' if m.get('repaired') else ''}")
+    for item in m["questions"] + m["tasks"]:
+        if item.get("review"):
+            print("    ?", item["id"], item["review"])
     for e in m["errors"]:
         print("    !", e)
 print("Проверяется меньше двух средствами:", kit["uncovered"] or "нет")

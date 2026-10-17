@@ -30,6 +30,8 @@ def to_gift(kit: Dict[str, Any], titles: Dict[str, str]) -> str:
             current = module
             out.append(f"$CATEGORY: {module}\n")
         out.append(f"// результат {q['outcomeId']}, сложность {q['difficulty']}")
+        if q.get("review"):
+            out.append(f"// ТРЕБУЕТ ПРОВЕРКИ: {' '.join(q['review'].split())}")
         out.append(f"::{_gift_escape(q['id'])}::{_gift_escape(q['text'])} {{")
         for i, o in enumerate(q["options"]):
             out.append(f"{'=' if i == q['answer'] else '~'}{_gift_escape(o)}")
@@ -56,7 +58,7 @@ def to_moodle_xml(kit: Dict[str, Any], titles: Dict[str, str]) -> str:
         node = ET.SubElement(root, "question", type="multichoice")
         text_el(node, "name", q["id"])
         text_el(node, "questiontext", q["text"], "plain_text")
-        text_el(node, "generalfeedback", f"Результат: {q['outcomeId']}", "plain_text")
+        text_el(node, "generalfeedback", f"Результат: {q['outcomeId']}" + (f". ТРЕБУЕТ ПРОВЕРКИ: {q['review']}" if q.get("review") else ""), "plain_text")
         ET.SubElement(node, "defaultgrade").text = "1"
         ET.SubElement(node, "single").text = "true"
         ET.SubElement(node, "shuffleanswers").text = "1"
@@ -72,9 +74,9 @@ def to_moodle_xml(kit: Dict[str, Any], titles: Dict[str, str]) -> str:
 def to_csv(kit: Dict[str, Any], titles: Dict[str, str]) -> str:
     buf = StringIO()
     w = csv.writer(buf, lineterminator="\n")
-    w.writerow(["module", "id", "question", *LETTERS, "correct", "outcome", "difficulty"])
+    w.writerow(["module", "id", "question", *LETTERS, "correct", "outcome", "difficulty", "review"])
     for module, q in _questions(kit, titles):
-        w.writerow([module, q["id"], q["text"], *q["options"], LETTERS[q["answer"]], q["outcomeId"], q["difficulty"]])
+        w.writerow([module, q["id"], q["text"], *q["options"], LETTERS[q["answer"]], q["outcomeId"], q["difficulty"], q.get("review", "")])
     return buf.getvalue()
 
 

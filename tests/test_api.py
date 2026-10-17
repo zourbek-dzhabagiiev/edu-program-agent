@@ -71,10 +71,10 @@ def test_export_docx(tmp_path):
 
 
 def test_assessment_endpoint(tmp_path):
-    from test_assessment import M1, M2, reply
+    from test_assessment import M1, M2, OK, reply
 
     c, _ = make(tmp_path, intake_reply(volume=16, audience="школьники", entryLevel="без опыта", form="очно",
-                                       attestation="защита проекта", kindHint="general"), draft(), reply(M1), reply(M2))
+                                       attestation="защита проекта", kindHint="general"), draft(), reply(M1), OK, reply(M2), OK)
     pid = c.post("/run", json={"text": "Общеразвивающая программа для школьников, 16 часов"}).json()["projectId"]
     r = c.post(f"/projects/{pid}/assessment")
     assert r.status_code == 200 and r.json()["ok"]
@@ -83,10 +83,10 @@ def test_assessment_endpoint(tmp_path):
 
 
 def test_export_tests_formats(tmp_path):
-    from test_assessment import M1, M2, reply
+    from test_assessment import M1, M2, OK, reply
 
     c, _ = make(tmp_path, intake_reply(volume=16, audience="школьники", entryLevel="без опыта", form="очно",
-                                       attestation="защита проекта", kindHint="general"), draft(), reply(M1), reply(M2))
+                                       attestation="защита проекта", kindHint="general"), draft(), reply(M1), OK, reply(M2), OK)
     pid = c.post("/run", json={"text": "Общеразвивающая программа для школьников, 16 часов"}).json()["projectId"]
     assert c.get(f"/projects/{pid}/export/gift").status_code == 404
     c.post(f"/projects/{pid}/assessment")
@@ -101,10 +101,10 @@ def test_docx_includes_assessment_when_present(tmp_path):
     from io import BytesIO
 
     from docx import Document
-    from test_assessment import M1, M2, reply
+    from test_assessment import M1, M2, OK, reply
 
     c, _ = make(tmp_path, intake_reply(volume=16, audience="школьники", entryLevel="без опыта", form="очно",
-                                       attestation="защита проекта", kindHint="general"), draft(), reply(M1), reply(M2))
+                                       attestation="защита проекта", kindHint="general"), draft(), reply(M1), OK, reply(M2), OK)
     pid = c.post("/run", json={"text": "Общеразвивающая программа для школьников, 16 часов"}).json()["projectId"]
 
     def text():

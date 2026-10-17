@@ -123,6 +123,8 @@ def _appendix(doc, sk: Skeleton, kit: Dict[str, Any]) -> None:
             doc.add_paragraph().add_run(f"Задание {t['id']}. {t['title']}").bold = True
             doc.add_paragraph(t["description"])
             doc.add_paragraph("Раскрывает результаты: " + ", ".join(t["outcomeIds"]))
+            if t.get("review"):
+                _pending(doc, f"[Требует проверки методистом: {t['review']}]")
             _table(doc, ["Критерий", "Баллы"], [[c["text"], str(c["points"])] for c in t["criteria"]]
                    + [["Итого", str(sum(c["points"] for c in t["criteria"]))]])
         if km.get("questions"):
@@ -133,6 +135,8 @@ def _appendix(doc, sk: Skeleton, kit: Dict[str, Any]) -> None:
                 doc.add_paragraph(f"{'ABCD'[j]}) {o}")
             r = doc.add_paragraph(f"Ключ: {'ABCD'[q['answer']]}. Результат {q['outcomeId']}, сложность: {q['difficulty']}.").runs[0]
             r.italic = True
+            if q.get("review"):
+                _pending(doc, f"[Требует проверки методистом: {q['review']}]")
 
 
 def _section_body(doc, key, sk: Skeleton, req: Request, template: str, kit: Optional[Dict[str, Any]] = None) -> bool:

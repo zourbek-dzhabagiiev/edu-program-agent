@@ -2,14 +2,23 @@
 Число оценочных средств на результат считает код."""
 from __future__ import annotations
 
+import re
 from collections import Counter
 from typing import Any, Dict, List
 
 DIFFICULTIES = ("basic", "medium", "advanced")
+JUNK_OPTIONS = {"answer", "ответ", "option", "вариант", "правильный ответ", "верный ответ", "все перечисленное",
+                "все вышеперечисленное", "все из перечисленного", "ничего из перечисленного", "ни один из перечисленных"}
+JUNK_PATTERN = re.compile(r"^(вариант|option|ответ)\s*[a-dа-г1-4]?$")
+
+
+def _junk(option: str) -> bool:
+    o = " ".join(option.lower().strip(" .").split())
+    return o in JUNK_OPTIONS or bool(JUNK_PATTERN.match(o))
 MIN_ITEMS_PER_OUTCOME = 2
 
 
-def check_module_assessment(data: Dict[str, Any], outcome_ids: List[str], needs_task: bool) -> List[str]:
+def check_module_assessment(data: Dict[str, Any], outcome_ids: List[str], needs_task: bool, max_tasks: int = 3) -> List[str]:
     errors: List[str] = []
     valid = set(outcome_ids)
     questions = data.get("questions") or []
@@ -28,6 +37,8 @@ def check_module_assessment(data: Dict[str, Any], outcome_ids: List[str], needs_
         seen_texts.add(text)
         if len(opts) != 4 or not all(opts) or len(set(opts)) != 4:
             errors.append(f"{where}: нужно ровно 4 непустых разных варианта")
+        if any(_junk(o) for o in opts):
+            errors.append(f"{where}: в вариантах служебное или шаблонное слово (answer, ответ, вариант, «все перечисленное»)")
         ans = q.get("answer")
         if not isinstance(ans, int) or isinstance(ans, bool) or not 0 <= ans < 4:
             errors.append(f"{where}: answer должен быть целым числом от 0 до 3")
@@ -52,8 +63,10 @@ def check_module_assessment(data: Dict[str, Any], outcome_ids: List[str], needs_
             count[o] += 1
     if needs_task and not tasks:
         errors.append("В модуле есть практика: нужно хотя бы одно задание семинара")
-    if len(tasks) > 3:
-        errors.append("Заданий не больше 3 на модуль")
+    if len(tasks) > max_tasks:
+        errors.append(f"Заданий не больше {max_tasks} на этот модуль (по часам практики)")
+    if len(questions) >= 4 and len({q.get("difficulty") for q in questions}) < 2:
+        errors.append("Все вопросы одной сложности: нужны минимум два уровня (basic, medium, advanced)")
     for o in outcome_ids:
         if count[o] < MIN_ITEMS_PER_OUTCOME:
             errors.append(f"Результат {o} проверяется {count[o]} средствами, нужно не меньше {MIN_ITEMS_PER_OUTCOME} (вопросы и задания)")

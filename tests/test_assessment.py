@@ -28,13 +28,14 @@ def reply(data):
     return json.dumps(data, ensure_ascii=False)
 
 
+OK = json.dumps({"problems": []})
 M1 = {"questions": [q("Зн1", "в1"), q("Зн1", "в2")], "tasks": [task(["Зн1"])]}
 M2 = {"questions": [q("Ум1", "в3"), q("Ум1", "в4")], "tasks": [task(["Ум1"])]}
 
 
 def test_builds_keys_ids_and_percent_points():
     sk, req = skeleton()
-    kit = build_assessment(LLMClient(FakeBackend([reply(M1), reply(M2)])), sk, req)
+    kit = build_assessment(LLMClient(FakeBackend([reply(M1), OK, reply(M2), OK])), sk, req)
     assert kit["ok"] and kit["coverage"] == {"Зн1": 3, "Ум1": 3}
     m1 = kit["modules"][0]
     assert [x["id"] for x in m1["questions"]] == ["m1-q1", "m1-q2"]
@@ -46,7 +47,7 @@ def test_builds_keys_ids_and_percent_points():
 def test_weak_coverage_is_fed_back():
     sk, req = skeleton()
     bad = {"questions": [q("Зн1", "в1")], "tasks": []}
-    backend = FakeBackend([reply(bad), reply(M1), reply(M2)])
+    backend = FakeBackend([reply(bad), reply(M1), OK, reply(M2), OK])
     kit = build_assessment(LLMClient(backend), sk, req)
     assert kit["ok"] and kit["modules"][0]["attempts"] == 2
     assert "Зн1 проверяется 1" in backend.calls[1]["messages"][1]["content"]
@@ -55,7 +56,7 @@ def test_weak_coverage_is_fed_back():
 def test_unfixable_module_is_reported_not_hidden():
     sk, req = skeleton()
     bad = reply({"questions": [], "tasks": []})
-    kit = build_assessment(LLMClient(FakeBackend([bad, bad, bad, reply(M2)])), sk, req)
+    kit = build_assessment(LLMClient(FakeBackend([bad, bad, bad, reply(M2), OK])), sk, req)
     assert not kit["ok"] and kit["uncovered"] == ["Зн1"] and kit["modules"][0]["errors"]
 
 
@@ -64,3 +65,32 @@ def test_validator_catches_bad_questions():
     errs = check_module_assessment(data, ["Зн1"], needs_task=True)
     text = "\n".join(errs)
     assert "4 непустых разных" in text and "answer" in text and "Чужой" in text and "хотя бы одно задание" in text
+
+
+def test_junk_options_and_single_difficulty_are_rejected():
+    four = [q("Зн1", f"в{i}", opts=["a1", "b1", "c1", "answer"]) for i in range(4)]
+    errs = "\n".join(check_module_assessment({"questions": four, "tasks": [task(["Зн1"])]}, ["Зн1"], True))
+    assert "служебное или шаблонное" in errs and "одной сложности" in errs
+
+
+def test_too_many_tasks_for_practice_hours():
+    data = {"questions": [q("Зн1", "в1"), q("Зн1", "в2")], "tasks": [task(["Зн1"]), task(["Зн1"])]}
+    assert any("Заданий не больше 1" in e for e in check_module_assessment(data, ["Зн1"], True, max_tasks=1))
+
+
+def test_review_flag_triggers_one_repair_and_is_kept_if_not_fixed():
+    sk, req = skeleton()
+    flagged = json.dumps({"problems": [{"id": "q1", "problem": "верны два варианта"}]})
+    backend = FakeBackend([reply(M1), flagged, reply(M1), flagged, reply(M2), OK])
+    kit = build_assessment(LLMClient(backend), sk, req)
+    m1 = kit["modules"][0]
+    assert m1["repaired"] and m1["flagged"] == 1 and m1["questions"][0]["review"] == "верны два варианта"
+    assert "q1: верны два варианта" in backend.calls[2]["messages"][1]["content"]
+    assert kit["flagged"] == 1 and kit["ok"]
+
+
+def test_repair_that_fixes_flags_replaces_result():
+    sk, req = skeleton()
+    flagged = json.dumps({"problems": [{"id": "z1", "problem": "не задано равенство"}]})
+    kit = build_assessment(LLMClient(FakeBackend([reply(M1), flagged, reply(M1), OK, reply(M2), OK])), sk, req)
+    assert kit["modules"][0]["repaired"] and kit["flagged"] == 0

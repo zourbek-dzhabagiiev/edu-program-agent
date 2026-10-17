@@ -27,3 +27,10 @@ def test_moodle_xml_is_valid_with_one_correct_answer():
 def test_csv_roundtrip():
     rows = list(csv.reader(StringIO(to_csv(KIT, TITLES))))
     assert rows[0][:3] == ["module", "id", "question"] and rows[1][7] == "A" and rows[1][8] == "Зн1"
+
+
+def test_review_flag_is_visible_in_all_formats():
+    kit = {"modules": [{"moduleId": "m1", "tasks": [], "questions": [dict(KIT["modules"][0]["questions"][0], review="верны два варианта")]}]}
+    assert "// ТРЕБУЕТ ПРОВЕРКИ: верны два варианта" in to_gift(kit, TITLES)
+    assert "ТРЕБУЕТ ПРОВЕРКИ: верны два варианта" in to_moodle_xml(kit, TITLES)
+    assert list(csv.reader(StringIO(to_csv(kit, TITLES))))[1][-1] == "верны два варианта"

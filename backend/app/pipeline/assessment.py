@@ -14,6 +14,13 @@ from .retry import generate_validated
 from .skeleton import apportion
 
 PROMPT = (Path(__file__).parent / "prompts" / "assessment.md").read_text(encoding="utf-8")
+REVIEW_PROMPT = (Path(__file__).parent / "prompts" / "review.md").read_text(encoding="utf-8")
+
+
+def max_tasks_for(m: Module) -> int:
+    """Одно задание на каждые 2 ч практики модуля, от 1 до 3."""
+    practice = sum(t.hours.pr + t.hours.lab for t in m.topics)
+    return max(1, min(3, round(practice / 2)))
 
 
 def _module_outcomes(m: Module) -> List[str]:
@@ -25,7 +32,7 @@ def _module_outcomes(m: Module) -> List[str]:
     return seen
 
 
-def _brief(sk: Skeleton, m: Module, request: Request, outcome_ids: List[str]) -> str:
+def _brief(sk: Skeleton, m: Module, request: Request, outcome_ids: List[str], max_tasks: int) -> str:
     texts = {o.id: o for o in sk.outcomes}
     lines = [
         f"Программа: {request.topic}",
@@ -36,6 +43,7 @@ def _brief(sk: Skeleton, m: Module, request: Request, outcome_ids: List[str]) ->
     for t in m.topics:
         h = t.hours
         lines.append(f"- {t.id}. {t.title} (практика {h.pr + h.lab:g} ч)")
+    lines.append(f"Заданий семинаров: не больше {max_tasks}")
     lines.append("Результаты обучения модуля:")
     for oid in outcome_ids:
         o = texts[oid]
@@ -43,14 +51,15 @@ def _brief(sk: Skeleton, m: Module, request: Request, outcome_ids: List[str]) ->
     return "\n".join(lines)
 
 
-def _finalize(m: Module, data: Dict[str, Any]) -> Dict[str, Any]:
+def _finalize(m: Module, data: Dict[str, Any], flags: Dict[str, str]) -> Dict[str, Any]:
     questions = []
     for i, q in enumerate(data.get("questions", []), 1):
         opts = [str(o).strip() for o in q["options"]]
         right = opts[q["answer"]]
         random.Random(f"{m.id}-{i}").shuffle(opts)
         questions.append({"id": f"{m.id}-q{i}", "text": q["text"].strip(), "options": opts,
-                          "answer": opts.index(right), "outcomeId": q["outcomeId"], "difficulty": q["difficulty"]})
+                          "answer": opts.index(right), "outcomeId": q["outcomeId"], "difficulty": q["difficulty"],
+                          **({"review": flags[f"q{i}"]} if f"q{i}" in flags else {})})
     tasks = []
     topic_ids = {t.id for t in m.topics}
     for i, t in enumerate(data.get("tasks", []), 1):
@@ -59,8 +68,31 @@ def _finalize(m: Module, data: Dict[str, Any]) -> Dict[str, Any]:
         tasks.append({"id": f"{m.id}-z{i}", "title": t["title"].strip(), "description": t["description"].strip(),
                       "topicIds": [x for x in t.get("topicIds", []) if x in topic_ids],
                       "outcomeIds": list(dict.fromkeys(t["outcomeIds"])),
-                      "criteria": [{"text": c["text"].strip(), "points": p} for c, p in zip(t["criteria"], points)]})
+                      "criteria": [{"text": c["text"].strip(), "points": p} for c, p in zip(t["criteria"], points)],
+                      **({"review": flags[f"z{i}"]} if f"z{i}" in flags else {})})
     return {"moduleId": m.id, "questions": questions, "tasks": tasks}
+
+
+def review_module(client: LLMClient, m: Module, outcome_ids: List[str], data: Dict[str, Any]) -> Dict[str, str]:
+    """Второй проход: модель решает вопросы сама и ищет неоднозначные задания. Возвращает {метка: замечание}.
+    Это не доказательство правильности: рецензент та же модель, окончательно проверяет методист."""
+    lines = [f"Модуль: {m.title}", "Темы: " + "; ".join(f"{t.id} {t.title}" for t in m.topics),
+             f"Часы практики модуля: {sum(t.hours.pr + t.hours.lab for t in m.topics):g}", "", "Вопросы:"]
+    for i, q in enumerate(data.get("questions", []), 1):
+        opts = "; ".join(f"{'ABCD'[j]}) {o}" for j, o in enumerate(q["options"]))
+        lines.append(f"q{i} [{q['outcomeId']}] {q['text']} {opts}. Ключ: {'ABCD'[q['answer']]}")
+    lines.append("")
+    lines.append("Задания:")
+    for i, t in enumerate(data.get("tasks", []), 1):
+        crit = "; ".join(c["text"] for c in t["criteria"])
+        lines.append(f"z{i} [{', '.join(t['outcomeIds'])}] {t['title']}. {t['description']} Критерии: {crit}")
+    reply = client.complete([{"role": "system", "content": REVIEW_PROMPT}, {"role": "user", "content": "\n".join(lines)}],
+                            step=f"review:{m.id}", max_tokens=1500, temperature=0.0, json_mode=True)
+    try:
+        items = parse_json(reply.text).get("problems", [])
+        return {str(x["id"]): str(x["problem"]) for x in items if x.get("id") and x.get("problem")}
+    except (ValueError, AttributeError, KeyError, TypeError):
+        return {}
 
 
 def build_module_assessment(client: LLMClient, sk: Skeleton, m: Module, request: Request, max_attempts: int = 3) -> Dict[str, Any]:
@@ -68,11 +100,13 @@ def build_module_assessment(client: LLMClient, sk: Skeleton, m: Module, request:
     if not outcome_ids:
         return {"moduleId": m.id, "questions": [], "tasks": [], "errors": ["У тем модуля нет результатов обучения, материалы не созданы"]}
     needs_task = any(t.hours.pr + t.hours.lab > 0 for t in m.topics)
-    brief = _brief(sk, m, request, outcome_ids)
-    state = {"text": ""}
+    max_tasks = max_tasks_for(m)
+    brief = _brief(sk, m, request, outcome_ids, max_tasks)
+    state = {"text": "", "seed": []}
 
     def generate(errors: List[str]) -> str:
         user = brief
+        errors = errors or state["seed"]
         if errors:
             user += ("\n\nПрошлый ответ:\n" + state["text"]
                      + "\n\nПроверка нашла ошибки, исправь их и верни JSON целиком:\n- " + "\n- ".join(errors))
@@ -89,19 +123,33 @@ def build_module_assessment(client: LLMClient, sk: Skeleton, m: Module, request:
 
     def validate(data: Dict[str, Any]) -> List[str]:
         try:
-            return check_module_assessment(data, outcome_ids, needs_task)
+            return check_module_assessment(data, outcome_ids, needs_task, max_tasks)
         except (AttributeError, TypeError) as e:
             return [f"неверная структура: {e!r}"]
 
     res = generate_validated(generate, parse, validate, max_attempts)
     if res.value is None:
         return {"moduleId": m.id, "questions": [], "tasks": [], "errors": res.errors}
+    flags: Dict[str, str] = {}
+    repaired = False
+    if res.ok:
+        flags = review_module(client, m, outcome_ids, res.value)
+        if flags:
+            state["seed"] = [f"{k}: {v}" for k, v in flags.items()]
+            second = generate_validated(generate, parse, validate, max_attempts)
+            if second.ok:
+                again = review_module(client, m, outcome_ids, second.value)
+                if len(again) <= len(flags):
+                    res, flags, repaired = second, again, True
+                    res.attempts += 1
     try:
-        out = _finalize(m, res.value)
+        out = _finalize(m, res.value, flags)
     except (KeyError, TypeError, ValueError, IndexError) as e:
         return {"moduleId": m.id, "questions": [], "tasks": [], "errors": res.errors + [f"неверная структура: {e!r}"]}
     out["errors"] = res.errors
     out["attempts"] = res.attempts
+    out["repaired"] = repaired
+    out["flagged"] = len(flags)
     return out
 
 
@@ -111,5 +159,6 @@ def build_assessment(client: LLMClient, sk: Skeleton, request: Request) -> Dict[
     cover = outcome_coverage(kit, [o.id for o in sk.outcomes])
     kit["coverage"] = cover
     kit["uncovered"] = [o for o, n in cover.items() if n < 2]
+    kit["flagged"] = sum(m.get("flagged", 0) for m in modules)
     kit["ok"] = not kit["uncovered"] and not any(m["errors"] for m in modules)
     return kit
