@@ -8,3 +8,6 @@ dist/
 *.pyc
 .DS_Store
 .claude/settings.local.json
+data/llm_cache/
+data/llm_budget.json
+data/projects/
