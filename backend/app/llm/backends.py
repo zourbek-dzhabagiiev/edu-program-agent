@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import os
+import sys
+import time
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional, Protocol, Union
 
@@ -27,6 +29,8 @@ class Backend(Protocol):
 class OpenAICompatibleBackend:
     """Шлюз Cloud.ru. Адрес и ключ берутся из OPENAI_BASE_URL и OPENAI_API_KEY. Потоковая выдача не поддерживается."""
 
+    retry_delays = (2, 5, 10)
+
     def __init__(self, base_url: Optional[str] = None, api_key: Optional[str] = None, timeout: float = 120.0):
         from openai import OpenAI
 
@@ -40,7 +44,7 @@ class OpenAICompatibleBackend:
         kwargs: Dict[str, Any] = dict(model=model, messages=messages, max_tokens=max_tokens, temperature=temperature)
         if json_mode:
             kwargs["response_format"] = {"type": "json_object"}
-        resp = self._client.chat.completions.create(**kwargs)
+        resp = self._create_with_retry(kwargs)
         choice = resp.choices[0]
         usage = resp.usage
         return RawResponse(
@@ -49,6 +53,21 @@ class OpenAICompatibleBackend:
             completion_tokens=usage.completion_tokens if usage else 0,
             finish_reason=choice.finish_reason or "stop",
         )
+
+    def _create_with_retry(self, kwargs: Dict[str, Any]):
+        """Временные сбои шлюза (5xx, обрыв, лимит запросов) повторяются с паузой; остальные ошибки сразу наверх."""
+        import openai
+
+        transient = (openai.InternalServerError, openai.APIConnectionError, openai.RateLimitError)
+        delays = self.retry_delays
+        for attempt, delay in enumerate(list(delays) + [None]):
+            try:
+                return self._client.chat.completions.create(**kwargs)
+            except transient as e:
+                if delay is None:
+                    raise
+                print(f"[llm] временный сбой шлюза ({type(e).__name__}), повтор {attempt + 1} через {delay} с", file=sys.stderr)
+                time.sleep(delay)
 
     def list_models(self) -> List[str]:
         return [m.id for m in self._client.models.list().data]
