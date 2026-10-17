@@ -1,0 +1,243 @@
+import { useEffect, useId, useRef } from 'react';
+import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, TextareaHTMLAttributes } from 'react';
+import { Icon } from './Icon';
+import gigaDesktop from '../assets/logo/gigacowork-desktop.svg';
+import gigaTablet from '../assets/logo/gigacowork-tablet.svg';
+import gigaMobile from '../assets/logo/gigacowork-mobile.svg';
+import acrDesktop from '../assets/logo/acr-desktop.svg';
+import acrTablet from '../assets/logo/acr-tablet.svg';
+import acrEmblem from '../assets/logo/acr-emblem-mobile.svg';
+import type { IconName } from './Icon';
+import type { Executor, StepState } from '../domain/types';
+
+const LOGO = {
+  desktop: { giga: gigaDesktop, acr: acrDesktop },
+  tablet: { giga: gigaTablet, acr: acrTablet },
+  mobile: { giga: gigaMobile, acr: acrEmblem },
+};
+
+/* ---------- Button ---------- */
+interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+  variant?: 'primary' | 'secondary';
+  icon?: IconName;
+  block?: boolean;
+}
+export function Button({ variant = 'secondary', icon, block, className = '', children, ...rest }: ButtonProps) {
+  return (
+    <button
+      type="button"
+      className={`btn btn--${variant}${block ? ' btn--block' : ''} ${className}`}
+      {...rest}
+    >
+      {icon && <Icon name={icon} />}
+      {children}
+    </button>
+  );
+}
+
+/* ---------- Badge ---------- */
+export type BadgeState =
+  | 'pending'
+  | 'running'
+  | 'decision'
+  | 'done'
+  | 'error'
+  | 'source-confirmed'
+  | 'source-unconfirmed'
+  | 'source-missing';
+
+const BADGE_ICON: Record<BadgeState, IconName> = {
+  pending: 'ClockCircleOutline',
+  running: 'InProgressOutline',
+  decision: 'HandActionOutline',
+  done: 'Done',
+  error: 'CloseCircleOutline',
+  'source-confirmed': 'ShieldDoneOutline',
+  'source-unconfirmed': 'AttentionTriangleOutline',
+  'source-missing': 'CloseCircleOutline',
+};
+
+export function Badge({ state, children, small }: { state: BadgeState; children: ReactNode; small?: boolean }) {
+  return (
+    <span className={`badge badge--${state}${small ? ' badge--s' : ''}`}>
+      <Icon name={BADGE_ICON[state]} className={state === 'running' ? 'icon--spin' : ''} />
+      {children}
+    </span>
+  );
+}
+
+/* ---------- Note ---------- */
+export function Note({
+  kind = 'info',
+  title,
+  children,
+  role,
+}: {
+  kind?: 'info' | 'ok' | 'warn' | 'err';
+  title: string;
+  children?: ReactNode;
+  role?: 'alert' | 'status';
+}) {
+  const icon: IconName =
+    kind === 'ok' ? 'Done' : kind === 'err' ? 'CloseCircleOutline' : kind === 'warn' ? 'HandActionOutline' : 'InfoCircleOutline';
+  return (
+    <div className={`note note--${kind}`} role={role}>
+      <span className="note__icon">
+        <Icon name={icon} />
+      </span>
+      <div className="note__text">
+        <p className="note__title">{title}</p>
+        {children && <div className="note__body">{children}</div>}
+      </div>
+    </div>
+  );
+}
+
+/* ---------- Field ---------- */
+interface FieldShared {
+  label: string;
+  hint?: string;
+  required?: boolean;
+  error?: boolean;
+}
+export function Field({
+  label,
+  hint,
+  required,
+  error,
+  multiline,
+  ...rest
+}: FieldShared & { multiline?: boolean } & InputHTMLAttributes<HTMLInputElement> &
+  TextareaHTMLAttributes<HTMLTextAreaElement>) {
+  const id = useId();
+  const common = { id, 'aria-invalid': error || undefined, 'aria-describedby': hint ? `${id}-h` : undefined };
+  return (
+    <div className="field">
+      <label className={`field__label${rest.disabled ? ' field__label--disabled' : ''}`} htmlFor={id}>
+        {label}
+        {required && <span className="field__req"> *</span>}
+      </label>
+      {multiline ? (
+        <textarea className="input input--area" {...common} {...(rest as TextareaHTMLAttributes<HTMLTextAreaElement>)} />
+      ) : (
+        <input className="input" {...common} {...(rest as InputHTMLAttributes<HTMLInputElement>)} />
+      )}
+      {hint && (
+        <p className="field__hint" id={`${id}-h`}>
+          {hint}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/* ---------- Step (лента шагов) ---------- */
+const EXEC_ICON: Record<Executor, IconName> = { human: 'ProfileOutline', model: 'RobotOutline', code: 'Code' };
+const EXEC_LABEL: Record<Executor, string> = { human: 'Человек', model: 'Модель', code: 'Код' };
+const STATE_ICON: Partial<Record<StepState, IconName>> = {
+  running: 'InProgressOutline',
+  decision: 'HandActionOutline',
+  error: 'CloseCircleOutline',
+  done: 'Done',
+};
+
+export function Step({
+  state,
+  number,
+  title,
+  executor,
+  detail,
+  hasLine,
+  current,
+  onClick,
+}: {
+  state: StepState;
+  number: number;
+  title: string;
+  executor: Executor;
+  detail?: string;
+  hasLine: boolean;
+  current: boolean;
+  onClick?: () => void;
+}) {
+  const clickable = !!onClick && state !== 'pending';
+  const body = (
+    <>
+      <span className="step__rail">
+        <span className={`step__dot step__dot--${state}`}>
+          {STATE_ICON[state] ? <Icon name={STATE_ICON[state]!} className={state === 'running' ? 'icon--spin' : ''} /> : number}
+        </span>
+        {hasLine && <span className={`step__line${state === 'done' ? ' step__line--done' : ''}`} />}
+      </span>
+      <span className="step__content">
+        <span className="step__head">
+          <span className={`step__title step__title--${state}`}>{title}</span>
+          <span className="step__exec">
+            <Icon name={EXEC_ICON[executor]} />
+            {EXEC_LABEL[executor]}
+          </span>
+        </span>
+        {detail && <span className="step__detail">{detail}</span>}
+      </span>
+    </>
+  );
+  return clickable ? (
+    <button type="button" className={`step step--btn${current ? ' step--current' : ''}`} onClick={onClick} aria-current={current ? 'step' : undefined}>
+      {body}
+    </button>
+  ) : (
+    <div className="step" aria-current={current ? 'step' : undefined}>
+      {body}
+    </div>
+  );
+}
+
+/* ---------- Dialog ---------- */
+export function Dialog({
+  open,
+  title,
+  onClose,
+  children,
+  actions,
+}: {
+  open: boolean;
+  title: string;
+  onClose: () => void;
+  children: ReactNode;
+  actions: ReactNode;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const d = ref.current;
+    if (!d) return;
+    if (open && !d.open) d.showModal();
+    if (!open && d.open) d.close();
+  }, [open]);
+  return (
+    <dialog ref={ref} className="dialog" onClose={onClose} onClick={(e) => e.target === ref.current && onClose()}>
+      <div className="dialog__box">
+        <h2 className="t-title">{title}</h2>
+        <div className="dialog__body">{children}</div>
+        <div className="dialog__actions">{actions}</div>
+      </div>
+    </dialog>
+  );
+}
+
+/* ---------- Логотип: GigaCowork и АЦР, три размера по ширине экрана ---------- */
+export function Logo() {
+  return (
+    <a className="logo" href="#/" aria-label="Агент для образовательных программ, на главную">
+      {(['desktop', 'tablet', 'mobile'] as const).map((v) => (
+        <span key={v} className={`logo__v logo__v--${v}`}>
+          <span className="logo__row">
+            <img className="logo__giga" src={LOGO[v].giga} alt="GigaCowork" />
+            <span className="logo__div" aria-hidden="true" />
+            <img className="logo__acr" src={LOGO[v].acr} alt="Академия цифрового развития" />
+          </span>
+          <span className="logo__caption">Агент для образовательных программ</span>
+        </span>
+      ))}
+    </a>
+  );
+}

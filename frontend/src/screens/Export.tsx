@@ -1,0 +1,105 @@
+import { useState } from 'react';
+import { api } from '../api';
+import type { ExportFormat } from '../api';
+import type { Project } from '../domain/types';
+import { TEMPLATE_NAMES } from '../domain/types';
+import { Badge, Button, Note } from '../ui/kit';
+
+const FORMATS: { id: ExportFormat; ext: string; title: (p: Project) => string; note: (p: Project) => string }[] = [
+  { id: 'docx', ext: '.docx', title: () => 'Программа', note: (p) => `По шаблону АЦР (${TEMPLATE_NAMES[p.template ?? 'dpp_pk']}). Реквизиты, ФИО и подписи пустые.` },
+  { id: 'pptx', ext: '.pptx', title: () => 'Слайды', note: (p) => `Модуль 1: ${p.skeleton?.modules[0]?.title.replace(/^Модуль\s*\d+\.\s*/, '') ?? ''}.` },
+  { id: 'gift', ext: '.gift', title: () => 'Тесты для LMS: GIFT', note: () => 'Вопросы с ключами и привязкой к результатам.' },
+  { id: 'moodle-xml', ext: '.xml', title: () => 'Тесты для LMS: Moodle XML', note: () => 'Тот же набор вопросов в формате Moodle.' },
+  { id: 'csv', ext: '.csv', title: () => 'Тесты для LMS: таблица', note: () => 'Тот же набор вопросов в таблице.' },
+  { id: 'json', ext: '.json', title: () => 'Данные проекта', note: () => 'Каркас, комплект, отчёт самопроверки, расход токенов.' },
+];
+
+export function ExportScreen({ project }: { project: Project }) {
+  const [busy, setBusy] = useState<string | null>(null);
+  const [msg, setMsg] = useState<string | null>(null);
+  const bad = project.report?.sources.filter((s) => s.status !== 'confirmed').length ?? 0;
+
+  const download = async (fmt: ExportFormat) => {
+    setBusy(fmt);
+    const f = await api.exportFile(project.id, fmt);
+    const url = URL.createObjectURL(f.blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = f.filename;
+    a.click();
+    URL.revokeObjectURL(url);
+    setBusy(null);
+    setMsg(f.stub ? `Скачана заглушка «${f.filename}»: сборка формата появится вместе с бэкендом.` : `Скачан файл «${f.filename}».`);
+  };
+
+  return (
+    <div className="work__grid">
+      <section className="col">
+        <div className="head">
+          <h1 className="t-h2">Выгрузка</h1>
+          <Badge state="done">Комплект готов</Badge>
+        </div>
+        <p className="t-secondary">
+          Документ для методиста, слайды, тесты для системы обучения и все данные проекта. Неподтверждённые источники помечены в файлах.
+        </p>
+        <div className="card">
+          <h2 className="t-title">Форматы выгрузки</h2>
+          <ul className="rows">
+            {FORMATS.map((f) => (
+              <li key={f.id} className="rows__item rows__item--soft">
+                <span className="ext">{f.ext}</span>
+                <span className="rows__text">
+                  <span className="t-strong">{f.title(project)}</span>
+                  <span className="t-caption t-secondary">{f.note(project)}</span>
+                </span>
+                <Button disabled={busy === f.id} onClick={() => download(f.id)} aria-label={`Скачать: ${f.title(project)}`}>
+                  Скачать
+                </Button>
+              </li>
+            ))}
+          </ul>
+          <div aria-live="polite">{msg && <p className="t-caption t-secondary">{msg}</p>}</div>
+        </div>
+      </section>
+
+      <aside className="aside">
+        <h2 className="t-title">Перед выгрузкой</h2>
+        {project.knownIssues.length === 0 ? (
+          <Note kind="ok" title="Проверка пройдена">
+            Часы сходятся, результаты покрыты, реквизиты пустые.
+          </Note>
+        ) : (
+          <Note kind="err" title="Каркас утверждён с ошибками">
+            {project.knownIssues.map((i, k) => (
+              <p key={k}>{i.message}</p>
+            ))}
+          </Note>
+        )}
+        {bad > 0 && (
+          <Note title={`Источники не подтверждены: ${bad}`}>В документе они выделены. Сверьте их вручную до использования.</Note>
+        )}
+        <div className="card">
+          <h2 className="t-title">Расход на проект</h2>
+          <dl className="usage">
+            <div>
+              <dt>Токенов на вход</dt>
+              <dd>{project.usage.tokensIn.toLocaleString('ru-RU')}</dd>
+            </div>
+            <div>
+              <dt>Токенов на выход</dt>
+              <dd>{project.usage.tokensOut.toLocaleString('ru-RU')}</dd>
+            </div>
+            <div>
+              <dt>Стоимость</dt>
+              <dd>{project.usage.rub.toLocaleString('ru-RU', { minimumFractionDigits: 2 })} ₽</dd>
+            </div>
+          </dl>
+          <p className="t-caption t-muted">Оценка заглушки по ценам GigaChat-3-Pro; настоящий расход считает бэкенд.</p>
+          <Button variant="primary" block disabled title="Появится вместе с бэкендом">
+            Скачать всё архивом
+          </Button>
+        </div>
+      </aside>
+    </div>
+  );
+}

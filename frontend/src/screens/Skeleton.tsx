@@ -1,0 +1,485 @@
+import { Fragment, useEffect, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
+import { api } from '../api';
+import type { Checks, Hours, HoursField, Issue, Module, Outcome, OutcomeKind, Project, Skeleton } from '../domain/types';
+import { checkSkeleton, errorsOf, rowTotal } from '../domain/validators';
+import { STEPS } from '../domain/types';
+import { Badge, Button, Dialog, Field, Note } from '../ui/kit';
+import { Icon } from '../ui/Icon';
+import { go } from '../hooks/useRoute';
+import { RunningPanel } from './Layout';
+
+const KIND_TITLE: Record<OutcomeKind, string> = { knowledge: 'Знания', ability: 'Умения', skill: 'Навыки' };
+const HOURS_FIELDS: { key: HoursField; label: string; short: string }[] = [
+  { key: 'lec', label: 'Лекции', short: 'Лек.' },
+  { key: 'pr', label: 'Практики', short: 'Пр.' },
+  { key: 'lab', label: 'Лабораторные', short: 'Лаб.' },
+  { key: 'srs', label: 'Самостоятельная работа', short: 'СРС' },
+];
+
+function NumCell({
+  value,
+  label,
+  onChange,
+  invalid,
+  disabled,
+}: {
+  value: number;
+  label: string;
+  onChange: (n: number) => void;
+  invalid?: boolean;
+  disabled?: boolean;
+}) {
+  return (
+    <input
+      className="cell cell--input"
+      inputMode="numeric"
+      aria-label={label}
+      aria-invalid={invalid || undefined}
+      disabled={disabled}
+      value={value}
+      onFocus={(e) => e.target.select()}
+      onChange={(e) => {
+        const n = parseInt(e.target.value.replace(/\D/g, ''), 10);
+        onChange(Number.isNaN(n) ? 0 : Math.min(n, 999));
+      }}
+    />
+  );
+}
+
+function OutcomePicker({
+  outcomes,
+  selected,
+  onChange,
+  disabled,
+  label,
+}: {
+  outcomes: Outcome[];
+  selected: string[];
+  onChange: (ids: string[]) => void;
+  disabled?: boolean;
+  label: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const off = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    document.addEventListener('mousedown', off);
+    document.addEventListener('keydown', esc);
+    return () => {
+      document.removeEventListener('mousedown', off);
+      document.removeEventListener('keydown', esc);
+    };
+  }, [open]);
+  return (
+    <div className="picker" ref={ref}>
+      <button
+        type="button"
+        className={`picker__btn${selected.length === 0 ? ' picker__btn--empty' : ''}`}
+        disabled={disabled}
+        aria-expanded={open}
+        aria-label={`Результаты темы «${label}»`}
+        onClick={() => setOpen(!open)}
+      >
+        {selected.length ? selected.join(', ') : 'не выбраны'}
+      </button>
+      {open && (
+        <div className="picker__pop" role="group" aria-label="Результаты обучения">
+          {outcomes.map((o) => (
+            <label key={o.id} className="picker__opt">
+              <input
+                type="checkbox"
+                checked={selected.includes(o.id)}
+                onChange={(e) => onChange(e.target.checked ? [...selected, o.id] : selected.filter((x) => x !== o.id))}
+              />
+              <span className="code">{o.id}</span>
+              <span>{o.text}</span>
+            </label>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+const sum = (m: Module, f: HoursField) => m.topics.reduce((s, t) => s + t.hours[f], 0);
+
+export function SkeletonScreen({ project, readOnly, reload }: { project: Project; readOnly: boolean; reload: () => void }) {
+  const [skel, setSkel] = useState<Skeleton | null>(project.skeleton);
+  const [checks, setChecks] = useState<Checks | null>(
+    project.skeleton ? checkSkeleton(project.skeleton, project.params.volume, project.constraints) : null,
+  );
+  const [editGoal, setEditGoal] = useState(false);
+  const [confirm, setConfirm] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const planRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (project.skeleton && !skel) {
+      setSkel(project.skeleton);
+      setChecks(checkSkeleton(project.skeleton, project.params.volume, project.constraints));
+    }
+  }, [project, skel]);
+
+  if (project.stage === 'skeleton' || !skel || !checks) {
+    return <RunningPanel title="Каркас программы" lines={['Формулируем цель и результаты обучения', 'Раскладываем часы по модулям и темам', 'Код проверяет суммы и покрытие']} />;
+  }
+
+  const change = (next: Skeleton) => {
+    setSkel(next);
+    void api.patchSkeleton(project.id, next).then((r) => setChecks(r.checks));
+  };
+  const setTopic = (mid: string, tid: string, patch: Partial<{ title: string; hours: Hours; outcomeIds: string[] }>) =>
+    change({
+      ...skel,
+      modules: skel.modules.map((m) =>
+        m.id !== mid ? m : { ...m, topics: m.topics.map((t) => (t.id !== tid ? t : { ...t, ...patch })) },
+      ),
+    });
+  const setHours = (mid: string, tid: string, f: HoursField, n: number) => {
+    const t = skel.modules.find((m) => m.id === mid)!.topics.find((x) => x.id === tid)!;
+    setTopic(mid, tid, { hours: { ...t.hours, [f]: n } });
+  };
+  const addTopic = (mid: string) =>
+    change({
+      ...skel,
+      modules: skel.modules.map((m) => {
+        if (m.id !== mid) return m;
+        const n = m.topics.length + 1;
+        const num = m.title.match(/Модуль\s*(\d+)/)?.[1] ?? '';
+        return {
+          ...m,
+          topics: [
+            ...m.topics,
+            { id: `t-${Math.random().toString(36).slice(2, 7)}`, title: `${num}.${n} Новая тема`, hours: { lec: 0, pr: 0, lab: 0, srs: 0 }, outcomeIds: [] },
+          ],
+        };
+      }),
+    });
+  const removeTopic = (mid: string, tid: string) =>
+    change({ ...skel, modules: skel.modules.map((m) => (m.id !== mid ? m : { ...m, topics: m.topics.filter((t) => t.id !== tid) })) });
+
+  const errs = errorsOf(checks);
+  const hoursIssues = checks.issues.filter((i) => i.code.startsWith('hours.'));
+  const coverageIssues = checks.issues.filter((i) => i.code === 'coverage.outcome');
+  const looseTopics = checks.issues.filter((i) => i.code === 'coverage.topic');
+  const practiceIssue = checks.issues.find((i) => i.code === 'constraint.practice');
+  const hasErrors = errs.length > 0;
+  const totalErr = checks.issues.some((i) => (i.code === 'hours.total' || i.code === 'constraint.practice') && i.where.field === 'total');
+  const modErr = (mid: string) => checks.issues.some((i) => i.where.moduleId === mid && i.where.field === 'total' && !i.where.topicId);
+  const rowErr = (tid: string) => checks.issues.some((i) => i.where.topicId === tid && i.code === 'hours.empty-topic');
+
+  const approve = async (accept: boolean) => {
+    setBusy(true);
+    await api.approve(project.id, { acceptIssues: accept });
+    setConfirm(false);
+    reload();
+    go(`/p/${project.id}`);
+  };
+  const fixHours = () => {
+    const el = planRef.current?.querySelector<HTMLElement>('[aria-invalid="true"], [data-err="true"]');
+    (el?.closest('.plan__row') as HTMLElement | null)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    planRef.current?.querySelector<HTMLInputElement>('.plan__row--module [data-err="true"]') ?.focus();
+  };
+
+  const contactTotal = (f: HoursField) => skel.modules.reduce((s, m) => s + sum(m, f), 0);
+  const statusBadge = readOnly ? (
+    <Badge state="done">Утверждён</Badge>
+  ) : hasErrors ? (
+    <Badge state="error">Ошибка проверки</Badge>
+  ) : (
+    <Badge state="decision">Нужно ваше решение</Badge>
+  );
+
+  const issueNotes: ReactNode = (
+    <>
+      {hoursIssues.length > 0 ? (
+        <Note kind="err" title="Часы не сходятся" role="alert">
+          {hoursIssues.map((i: Issue, k) => (
+            <p key={k}>{i.message}</p>
+          ))}
+        </Note>
+      ) : (
+        <Note kind="ok" title="Часы сходятся">
+          Модули и аттестация вместе дают {checks.totals.sum} ч из запрошенных {checks.totals.requested}.
+        </Note>
+      )}
+      {project.constraints.minPracticeHours !== undefined &&
+        (practiceIssue ? (
+          <Note kind="err" title="Не выполнено условие запроса" role="alert">
+            <p>{practiceIssue.message}</p>
+          </Note>
+        ) : (
+          <Note kind="ok" title="Условие запроса выполнено">
+            Практики и лабораторные дают {checks.totals.practice} ч, нужно не меньше {project.constraints.minPracticeHours} ч.
+          </Note>
+        ))}
+      {coverageIssues.length > 0 ? (
+        <Note kind="err" title="Покрытие неполное" role="alert">
+          {coverageIssues.map((i, k) => (
+            <p key={k}>{i.message}</p>
+          ))}
+        </Note>
+      ) : (
+        <Note kind="ok" title="Покрытие полное">
+          Каждый из {checks.coverage.total} результатов раскрыт хотя бы в одной теме.
+        </Note>
+      )}
+      {looseTopics.length > 0 && (
+        <Note title="Темы без результатов">
+          {looseTopics.map((i, k) => (
+            <p key={k}>{i.message}</p>
+          ))}
+        </Note>
+      )}
+      <Note title="Что ещё проверим позже">Оценочные средства и источники проверяются после создания содержания.</Note>
+    </>
+  );
+
+  const assumptions = project.clarifySkipped && (
+    <Note title="Агент принял типовые значения">
+      Вы пропустили вопросы. В каркасе: объём {project.params.volume} ч, форма «{project.params.form}», аттестация «{project.params.attestation}», входной уровень «{project.params.entryLevel}». Поправьте запрос, если это не так.
+    </Note>
+  );
+
+  return (
+    <div className="work__grid">
+      <section className="col">
+        <div className="head">
+          <h1 className="t-h2">Каркас программы</h1>
+          {statusBadge}
+        </div>
+        <p className="t-secondary">
+          {readOnly
+            ? 'Каркас утверждён. Правки закрыты: содержание уже создано по этому каркасу.'
+            : 'Проверьте цель, результаты обучения и часы. Правки пересчитываются сразу. Содержание программы создаётся только после утверждения.'}
+        </p>
+        {assumptions}
+
+        <div className="card">
+          <div className="card__head">
+            <h2 className="t-title">Цель программы</h2>
+            {!readOnly && <Button onClick={() => setEditGoal(!editGoal)}>{editGoal ? 'Готово' : 'Изменить'}</Button>}
+          </div>
+          {editGoal ? (
+            <Field label="Цель программы" multiline value={skel.goal} onChange={(e) => change({ ...skel, goal: e.target.value })} />
+          ) : (
+            <p>{skel.goal}</p>
+          )}
+        </div>
+
+        <div className="card">
+          <div className="card__head">
+            <h2 className="t-title">Результаты обучения</h2>
+            <span className="t-caption t-muted">{skel.outcomes.length} результатов</span>
+          </div>
+          <div className="outcomes">
+            {(['knowledge', 'ability', 'skill'] as OutcomeKind[]).map((k) => (
+              <div key={k} className="outcomes__col">
+                <p className="t-caption t-muted outcomes__title">{KIND_TITLE[k]}</p>
+                {skel.outcomes
+                  .filter((o) => o.kind === k)
+                  .map((o) => (
+                    <div key={o.id} className="outcome">
+                      <span className="code">{o.id}</span>
+                      <textarea
+                        className="ghost ghost--area"
+                        rows={2}
+                        aria-label={`Формулировка ${o.id}`}
+                        disabled={readOnly}
+                        value={o.text}
+                        onChange={(e) => change({ ...skel, outcomes: skel.outcomes.map((x) => (x.id === o.id ? { ...x, text: e.target.value } : x)) })}
+                      />
+                    </div>
+                  ))}
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className={`card${hasErrors && !readOnly ? ' card--error' : ''}`} ref={planRef}>
+          <div className="card__head">
+            <h2 className="t-title">Учебно-тематический план</h2>
+            <span className="t-caption t-muted">Часы считает код</span>
+          </div>
+
+          <div className="plan" role="table" aria-label="Учебно-тематический план">
+            <div className="plan__row plan__head" role="row">
+              <span className="t-caption t-muted">Тема</span>
+              {HOURS_FIELDS.map((f) => (
+                <span key={f.key} className="plan__h" title={f.label}>
+                  {f.short}
+                </span>
+              ))}
+              <span className="plan__h plan__h--strong">Всего</span>
+              <span className="t-caption t-muted">Результаты</span>
+              <span />
+            </div>
+
+            {skel.modules.map((m) => (
+              <Fragment key={m.id}>
+                <div className="plan__row plan__row--module" role="row">
+                  <span className="plan__title t-strong">{m.title}</span>
+                  {HOURS_FIELDS.map((f) => (
+                    <span key={f.key} className="cell cell--sum" data-label={f.short}>
+                      {sum(m, f.key)}
+                    </span>
+                  ))}
+                  <span className={`cell cell--sum cell--total${modErr(m.id) ? ' cell--err' : ''}`} data-label="Всего" data-err={modErr(m.id)}>
+                    {checks.totals.modules[m.id]}
+                  </span>
+                  <span className="plan__planned">
+                    <span className="t-caption t-muted">план</span>
+                    <NumCell
+                      label={`План модуля «${m.title}», часов`}
+                      value={m.plannedHours}
+                      disabled={readOnly}
+                      invalid={modErr(m.id)}
+                      onChange={(n) => change({ ...skel, modules: skel.modules.map((x) => (x.id === m.id ? { ...x, plannedHours: n } : x)) })}
+                    />
+                    <span className="t-caption t-muted">ч</span>
+                  </span>
+                  <span />
+                </div>
+                {m.topics.map((t) => (
+                  <div key={t.id} className="plan__row" role="row">
+                    <textarea
+                      rows={1}
+                      className="ghost ghost--area plan__title"
+                      aria-label="Название темы"
+                      disabled={readOnly}
+                      value={t.title}
+                      onChange={(e) => setTopic(m.id, t.id, { title: e.target.value })}
+                    />
+                    {HOURS_FIELDS.map((f) => (
+                      <span key={f.key} className="cellwrap" data-label={f.short}>
+                        <NumCell
+                          label={`${f.label}, тема «${t.title}»`}
+                          value={t.hours[f.key]}
+                          disabled={readOnly}
+                          invalid={rowErr(t.id)}
+                          onChange={(n) => setHours(m.id, t.id, f.key, n)}
+                        />
+                      </span>
+                    ))}
+                    <span className="cell cell--sum" data-label="Всего">
+                      {rowTotal(t.hours)}
+                    </span>
+                    <OutcomePicker
+                      outcomes={skel.outcomes}
+                      selected={t.outcomeIds}
+                      disabled={readOnly}
+                      label={t.title}
+                      onChange={(ids) => setTopic(m.id, t.id, { outcomeIds: ids })}
+                    />
+                    {readOnly ? (
+                      <span />
+                    ) : (
+                      <button type="button" className="iconbtn" aria-label={`Удалить тему «${t.title}»`} onClick={() => removeTopic(m.id, t.id)}>
+                        <Icon name="TrashOutline" />
+                      </button>
+                    )}
+                  </div>
+                ))}
+                {!readOnly && (
+                  <div className="plan__add">
+                    <button type="button" className="textbtn" onClick={() => addTopic(m.id)}>
+                      <Icon name="Plus" />
+                      Добавить тему
+                    </button>
+                  </div>
+                )}
+              </Fragment>
+            ))}
+
+            <div className="plan__row" role="row">
+              <span className="plan__title">Итоговая аттестация: {skel.attestation.form}</span>
+              <span className="plan__gap" />
+              <span className="plan__gap" />
+              <span className="plan__gap" />
+              <span className="plan__gap" />
+              <span className="cellwrap" data-label="Всего">
+                <NumCell
+                  label="Часы итоговой аттестации"
+                  value={skel.attestation.hours}
+                  disabled={readOnly}
+                  onChange={(n) => change({ ...skel, attestation: { ...skel.attestation, hours: n } })}
+                />
+              </span>
+              <span />
+              <span />
+            </div>
+
+            <div className="plan__row plan__row--module plan__row--sum" role="row">
+              <span className="plan__title t-strong">Итого</span>
+              {HOURS_FIELDS.map((f) => (
+                <span key={f.key} className="cell cell--sum" data-label={f.short}>
+                  {contactTotal(f.key)}
+                </span>
+              ))}
+              <span className={`cell cell--sum cell--total${totalErr ? ' cell--err' : ''}`} data-label="Всего" data-err={totalErr}>
+                {checks.totals.sum}
+              </span>
+              <span className="t-secondary">из {checks.totals.requested}</span>
+              <span />
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <aside className="aside">
+        <h2 className="t-title">Автопроверка</h2>
+        {issueNotes}
+        {!readOnly && (
+          <div className="card approve">
+            <h2 className="t-title">Утверждение</h2>
+            <p className="t-secondary">
+              {hasErrors
+                ? 'Каркас можно утвердить с ошибкой: она попадёт в отчёт самопроверки.'
+                : 'Утверждение запускает создание содержания. После него каркас закрыт для правок.'}
+            </p>
+            <Button variant="primary" block disabled={busy} onClick={() => (hasErrors ? setConfirm(true) : approve(false))}>
+              {hasErrors ? 'Утвердить с ошибкой' : 'Утвердить каркас'}
+            </Button>
+            {hasErrors && (
+              <Button block onClick={fixHours}>
+                Исправить часы
+              </Button>
+            )}
+          </div>
+        )}
+        {readOnly && project.knownIssues.length > 0 && (
+          <Note kind="err" title="Утверждено с ошибками">
+            {project.knownIssues.map((i, k) => (
+              <p key={k}>{i.message}</p>
+            ))}
+          </Note>
+        )}
+        {readOnly && <p className="t-caption t-muted">Шаг «{STEPS.find((s) => s.id === 'approve')!.title}» пройден.</p>}
+      </aside>
+
+      <Dialog
+        open={confirm}
+        title="Утвердить каркас с ошибками?"
+        onClose={() => setConfirm(false)}
+        actions={
+          <>
+            <Button variant="primary" disabled={busy} onClick={() => approve(true)}>
+              Утвердить с ошибками
+            </Button>
+            <Button onClick={() => setConfirm(false)}>Вернуться к правке</Button>
+          </>
+        }
+      >
+        <p>Эти ошибки попадут в отчёт самопроверки и в выгрузку:</p>
+        <ul>
+          {errs.map((e, k) => (
+            <li key={k}>{e.message}</li>
+          ))}
+        </ul>
+      </Dialog>
+    </div>
+  );
+}

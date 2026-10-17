@@ -1,0 +1,156 @@
+export type TemplateId = 'dpp_pk' | 'dop';
+
+export type StepId = 'request' | 'clarify' | 'skeleton' | 'approve' | 'kit' | 'check' | 'export';
+export type StepState = 'pending' | 'running' | 'decision' | 'error' | 'done';
+export type Executor = 'human' | 'model' | 'code';
+
+export const STEPS: { id: StepId; title: string; executor: Executor }[] = [
+  { id: 'request', title: 'Запрос', executor: 'human' },
+  { id: 'clarify', title: 'Уточнения', executor: 'model' },
+  { id: 'skeleton', title: 'Каркас', executor: 'model' },
+  { id: 'approve', title: 'Утверждение', executor: 'human' },
+  { id: 'kit', title: 'Комплект', executor: 'model' },
+  { id: 'check', title: 'Проверка', executor: 'code' },
+  { id: 'export', title: 'Выгрузка', executor: 'code' },
+];
+
+export const TEMPLATE_NAMES: Record<TemplateId, string> = {
+  dpp_pk: 'ДПП ПК',
+  dop: 'ДОП',
+};
+
+export type OutcomeKind = 'knowledge' | 'ability' | 'skill';
+
+export interface Outcome {
+  id: string;
+  kind: OutcomeKind;
+  text: string;
+}
+
+export interface Hours {
+  lec: number;
+  pr: number;
+  lab: number;
+  srs: number;
+}
+export type HoursField = keyof Hours;
+
+export interface Topic {
+  id: string;
+  title: string;
+  hours: Hours;
+  outcomeIds: string[];
+}
+
+export interface Module {
+  id: string;
+  title: string;
+  plannedHours: number;
+  topics: Topic[];
+}
+
+export interface Skeleton {
+  goal: string;
+  outcomes: Outcome[];
+  modules: Module[];
+  attestation: { form: string; hours: number };
+}
+
+export interface Params {
+  volume: number;
+  form: string;
+  attestation: string;
+  audience: string;
+  entryLevel: string;
+}
+
+export interface Constraints {
+  /** Практики и лабораторные вместе не меньше N часов (из запроса методиста). */
+  minPracticeHours?: number;
+}
+
+export interface Question {
+  id: string;
+  label: string;
+  hint: string;
+  placeholder: string;
+  required: boolean;
+}
+
+export type IssueCode =
+  | 'hours.module'
+  | 'hours.total'
+  | 'hours.empty-topic'
+  | 'constraint.practice'
+  | 'coverage.outcome'
+  | 'coverage.topic';
+
+export interface Issue {
+  code: IssueCode;
+  severity: 'error' | 'warn';
+  message: string;
+  where: { moduleId?: string; topicId?: string; field?: 'total' | 'row' };
+}
+
+export interface Checks {
+  issues: Issue[];
+  totals: {
+    modules: Record<string, number>;
+    sum: number;
+    requested: number;
+    contact: number;
+    practice: number;
+  };
+  coverage: { covered: number; total: number };
+}
+
+export type SourceStatus = 'confirmed' | 'unconfirmed' | 'missing';
+export interface Source {
+  id: string;
+  title: string;
+  note: string;
+  status: SourceStatus;
+}
+
+export interface Report {
+  sources: Source[];
+  assessmentCoverage: { covered: number; total: number };
+  templateSections: { template: TemplateId; filled: boolean };
+}
+
+export interface Usage {
+  tokensIn: number;
+  tokensOut: number;
+  rub: number;
+}
+
+export interface ProjectFile {
+  format: 'docx' | 'pptx' | 'gift' | 'moodle-xml' | 'csv' | 'json';
+}
+
+export interface Project {
+  id: string;
+  title: string;
+  createdAt: number;
+  scenario: string;
+  requestText: string;
+  references: string[];
+  template: TemplateId | null;
+  templateReason: string;
+  params: Params;
+  constraints: Constraints;
+  questions: Question[];
+  answers: Record<string, string>;
+  clarifySkipped: boolean;
+  skeleton: Skeleton | null;
+  knownIssues: Issue[];
+  stage: StepId;
+  /** Шаг выполняется моделью или кодом; в это время runningUntil и nextStage заданы. */
+  running: boolean;
+  runningUntil: number;
+  nextStage: StepId | null;
+  report: Report | null;
+  usage: Usage;
+}
+
+export type ProjectStatusLabel = { state: StepState; label: string };

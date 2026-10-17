@@ -1,0 +1,21 @@
+import type { Checks, Params, Project, Skeleton } from '../domain/types';
+
+export type ExportFormat = 'docx' | 'pptx' | 'gift' | 'moodle-xml' | 'csv' | 'json';
+
+/** Контракт слоя данных. Форма совпадает с API из спецификации (раздел 8). */
+export interface Api {
+  listProjects(): Promise<Project[]>;
+  getProject(id: string): Promise<Project>;
+  createProject(input: { text: string; references: string[] }): Promise<Project>;
+  submitAnswers(
+    id: string,
+    input: { params: Partial<Params>; answers: Record<string, string>; skip: boolean },
+  ): Promise<Project>;
+  patchSkeleton(id: string, skeleton: Skeleton): Promise<{ project: Project; checks: Checks }>;
+  getChecks(id: string): Promise<Checks | null>;
+  approve(id: string, input: { acceptIssues: boolean }): Promise<Project>;
+  finishCheck(id: string): Promise<Project>;
+  exportFile(id: string, format: ExportFormat): Promise<{ filename: string; blob: Blob; stub: boolean }>;
+  /** Только для заглушки: вернуть демонстрационные данные к исходным. */
+  resetDemo(): Promise<void>;
+}

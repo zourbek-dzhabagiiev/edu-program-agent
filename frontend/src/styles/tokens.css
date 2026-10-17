@@ -1,0 +1,44 @@
+:root {
+  --color-bg-page: #f7f8fa;
+  --color-bg-surface: #ffffff;
+  --color-bg-subtle: #f1f3f5;
+  --color-bg-soft: #eef0f3;
+  --color-bg-inverse: #171f2d;
+  --color-bg-error-field: #fff7f8;
+
+  --color-text-primary: #171f2d;
+  --color-text-secondary: #4a5361;
+  --color-text-muted: #6b7482;
+  --color-text-inverse: #ffffff;
+  --color-text-inverse-secondary: #f1f3f5;
+  --color-text-danger: #b42318;
+
+  --color-border-default: #d5dae0;
+  --color-border-soft: #e0e3e8;
+  --color-border-input: #c7ccd3;
+  --color-border-hover: #8c949e;
+  --color-border-focus: #171f2d;
+  --color-border-danger: #b42318;
+
+  --color-icon-primary: #171f2d;
+  --color-icon-muted: #6b7482;
+  --color-icon-success: #1e7a3a;
+  --color-icon-danger: #b42318;
+  --color-icon-inverse: #ffffff;
+
+  --space-xs: 4px;
+  --space-sm: 8px;
+  --space-md: 12px;
+  --space-lg: 16px;
+  --space-xl: 24px;
+  --space-2xl: 32px;
+
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  --radius-full: 9999px;
+
+  --focus-ring: 0 0 0 3px rgba(23, 31, 45, 0.16);
+  --font: 'Golos Text', Inter, system-ui, sans-serif;
+}
