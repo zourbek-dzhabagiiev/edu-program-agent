@@ -1,5 +1,5 @@
 # Полный список пакетов ВМ (Python 3.10.12), снят 19.10.2026 командой pip freeze.
-# Убраны пакеты, которые тянул только удалённый клиент openai: openai, jiter, truststore.
+# Убраны пакеты, которые тянул только удалённый клиент openai: openai, jiter.
 annotated-doc==0.0.5
 annotated-types==0.8.0
 anyio==4.15.1
@@ -23,6 +23,7 @@ python-docx==1.2.0
 sniffio==1.3.1
 starlette==1.7.0
 tomli==2.5.0
+truststore==0.10.5
 typing-inspection==0.4.4
 typing_extensions==4.16.0
 uvicorn==0.54.0
