@@ -76,7 +76,7 @@ def _summary(checklist: List[Dict[str, Any]]) -> Dict[str, int]:
     return {"total": len(checklist), **counts}
 
 
-def _to_confirm(kit: Optional[Dict[str, Any]], refs: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+def _to_confirm(kit: Optional[Dict[str, Any]], refs: List[Dict[str, Any]], has_literature: bool = False) -> List[Dict[str, Any]]:
     """Что методист должен подтвердить сам: сомнения в ключах, акты и профстандарты, реквизиты, литература."""
     out: List[Dict[str, Any]] = []
     if kit:
@@ -97,7 +97,9 @@ def _to_confirm(kit: Optional[Dict[str, Any]], refs: List[Dict[str, Any]]) -> Li
         out.append({"kind": "sources", "text": f"Проверьте по первоисточнику акты и профстандарты: {len(refs)} (все помечены «не подтверждён»).",
                     "items": [r["title"] for r in refs]})
     out.append({"kind": "requisites", "text": "Впишите реквизиты приказа, ФИО преподавателей и подписи: агент их не заполняет.", "items": []})
-    out.append({"kind": "literature", "text": "Добавьте литературу и проверьте, что каждый источник существует.", "items": []})
+    out.append({"kind": "literature", "items": [],
+                "text": ("Проверьте литературу: ссылки проверены только на открытие страницы, книги не подтверждены." if has_literature
+                         else "Добавьте литературу и проверьте, что каждый источник существует.")})
     return out
 
 
@@ -120,7 +122,10 @@ def build_report(run: Dict[str, Any], kit: Optional[Dict[str, Any]], lectures: O
 
     cover = lectures_coverage(sk, lectures)
     lectures_state = "none" if not cover["ready"] else ("partial" if cover["missing"] else "full")
-    sections = section_status(template, bool(kit and kit.get("attestation")), lectures_state)
+    literature = (kit or {}).get("literature") or {}
+    has_lit = bool(literature.get("web") or literature.get("books"))
+    sections = section_status(template, bool(kit and kit.get("attestation")), lectures_state,
+                              bool((kit or {}).get("workprograms")), has_lit)
     filled = [s for s in sections if s["status"] == "filled"]
     missing = [s for s in sections if s["status"] in ("empty", "partial", "unconfirmed")]
     sections_item = _item(
@@ -161,12 +166,23 @@ def build_report(run: Dict[str, Any], kit: Optional[Dict[str, Any]], lectures: O
     for m in run.get("references") or []:
         for code in m.get("standards", []):
             refs.append({"title": f"Профстандарт {code} (назван в файле «{m['name']}»)", "status": "unconfirmed", "source": "reference"})
-    sources_item = _item(
-        4, "Источники, акты и профстандарты существуют, неподтверждённое помечено", "warn",
-        ("Агент не подбирает литературу и не подтверждает акты: нормативные ссылки помечены «не подтверждён», раздел литературы пуст."
-         if refs else "Агент не подбирает литературу: раздел литературы пуст и помечен для методиста."),
-        {"confirmed": 0, "unconfirmed": len(refs), "items": refs},
-    )
+    web = literature.get("web") or []
+    books = literature.get("books") or []
+    items = [{**r, "kind": "normative"} for r in refs]
+    items += [{"title": f"{w['title']} ({w['url']})", "status": w["status"], "note": w.get("note", ""), "kind": "web"} for w in web]
+    items += [{"title": ", ".join(x for x in (b["author"], b["title"], b.get("year", ""), b.get("publisher", "")) if x),
+               "status": "unconfirmed", "note": b.get("note", ""), "kind": "book"} for b in books]
+    confirmed = sum(1 for i in items if i["status"] == "confirmed")
+    if has_lit:
+        message = (f"Ссылок на документацию: {len(web)}, открываются при проверке: {confirmed}. Книг: {len(books)}, все «не подтверждён»: проверьте наличие изданий. "
+                   "Акты и профстандарты агент не подтверждает: они помечены «не подтверждён»." if refs else
+                   f"Ссылок на документацию: {len(web)}, открываются при проверке: {confirmed}. Книг: {len(books)}, все «не подтверждён»: проверьте наличие изданий.")
+    elif refs:
+        message = "Агент не подтверждает акты: нормативные ссылки помечены «не подтверждён», раздел литературы пуст."
+    else:
+        message = "Агент не подбирает литературу: раздел литературы пуст и помечен для методиста."
+    sources_item = _item(4, "Источники, акты и профстандарты существуют, неподтверждённое помечено", "warn", message,
+                         {"confirmed": confirmed, "unconfirmed": len(items) - confirmed, "items": items})
 
     requisites_item = _item(5, "Реквизиты, ФИО и подписи пустые", "ok",
                             "Реквизиты приказа, ФИО преподавателей и подписи не заполняются агентом.")
@@ -183,7 +199,7 @@ def build_report(run: Dict[str, Any], kit: Optional[Dict[str, Any]], lectures: O
     return {
         "verdict": worst,
         "summary": _summary(checklist),
-        "toConfirm": _to_confirm(kit, refs),
+        "toConfirm": _to_confirm(kit, refs, has_lit),
         "checklist": checklist,
         "requirements": requirement_status(req, kit, cover),
         "assumptions": run.get("assumptions", []),

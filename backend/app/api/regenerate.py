@@ -73,7 +73,9 @@ class RegenerateMixin:
                 m.update(new)
             else:
                 m["tasks"] = [new if t["id"] == tid else t for t in m["tasks"]]
+            extras = {k: kit[k] for k in ("workprograms", "literature") if k in kit}
             kit = assemble_kit(sk, req, kit["modules"], kit.get("attestation"))
+            kit.update(extras)
             self.store.write(pid, "assessment.json", kit)
 
         def change(p: Dict[str, Any]) -> None:

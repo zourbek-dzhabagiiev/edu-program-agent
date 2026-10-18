@@ -151,6 +151,44 @@ def _lecture_plans(doc, sk: Skeleton, lectures: Optional[List[Dict[str, Any]]]) 
     return True
 
 
+def _work_programs(doc, wp: Optional[Dict[str, Any]]) -> None:
+    for n, m in enumerate((wp or {}).get("modules", []), 1):
+        h = m["hours"]
+        doc.add_paragraph().add_run(f"Рабочая программа модуля {n}. {m['title']}").bold = True
+        if m["goal"]:
+            doc.add_paragraph(f"Цель модуля. {m['goal']}")
+        for o in m["outcomes"]:
+            doc.add_paragraph(f"{o['id']}. {o['text']}", style="List Bullet")
+        doc.add_paragraph(f"Объём модуля: {_num(h['total'])} ч (лекции {_num(h['lec'])}, практики {_num(h['pr'])}, "
+                          f"лабораторные {_num(h['lab'])}, самостоятельная работа {_num(h['srs'])}).")
+        _table(doc, ["Тема", "Всего, ч", "Содержание"],
+               [[t["title"], _num(sum(t["hours"].values())), t["summary"] or EMPTY] for t in m["topics"]])
+        a = m["assessment"]
+        doc.add_paragraph(f"Оценочные средства: тестовых вопросов {a['questions']}; задания: "
+                          + ("; ".join(t["title"] for t in a["tasks"]) or "нет") + ".")
+        _pending(doc, "[Краткое содержание тем составлено агентом: проверьте его перед утверждением.]")
+        for e in m["errors"]:
+            _pending(doc, f"[{e}]")
+
+
+def _literature(doc, lit: Optional[Dict[str, Any]]) -> bool:
+    """Литература с пометками проверки. Всегда возвращает False: наличие изданий и содержание страниц подтверждает методист."""
+    web, books = (lit or {}).get("web") or [], (lit or {}).get("books") or []
+    if not web and not books:
+        _pending(doc, "[Источники не подобраны агентом. Любой добавленный источник требует проверки существования.]")
+        return False
+    if web:
+        doc.add_paragraph().add_run("Интернет-ресурсы и документация").bold = True
+        _table(doc, ["Источник", "Ссылка", "Статус"], [[w["title"], w["url"], w["note"]] for w in web])
+    if books:
+        doc.add_paragraph().add_run("Книги").bold = True
+        for b in books:
+            doc.add_paragraph(", ".join(x for x in (b["author"], b["title"], b.get("year", ""), b.get("publisher", "")) if x)
+                              + ". " + UNCONFIRMED, style="List Number")
+    _pending(doc, "[Литературу предложил агент. Ссылки проверены только на открытие страницы, книги не подтверждены: проверьте каждый источник.]")
+    return False
+
+
 def _section_body(doc, key, sk: Skeleton, req: Request, template: str, kit: Optional[Dict[str, Any]] = None,
                   lectures: Optional[List[Dict[str, Any]]] = None) -> bool:
     """Возвращает True, если раздел заполнен."""
@@ -216,10 +254,10 @@ def _section_body(doc, key, sk: Skeleton, req: Request, template: str, kit: Opti
         _pending(doc, "[Последовательность построена по каркасу. Недели и даты занятий задаёт методист.]")
         return True
     elif key == "methods":
+        _work_programs(doc, (kit or {}).get("workprograms"))
         return _lecture_plans(doc, sk, lectures)
     elif key == "literature":
-        _pending(doc, "[Источники не подобраны агентом. Любой добавленный источник требует проверки существования.]")
-        return False
+        return _literature(doc, (kit or {}).get("literature"))
     return True
 
 

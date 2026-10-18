@@ -15,6 +15,7 @@ class Settings:
     assessment_workers: int = 3
     max_heavy_steps: int = 2
     attestation_enabled: bool = True
+    extras_enabled: bool = True
     daily_limit_rub: float = 100.0
     stop_ratio: float = 0.8
     cache_enabled: bool = False
@@ -46,6 +47,7 @@ def get_settings() -> Settings:
         assessment_workers=max(1, int(os.environ.get("ASSESSMENT_WORKERS", "3"))),
         max_heavy_steps=max(1, int(os.environ.get("MAX_HEAVY_STEPS", "2"))),
         attestation_enabled=os.environ.get("ASSESSMENT_ATTESTATION", "1") != "0",
+        extras_enabled=os.environ.get("ASSESSMENT_EXTRAS", "1") != "0",
         daily_limit_rub=float(os.environ.get("LLM_DAILY_LIMIT_RUB", "100")),
         stop_ratio=float(os.environ.get("LLM_STOP_RATIO", "0.8")),
         cache_enabled=os.environ.get("LLM_CACHE") == "1",

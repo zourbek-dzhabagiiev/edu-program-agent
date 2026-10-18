@@ -17,6 +17,8 @@ from app.llm import BudgetExceeded, Deadline, LLMClient, LLMError, StepTimeout
 from app.models import Request, Skeleton
 from app.pipeline.assessment import build_assessment
 from app.pipeline.lectures import build_lectures, lecture_topics
+from app.pipeline.literature import build_literature
+from app.pipeline.workprogram import build_workprograms
 from app.pipeline.intake import apply_answers, build_questions, parse_request
 from app.pipeline.run import DEFAULTS, references_meta
 from app.pipeline.skeleton import build_skeleton
@@ -55,10 +57,12 @@ def _constraints(req: Request) -> Dict[str, Any]:
 def frontend_report(full: Dict[str, Any], kit: Dict[str, Any], sk: Skeleton, template: str) -> Dict[str, Any]:
     """Отчёт в форме, которую ждёт экран проверки. Полный отчёт самопроверки лежит рядом в fullReport."""
     by_number = {i["number"]: i for i in full["checklist"]}
-    sources = [{"id": f"src-{n}", "title": it["title"], "note": "Агент не подтверждает акты: проверьте по первоисточнику.",
-                "status": "unconfirmed"} for n, it in enumerate(by_number[4]["details"]["items"], 1)]
-    sources.append({"id": "src-lit", "title": "Литература и интернет-ресурсы",
-                    "note": "Агент литературу не подбирает: раздел пуст и помечен для методиста.", "status": "missing"})
+    items = by_number[4]["details"]["items"]
+    sources = [{"id": f"src-{n}", "title": it["title"], "status": it["status"],
+                "note": it.get("note") or "Агент не подтверждает акты: проверьте по первоисточнику."} for n, it in enumerate(items, 1)]
+    if not any(it.get("kind") in ("web", "book") for it in items):
+        sources.append({"id": "src-lit", "title": "Литература и интернет-ресурсы",
+                        "note": "Литература не подобрана: раздел пуст и помечен для методиста.", "status": "missing"})
     cover = kit.get("coverage", {})
     covered = sum(1 for o in sk.outcomes if cover.get(o.id, 0) >= 2)
     sections = by_number[2]["details"]["sections"]
@@ -414,6 +418,7 @@ class ProjectService(RegenerateMixin):
         if first:
             # сбой лекций не роняет комплект: ошибка видна у модуля, остальное сохраняется
             self._run_lectures(pid, sk, req, first)
+        self._add_extras(pid, client, sk, req, kit)
         run = self.store.read(pid, "run.json") or {}
         full = build_report(run, kit, self.store.read_lectures(pid), self.store.read_reference_texts(pid))
         self.store.write(pid, "report.json", full)
@@ -424,6 +429,20 @@ class ProjectService(RegenerateMixin):
             self._add_usage(p, client)
 
         self._update(pid, change)
+
+    def _add_extras(self, pid: str, client: LLMClient, sk: Skeleton, req: Request, kit: Dict[str, Any]) -> None:
+        """Рабочие программы модулей и литература. Сбой или остановка по времени не роняют комплект: раздел остаётся пустым для методиста."""
+        if not get_settings().extras_enabled:
+            return
+        try:
+            kit["workprograms"] = build_workprograms(client, sk, req, kit, self.store.read_lectures(pid))
+        except Exception:  # noqa: BLE001
+            pass
+        try:
+            kit["literature"] = build_literature(client, sk, req)
+        except Exception:  # noqa: BLE001
+            pass
+        self.store.write(pid, "assessment.json", kit)
 
     # --- лекции ---------------------------------------------------------------------------------
 

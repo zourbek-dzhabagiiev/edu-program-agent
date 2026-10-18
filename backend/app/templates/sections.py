@@ -14,7 +14,8 @@ def template_sections(template: str) -> List[Tuple[str, str, object]]:
 ALWAYS_FILLED = {"goal", "audience", "form", "volume", "outcomes", "plan", "thematic", "document"}
 
 
-def section_status(template: str, has_attestation_criteria: bool, lectures: str = "none") -> List[Dict[str, str]]:
+def section_status(template: str, has_attestation_criteria: bool, lectures: str = "none", has_workprograms: bool = False,
+                   has_literature: bool = False) -> List[Dict[str, str]]:
     """lectures: none, partial или full: готовы ли планы лекций для модулей с лекциями."""
     out = []
     for num, title, key in template_sections(template):
@@ -23,7 +24,9 @@ def section_status(template: str, has_attestation_criteria: bool, lectures: str 
         elif key == "attestation":
             status = "filled" if has_attestation_criteria else "partial"
         elif key == "methods":
-            status = {"full": "filled", "partial": "partial"}.get(lectures, "empty")
+            status = {"full": "filled", "partial": "partial"}.get(lectures, "partial" if has_workprograms else "empty")
+        elif key == "literature":
+            status = "partial" if has_literature else "empty"  # ссылки проверены кодом, но существование книг и содержание подтверждает методист
         elif key == "calendar":
             status = "partial"  # последовательность строится кодом, недели и даты задаёт методист
         elif key == "staff":

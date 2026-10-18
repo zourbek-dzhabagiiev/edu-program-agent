@@ -2,7 +2,7 @@ from app.config import Settings, get_settings
 
 
 def test_defaults_match_previous_values(monkeypatch):
-    for k in ("LLM_REVIEW_MODEL", "ASSESSMENT_WORKERS", "ASSESSMENT_ATTESTATION", "LLM_DAILY_LIMIT_RUB", "LLM_STOP_RATIO",
+    for k in ("LLM_REVIEW_MODEL", "ASSESSMENT_WORKERS", "ASSESSMENT_ATTESTATION", "ASSESSMENT_EXTRAS", "LLM_DAILY_LIMIT_RUB", "LLM_STOP_RATIO",
               "LLM_CACHE", "ACADEMIC_HOUR_MIN", "COPY_WARN", "COPY_ERROR", "LLM_TIMEOUT_S"):
         monkeypatch.delenv(k, raising=False)
     get_settings.cache_clear()
