@@ -12,6 +12,16 @@ from .catalog import ensure_allowed_base_url, ensure_allowed_model, gateway_sett
 from .errors import GatewayError
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Редирект не выполняется: ключ не должен уйти на адрес вне белого списка."""
+
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+_OPENER = urllib.request.build_opener(_NoRedirect)
+
+
 @dataclass
 class RawResponse:
     text: str
@@ -68,7 +78,7 @@ class CloudRuGatewayBackend:
         for attempt, delay in enumerate(list(delays) + [None]):
             req = urllib.request.Request(self.base_url + path, data=payload, headers=headers, method=method)
             try:
-                with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+                with _OPENER.open(req, timeout=self.timeout) as resp:
                     return json.loads(resp.read().decode("utf-8"))
             except urllib.error.HTTPError as e:
                 if not (e.code == 429 or 500 <= e.code <= 599):

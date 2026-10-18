@@ -36,7 +36,7 @@ def http_error(code):
 
 
 def make(monkeypatch, outcomes):
-    """Подменяет urlopen: каждый вызов берёт следующий исход (ответ или исключение)."""
+    """Подменяет открытие запроса: каждый вызов берёт следующий исход (ответ или исключение)."""
     sent = []
 
     def fake_urlopen(req, timeout=None):
@@ -46,7 +46,7 @@ def make(monkeypatch, outcomes):
             raise item
         return FakeResp(item)
 
-    monkeypatch.setattr("urllib.request.urlopen", fake_urlopen)
+    monkeypatch.setattr("app.llm.backends._OPENER.open", fake_urlopen)
     b = CloudRuGatewayBackend(URL, "key")
     b.retry_delays = (0, 0, 0)
     return b, sent
@@ -158,3 +158,11 @@ def test_client_rejects_forbidden_model_before_backend_and_budget(tmp_path):
     with pytest.raises(ForbiddenProvider):
         client.complete([{"role": "user", "content": "q"}], step="t", model="gpt-4o")
     assert backend.calls == [] and budget.spent() == 0
+
+
+def test_redirect_is_not_followed():
+    import urllib.request
+    from app.llm.backends import _NoRedirect
+
+    req = urllib.request.Request("https://llm-gateway.example.com/x", headers={"Authorization": "Bearer k"})
+    assert _NoRedirect().redirect_request(req, None, 302, "Found", {}, "https://evil.example.com/") is None
