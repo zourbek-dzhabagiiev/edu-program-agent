@@ -1,7 +1,7 @@
 """Проверка на настоящем шлюзе Cloud.ru: запускает tests/live и пишет examples/live_check.json (~3 ₽).
 
 На ВМ:  .venv/bin/python scripts/live_check.py && cat examples/live_check.json
-Ключ в файл не попадает. Нужны адрес и ключ шлюза в окружении (LLM_* или OPENAI_*).
+Ключ в файл не попадает. Нужны адрес и ключ шлюза в окружении (LLM_BASE_URL и LLM_API_KEY).
 """
 import json
 import subprocess

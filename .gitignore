@@ -12,7 +12,6 @@ data/llm_cache/
 data/llm_budget.json
 data/projects/
 venv/
-ai.env
 logs/*.log
 data/try/
 !frontend/dist/

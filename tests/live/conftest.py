@@ -19,7 +19,7 @@ def require_gateway():
     try:
         gateway_settings()
     except GatewayError:
-        pytest.skip("Нет адреса и ключа шлюза (LLM_* или OPENAI_*)")
+        pytest.skip("Нет адреса и ключа шлюза (LLM_BASE_URL и LLM_API_KEY)")
 
 
 def pytest_sessionfinish(session, exitstatus):

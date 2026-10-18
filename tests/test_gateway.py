@@ -124,7 +124,7 @@ def test_allowed_urls(url):
 @pytest.mark.parametrize(
     "url",
     [
-        "https://api.openai.com/v1",
+        "https://api.example.com/v1",
         "https://api.anthropic.com",
         "https://generativelanguage.googleapis.com",
         "http://llm-gateway.example.com",
@@ -139,15 +139,14 @@ def test_forbidden_urls(url):
         CloudRuGatewayBackend(url, "key")
 
 
-def test_settings_prefer_llm_then_openai(monkeypatch):
-    for k in ("LLM_BASE_URL", "LLM_API_KEY", "OPENAI_BASE_URL", "OPENAI_API_KEY"):
+def test_settings_read_llm_variables_only(monkeypatch):
+    for k in ("LLM_BASE_URL", "LLM_API_KEY"):
         monkeypatch.delenv(k, raising=False)
     with pytest.raises(GatewayError):
         gateway_settings()
-    monkeypatch.setenv("OPENAI_BASE_URL", "https://a")
-    monkeypatch.setenv("OPENAI_API_KEY", "k1")
-    assert gateway_settings() == ("https://a", "k1")
     monkeypatch.setenv("LLM_BASE_URL", "https://b")
+    with pytest.raises(GatewayError):
+        gateway_settings()
     monkeypatch.setenv("LLM_API_KEY", "k2")
     assert gateway_settings() == ("https://b", "k2")
 

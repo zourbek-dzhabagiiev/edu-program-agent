@@ -8,7 +8,7 @@ After=network.target
 [Service]
 User=team-project
 WorkingDirectory=/home/team-project/project
-EnvironmentFile=/etc/agent/ai.env
+EnvironmentFile=/home/team-project/project/.env
 Environment=PYTHONPATH=backend
 ExecStart=/home/team-project/project/.venv/bin/python -m uvicorn app.api.app:app --host 0.0.0.0 --port 8000
 Restart=on-failure

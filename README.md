@@ -123,7 +123,7 @@ python3 -m venv .venv
 .venv/bin/python -m pytest -q
 ```
 
-Сервис (нужны `LLM_BASE_URL` и `LLM_API_KEY`; на ВМ организаторы задали те же значения под именами `OPENAI_BASE_URL` и `OPENAI_API_KEY`, они читаются как запасные, а адрес всё равно проверяется на принадлежность Cloud.ru):
+Сервис (нужны `LLM_BASE_URL` и `LLM_API_KEY` в окружении или в файле `.env`, адрес проверяется на принадлежность Cloud.ru):
 
 ```
 scripts/run_server.sh        # порт 8000 в этом окне

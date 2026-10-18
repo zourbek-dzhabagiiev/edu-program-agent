@@ -57,13 +57,9 @@ def ensure_allowed_base_url(url: str) -> None:
 
 
 def gateway_settings() -> Tuple[str, str]:
-    """Адрес и ключ шлюза Cloud.ru.
-
-    Имена OPENAI_* заданы организаторами хакатона для шлюза Cloud.ru. Запросы в OpenAI не отправляются:
-    адрес проверяет ensure_allowed_base_url.
-    """
-    base_url = os.environ.get("LLM_BASE_URL") or os.environ.get("OPENAI_BASE_URL")
-    api_key = os.environ.get("LLM_API_KEY") or os.environ.get("OPENAI_API_KEY")
+    """Адрес и ключ шлюза Cloud.ru из LLM_BASE_URL и LLM_API_KEY."""
+    base_url = os.environ.get("LLM_BASE_URL")
+    api_key = os.environ.get("LLM_API_KEY")
     if not base_url or not api_key:
         raise GatewayError("Не заданы адрес и ключ шлюза: нужны LLM_BASE_URL и LLM_API_KEY")
     return base_url, api_key
