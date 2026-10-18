@@ -5,8 +5,8 @@ import binascii
 import json
 import logging
 import re
-import threading
 import uuid
+from contextlib import nullcontext
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
@@ -105,8 +105,6 @@ def create_app(
 ) -> FastAPI:
     data_dir = data_dir or get_settings().data_dir
     store = ProjectStore(data_dir / "projects")
-    running: set = set()
-    running_lock = threading.Lock()
     app = FastAPI(title="Агент образовательных программ")
 
     if client_factory is None:
@@ -244,6 +242,10 @@ def create_app(
         if not body.text.strip():
             raise HTTPException(status_code=422, detail="Пустой запрос")
         refs = parse_references(body.references)
+        with service.heavy_slot() if body.assessment else nullcontext():
+            return run_full(body, refs)
+
+    def run_full(body: RunRequest, refs: list):
         project_id = store.new_id()
         client = make_client(project_id)
         st = get_settings()
@@ -371,20 +373,19 @@ def create_app(
         run_data = json.loads(run_path.read_text(encoding="utf-8"))
         if not run_data.get("skeleton"):
             raise HTTPException(status_code=409, detail="В проекте нет каркаса")
-        with running_lock:
-            if project_id in running:
-                raise HTTPException(status_code=409, detail="Тесты и задания уже создаются, дождитесь окончания")
-            running.add(project_id)
+        key = f"{project_id}#assessment"
+        if not service.claim(key):
+            raise HTTPException(status_code=409, detail="Тесты и задания уже создаются, дождитесь окончания")
         try:
-            client = make_client(project_id)
-            client.deadline = Deadline(get_settings().step_timeout_kit, "Создание тестов и заданий")
-            kit = run_assessment(project_id, run_data, client)
+            with service.heavy_slot():
+                client = make_client(project_id)
+                client.deadline = Deadline(get_settings().step_timeout_kit, "Создание тестов и заданий")
+                kit = run_assessment(project_id, run_data, client)
             if kit.get("timedOut"):
                 return fail(504, "step_timeout", client.deadline.message(), partial=kit)
             return kit
         finally:
-            with running_lock:
-                running.discard(project_id)
+            service.release(key)
 
     dist = static_dir if static_dir is not None else ROOT / "frontend" / "dist"
     if dist.is_dir():

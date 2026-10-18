@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parents[2]
 class Settings:
     review_mode: str = "reasoning"
     assessment_workers: int = 3
+    max_heavy_steps: int = 2
     attestation_enabled: bool = True
     daily_limit_rub: float = 100.0
     stop_ratio: float = 0.8
@@ -41,6 +42,7 @@ def get_settings() -> Settings:
     return Settings(
         review_mode=os.environ.get("LLM_REVIEW_MODEL", "reasoning"),
         assessment_workers=max(1, int(os.environ.get("ASSESSMENT_WORKERS", "3"))),
+        max_heavy_steps=max(1, int(os.environ.get("MAX_HEAVY_STEPS", "2"))),
         attestation_enabled=os.environ.get("ASSESSMENT_ATTESTATION", "1") != "0",
         daily_limit_rub=float(os.environ.get("LLM_DAILY_LIMIT_RUB", "100")),
         stop_ratio=float(os.environ.get("LLM_STOP_RATIO", "0.8")),

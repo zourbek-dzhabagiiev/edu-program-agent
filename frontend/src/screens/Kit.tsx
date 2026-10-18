@@ -91,14 +91,14 @@ function LecturesCard({ project, reload }: { project: Project; reload: () => voi
                 <span className="rows__text">
                   <span className="t-strong">{m.title}</span>
                   <span className="t-caption t-secondary">
-                    {st?.status === 'running' && 'Агент составляет планы лекций и слайды…'}
+                    {st?.status === 'running' && (st.queued ? 'В очереди: другой комплект уже собирается' : 'Агент составляет планы лекций и слайды…')}
                     {st?.status === 'done' && `${st.topics} лекций, ${st.slides} слайдов${st.ok ? '' : `. Есть замечания проверки: ${st.error}`}`}
                     {st?.status === 'error' && `Не создано: ${st.error}`}
                     {!st && 'Не создано'}
                   </span>
                 </span>
                 {st?.status === 'running' ? (
-                  <Badge state="running">Создаются</Badge>
+                  <Badge state="running">{st.queued ? 'В очереди' : 'Создаются'}</Badge>
                 ) : st?.status === 'done' ? (
                   <Badge state={st.ok ? 'done' : 'decision'}>{st.ok ? 'Готово' : 'Проверьте'}</Badge>
                 ) : (
@@ -150,6 +150,7 @@ export function KitScreen({ project, reload }: { project: Project; reload: () =>
     return (
       <RunningPanel
         title="Комплект"
+        queued={project.queued}
         lines={
           api.demo
             ? ['Рабочие программы модулей', 'Тесты с ключами', 'Задания семинаров с критериями', 'Планы лекций и литература']

@@ -6,6 +6,8 @@ import uuid
 from pathlib import Path
 from typing import Any
 
+from .files import atomic_write_json
+
 
 class ProjectStore:
     def __init__(self, root: Path):
@@ -20,10 +22,7 @@ class ProjectStore:
         return d
 
     def write(self, project_id: str, name: str, data: Any) -> None:
-        path = self.dir(project_id) / name
-        tmp = path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
-        tmp.replace(path)
+        atomic_write_json(self.dir(project_id) / name, data)
 
     def read(self, project_id: str, name: str) -> Any:
         path = self.root / project_id / name

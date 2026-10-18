@@ -158,6 +158,8 @@ export interface LectureState {
   status: 'running' | 'done' | 'error';
   /** Проверка прошла без замечаний; при false лекции созданы, но в error сказано, что исправить. */
   ok?: boolean;
+  /** Ждёт своей очереди: другой тяжёлый шаг уже выполняется. */
+  queued?: boolean;
   topics?: number;
   slides?: number;
   error?: string | null;
@@ -223,6 +225,8 @@ export interface Project {
   stage: StepId;
   /** Шаг выполняется моделью или кодом; в это время runningUntil и nextStage заданы. */
   running: boolean;
+  /** Шаг ждёт в очереди: другой комплект уже собирается. */
+  queued?: boolean;
   runningUntil: number;
   nextStage: StepId | null;
   report: Report | null;

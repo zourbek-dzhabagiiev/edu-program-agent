@@ -6,7 +6,8 @@ from __future__ import annotations
 import re
 import threading
 import time
-from typing import Any, Callable, Dict, List, Optional
+from contextlib import contextmanager
+from typing import Any, Callable, Dict, Iterator, List, Optional
 
 from app.ingest import MAX_FILES, Reference
 from app.config import get_settings
@@ -71,6 +72,7 @@ class ProjectService:
         self._locks: Dict[str, threading.RLock] = {}
         self._guard = threading.Lock()
         self._active: set = set()
+        self._heavy = threading.BoundedSemaphore(get_settings().max_heavy_steps)
         if background:
             threading.Thread(target=self._watchdog, daemon=True).start()
 
@@ -98,6 +100,53 @@ class ProjectService:
                     self._lecture_state(pid, module_id, {"status": "error", "error": "Лекции не уложились во время и остановлены. Создайте их ещё раз."})
             elif p.get("running") and p.get("deadline") and now > p["deadline"] + grace:
                 self._fail(pid, "Шаг не уложился во время и остановлен. Готовая часть сохранена, можно повторить.")
+
+    def claim(self, key: str) -> bool:
+        """Помечает работу как идущую; False, если с таким ключом уже что-то выполняется."""
+        pid = key.partition("#")[0].partition(":")[0]
+        with self._lock(pid):
+            if key in self._active:
+                return False
+            self._active.add(key)
+            return True
+
+    def release(self, key: str) -> None:
+        self._active.discard(key)
+
+    @contextmanager
+    def heavy_slot(self, pid: Optional[str] = None, module_id: Optional[str] = None, timeout: float = 0) -> Iterator[None]:
+        """Не больше MAX_HEAVY_STEPS тяжёлых шагов сразу. Ожидающий шаг виден как queued, срок отсчитывается с выхода из очереди."""
+        waited = not self._heavy.acquire(blocking=False)
+        if waited:
+            self._mark_queued(pid, module_id, True, 0)
+            self._heavy.acquire()
+            self._mark_queued(pid, module_id, False, timeout)
+        try:
+            yield
+        finally:
+            self._heavy.release()
+
+    def _mark_queued(self, pid: Optional[str], module_id: Optional[str], queued: bool, timeout: float) -> None:
+        if not pid:
+            return
+        now = time.time()
+
+        def change(p: Dict[str, Any]) -> None:
+            if module_id:
+                st = (p.get("lectures") or {}).get(module_id)
+                if st is not None:
+                    st["queued"] = queued
+                    if not queued and timeout:
+                        st["deadline"] = int((now + timeout) * 1000)
+                return
+            p["queued"] = queued
+            if not queued and timeout and p.get("running"):
+                p["startedAt"], p["deadline"] = int(now * 1000), int((now + timeout) * 1000)
+
+        try:
+            self._update(pid, change)
+        except ProjectError:
+            pass
 
     def _lock(self, pid: str) -> threading.RLock:
         with self._guard:
@@ -142,6 +191,7 @@ class ProjectService:
     def _fail(self, pid: str, message: str) -> None:
         def change(p: Dict[str, Any]) -> None:
             p["running"], p["nextStage"], p["runningUntil"], p["error"] = False, None, 0, message
+            p["queued"] = False
 
         self._update(pid, change)
 
@@ -338,6 +388,10 @@ class ProjectService:
         return st.step_timeout_kit + st.step_timeout_lectures
 
     def _do_kit(self, pid: str, sk: Skeleton) -> None:
+        with self.heavy_slot(pid, timeout=self._kit_timeout()):
+            self._do_kit_slot(pid, sk)
+
+    def _do_kit_slot(self, pid: str, sk: Skeleton) -> None:
         client = self.make_client(pid, "usage_kit")
         deadline = self._armed(client, get_settings().step_timeout_kit, "Создание тестов и заданий")
         req = Request.from_dict(self.store.read(pid, "request.json") or {})
@@ -356,7 +410,7 @@ class ProjectService:
 
         def change(p: Dict[str, Any]) -> None:
             p["report"] = frontend_report(full, kit, sk, req.template or "dpp_pk")
-            p.update({"stage": "check", "running": False, "nextStage": None, "runningUntil": 0})
+            p.update({"stage": "check", "running": False, "queued": False, "nextStage": None, "runningUntil": 0})
             self._add_usage(p, client)
 
         self._update(pid, change)
@@ -412,17 +466,16 @@ class ProjectService:
         if not lecture_topics(sk, module_id):
             raise ProjectError(422, "В темах этого модуля нет лекционных часов, планы лекций не нужны")
         key = f"{pid}:{module_id}"
-        with self._guard:
-            if key in self._active:
-                raise ProjectError(409, "Лекции этого модуля уже создаются, дождитесь окончания")
-            self._active.add(key)
+        if not self.claim(key):
+            raise ProjectError(409, "Лекции этого модуля уже создаются, дождитесь окончания")
         req = Request.from_dict(self.store.read(pid, "request.json") or {})
         self._lecture_state(pid, module_id, {"status": "running", "error": None,
                                              "deadline": int((time.time() + get_settings().step_timeout_lectures) * 1000)})
 
         def job() -> None:
             try:
-                self._run_lectures(pid, sk, req, module_id)
+                with self.heavy_slot(pid, module_id, get_settings().step_timeout_lectures):
+                    self._run_lectures(pid, sk, req, module_id)
                 self._refresh_report(pid, sk, req)
             except Exception as e:  # noqa: BLE001
                 self._lecture_state(pid, module_id, {"status": "error", "error": f"Шаг не выполнен: {e!r}"})

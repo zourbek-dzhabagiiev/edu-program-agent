@@ -145,15 +145,15 @@ export function ProjectShell({
   );
 }
 
-export function RunningPanel({ title, lines }: { title: string; lines: string[] }) {
+export function RunningPanel({ title, lines, queued }: { title: string; lines: string[]; queued?: boolean }) {
   return (
     <section className="col">
       <div className="head">
         <h1 className="t-h2">{title}</h1>
-        <Badge state="running">Выполняется</Badge>
+        <Badge state="running">{queued ? 'В очереди' : 'Выполняется'}</Badge>
       </div>
       <div className="card" role="status" aria-live="polite">
-        <p className="t-title">Агент работает</p>
+        <p className="t-title">{queued ? 'В очереди: другой комплект уже собирается' : 'Агент работает'}</p>
         <ul className="running-list">
           {lines.map((l) => (
             <li key={l}>
