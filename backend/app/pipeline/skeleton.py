@@ -7,6 +7,7 @@ from typing import List, Optional
 from app.config import get_settings
 from app.llm import LLMClient, parse_json
 from app.models import Request, Skeleton
+from app.provenance import stamp_skeleton
 from app.skills.loader import load_skill
 from app.validators import Checks, check_skeleton, error_messages
 
@@ -232,6 +233,8 @@ def build_skeleton(client: LLMClient, request: Request, max_attempts: int = 3) -
     if not res.ok and res.value is not None:
         res.notes = rebalance(res.value, request)
         res.errors = validate(res.value)
+    if res.value is not None:
+        stamp_skeleton(res.value, request)
     return res
 
 

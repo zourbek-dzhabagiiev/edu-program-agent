@@ -19,6 +19,7 @@ from app.pipeline.lectures import build_lectures, lecture_topics
 from app.pipeline.intake import apply_answers, build_questions, parse_request
 from app.pipeline.run import DEFAULTS, references_meta
 from app.pipeline.skeleton import build_skeleton
+from app.provenance import apply_methodist_edits
 from app.storage.projects import ProjectStore
 from app.validators import check_skeleton, errors_of
 from app.validators.report import build_report
@@ -360,6 +361,8 @@ class ProjectService:
             sk = Skeleton.from_dict(skeleton)
         except (KeyError, TypeError, ValueError, AttributeError) as e:
             raise ProjectError(422, f"Неверная структура каркаса: {e!r}")
+        if p.get("skeleton"):
+            apply_methodist_edits(Skeleton.from_dict(p["skeleton"]), sk)
         self.store.write(pid, "skeleton.json", sk.to_dict())
         run = self.store.read(pid, "run.json") or {}
         run["skeleton"] = sk.to_dict()

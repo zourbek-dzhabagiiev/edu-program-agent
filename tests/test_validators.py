@@ -75,7 +75,9 @@ def test_duplicate_outcome_ids():
 
 def test_roundtrip_and_api_shape():
     d = base()
-    assert Skeleton.from_dict(d).to_dict() == d
+    once = Skeleton.from_dict(d).to_dict()
+    assert once["goal"] == d["goal"] and once["modules"][0]["topics"][0]["hours"] == d["modules"][0]["topics"][0]["hours"]
+    assert Skeleton.from_dict(once).to_dict() == once and once["goalProvenance"] == "model"
     out = check_skeleton(Skeleton.from_dict(d), 14).to_dict()
     assert out["totals"]["modules"] == {"m1": 12} and out["coverage"] == {"covered": 2, "total": 2}
 

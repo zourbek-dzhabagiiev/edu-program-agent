@@ -27,10 +27,22 @@ export const TEMPLATE_FULL_NAMES: Record<TemplateId, string> = {
 
 export type OutcomeKind = 'knowledge' | 'ability' | 'skill';
 
+/** Кто создал элемент и чем он проверен: от этого зависит, сколько доверия он заслуживает. */
+export type Provenance = 'code' | 'model' | 'model_reviewed' | 'methodist' | 'reference';
+
+export const PROVENANCE_LABELS: Record<Provenance, string> = {
+  code: 'Посчитано автоматически',
+  model: 'Предложено агентом, проверено правилами',
+  model_reviewed: 'Ключ подтверждён второй проверкой',
+  methodist: 'Изменено вами',
+  reference: 'Из ваших материалов',
+};
+
 export interface Outcome {
   id: string;
   kind: OutcomeKind;
   text: string;
+  provenance?: Provenance;
 }
 
 export interface Hours {
@@ -46,6 +58,8 @@ export interface Topic {
   title: string;
   hours: Hours;
   outcomeIds: string[];
+  provenance?: Provenance;
+  hoursProvenance?: Provenance;
 }
 
 export interface Module {
@@ -53,13 +67,15 @@ export interface Module {
   title: string;
   plannedHours: number;
   topics: Topic[];
+  provenance?: Provenance;
 }
 
 export interface Skeleton {
   goal: string;
   outcomes: Outcome[];
   modules: Module[];
-  attestation: { form: string; hours: number };
+  attestation: { form: string; hours: number; provenance?: Provenance };
+  goalProvenance?: Provenance;
 }
 
 export interface Params {
@@ -141,6 +157,10 @@ export type RequirementStatus = 'done' | 'partial' | 'todo' | 'not_done' | 'manu
 
 export interface FullReport {
   verdict: CheckStatus;
+  /** Сводка пунктов автопроверки (считает код). */
+  summary?: { total: number; ok: number; todo: number; warn: number; error: number };
+  /** Что методист подтверждает сам: ключи, акты, реквизиты, литература. */
+  toConfirm?: { kind: string; text: string; items: string[] }[];
   requirements?: { text: string; status: RequirementStatus; note: string }[];
   checklist: ChecklistItem[];
   assumptions: { field: string; question: string; value: string; note: string }[];

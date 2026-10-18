@@ -4,7 +4,7 @@ import { api } from '../api';
 import type { Checks, Hours, HoursField, Issue, Module, Outcome, OutcomeKind, Project, Skeleton } from '../domain/types';
 import { checkSkeleton, errorsOf, rowTotal } from '../domain/validators';
 import { STEPS } from '../domain/types';
-import { Badge, Button, Dialog, Field, Note } from '../ui/kit';
+import { AutoCheckBanner, Badge, Button, Dialog, Field, Note, TrustBadge } from '../ui/kit';
 import { Icon } from '../ui/Icon';
 import { go } from '../hooks/useRoute';
 import { RunningPanel } from './Layout';
@@ -104,6 +104,24 @@ function OutcomePicker({
   );
 }
 
+/** Подтягивает с сервера только метки происхождения, чтобы не затереть текст, который методист печатает прямо сейчас. */
+function withProvenance(local: Skeleton, server: Skeleton): Skeleton {
+  const outcomes = new Map(server.outcomes.map((o) => [o.id, o.provenance]));
+  const topics = new Map(server.modules.flatMap((m) => m.topics.map((t) => [t.id, t] as const)));
+  const modules = new Map(server.modules.map((m) => [m.id, m.provenance]));
+  return {
+    ...local,
+    goalProvenance: server.goalProvenance,
+    attestation: { ...local.attestation, provenance: server.attestation.provenance },
+    outcomes: local.outcomes.map((o) => ({ ...o, provenance: outcomes.get(o.id) ?? o.provenance })),
+    modules: local.modules.map((m) => ({
+      ...m,
+      provenance: modules.get(m.id) ?? m.provenance,
+      topics: m.topics.map((t) => ({ ...t, provenance: topics.get(t.id)?.provenance ?? t.provenance, hoursProvenance: topics.get(t.id)?.hoursProvenance ?? t.hoursProvenance })),
+    })),
+  };
+}
+
 const sum = (m: Module, f: HoursField) => m.topics.reduce((s, t) => s + t.hours[f], 0);
 
 export function SkeletonScreen({ project, readOnly, reload }: { project: Project; readOnly: boolean; reload: () => void }) {
@@ -129,7 +147,10 @@ export function SkeletonScreen({ project, readOnly, reload }: { project: Project
 
   const change = (next: Skeleton) => {
     setSkel(next);
-    void api.patchSkeleton(project.id, next).then((r) => setChecks(r.checks));
+    void api.patchSkeleton(project.id, next).then((r) => {
+      setChecks(r.checks);
+      if (r.project.skeleton) setSkel((cur) => (cur ? withProvenance(cur, r.project.skeleton!) : cur));
+    });
   };
   const setTopic = (mid: string, tid: string, patch: Partial<{ title: string; hours: Hours; outcomeIds: string[] }>) =>
     change({
@@ -192,6 +213,10 @@ export function SkeletonScreen({ project, readOnly, reload }: { project: Project
   ) : (
     <Badge state="decision">Нужно ваше решение</Badge>
   );
+
+  const practiceFailed = !!project.constraints.minPracticeHours && !!practiceIssue;
+  const checkTotal = project.constraints.minPracticeHours ? 3 : 2;
+  const checkFailed = [hoursIssues.length > 0, practiceFailed, coverageIssues.length > 0].filter(Boolean).length;
 
   const issueNotes: ReactNode = (
     <>
@@ -261,6 +286,7 @@ export function SkeletonScreen({ project, readOnly, reload }: { project: Project
         <div className="card">
           <div className="card__head">
             <h2 className="t-title">Цель программы</h2>
+            <TrustBadge provenance={skel.goalProvenance} />
             {!readOnly && <Button onClick={() => setEditGoal(!editGoal)}>{editGoal ? 'Готово' : 'Изменить'}</Button>}
           </div>
           {editGoal ? (
@@ -273,6 +299,7 @@ export function SkeletonScreen({ project, readOnly, reload }: { project: Project
         <div className="card">
           <div className="card__head">
             <h2 className="t-title">Результаты обучения</h2>
+            <TrustBadge provenance={skel.outcomes.some((o) => o.provenance === 'methodist') ? 'methodist' : skel.outcomes[0]?.provenance} />
             <span className="t-caption t-muted">{skel.outcomes.length} результатов</span>
           </div>
           <div className="outcomes">
@@ -302,7 +329,7 @@ export function SkeletonScreen({ project, readOnly, reload }: { project: Project
         <div className={`card${hasErrors && !readOnly ? ' card--error' : ''}`} ref={planRef}>
           <div className="card__head">
             <h2 className="t-title">Учебно-тематический план</h2>
-            <span className="t-caption t-muted">Часы считает код</span>
+            <TrustBadge provenance="code" />
           </div>
 
           <div className="plan" role="table" aria-label="Учебно-тематический план">
@@ -431,7 +458,10 @@ export function SkeletonScreen({ project, readOnly, reload }: { project: Project
 
       <aside className="aside">
         <h2 className="t-title">Автопроверка</h2>
-        {issueNotes}
+        <AutoCheckBanner total={checkTotal} failed={checkFailed} targetId="skeleton-checks" />
+        <div id="skeleton-checks" className="aside__items">
+          {issueNotes}
+        </div>
         {!readOnly && (
           <div className="card approve">
             <h2 className="t-title">Утверждение</h2>

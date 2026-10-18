@@ -2,9 +2,10 @@ import { useState } from 'react';
 import { api } from '../api';
 import { scenarioById } from '../api/scenarios';
 import type { Project, SourceDecision } from '../domain/types';
-import { TEMPLATE_NAMES, pendingSources } from '../domain/types';
+import { PROVENANCE_LABELS, TEMPLATE_NAMES, pendingSources } from '../domain/types';
+import type { Provenance } from '../domain/types';
 import { checkSkeleton } from '../domain/validators';
-import { Badge, Button, Note } from '../ui/kit';
+import { AutoCheckBanner, Badge, Button, Note, TrustBadge } from '../ui/kit';
 import type { BadgeState } from '../ui/kit';
 import { go } from '../hooks/useRoute';
 
@@ -57,6 +58,10 @@ export function CheckScreen({ project, readOnly, reload }: { project: Project; r
     project.knownIssues.length === 0,
   ];
   const passed = passes.filter(Boolean).length;
+  const full = report.fullReport;
+  const bannerTotal = full?.summary?.total ?? passes.length;
+  const bannerFailed = full?.summary ? full.summary.total - full.summary.ok : passes.length - passed;
+  const toConfirm = full?.toConfirm ?? [];
 
   const decide = async (sourceId: string, decision: SourceDecision | null) => {
     await api.setSourceDecision(project.id, sourceId, decision);
@@ -80,10 +85,21 @@ export function CheckScreen({ project, readOnly, reload }: { project: Project; r
         <p className="t-secondary">
           Отчёт построен кодом по утверждённому каркасу и созданному содержанию. Часы и покрытие посчитаны без участия модели.
         </p>
+        <details className="legend">
+          <summary>Что значат метки</summary>
+          <ul>
+            {(Object.keys(PROVENANCE_LABELS) as Provenance[]).map((k) => (
+              <li key={k}>
+                <TrustBadge provenance={k} />
+              </li>
+            ))}
+          </ul>
+        </details>
 
         <div className="card">
           <div className="card__head">
             <h2 className="t-title">Часы</h2>
+            <TrustBadge provenance="code" />
             {hoursIssues.length === 0 ? <Badge state="done">Сходятся</Badge> : <Badge state="error">Не сходятся</Badge>}
           </div>
           <p className="t-secondary">
@@ -102,6 +118,7 @@ export function CheckScreen({ project, readOnly, reload }: { project: Project; r
         <div className="card">
           <div className="card__head">
             <h2 className="t-title">Покрытие результатов</h2>
+            <TrustBadge provenance="code" />
             {covIssues.length === 0 && report.assessmentCoverage.covered === report.assessmentCoverage.total ? (
               <Badge state="done">Полное</Badge>
             ) : (
@@ -274,6 +291,7 @@ export function CheckScreen({ project, readOnly, reload }: { project: Project; r
 
       <aside className="aside">
         <h2 className="t-title">Итог проверки</h2>
+        <AutoCheckBanner total={bannerTotal} failed={bannerFailed} targetId="check-confirm" />
         <Note kind={passed === passes.length ? 'ok' : 'info'} title={`Пройдено ${passed} из ${passes.length}`}>
           Часы, покрытие, полнота, источники и принятые ошибки.
         </Note>
@@ -281,6 +299,18 @@ export function CheckScreen({ project, readOnly, reload }: { project: Project; r
           <Note title="Источники ждут вашего решения">
             {badSources.length} из {report.sources.length} агент не смог подтвердить. Проверьте их сами, оставьте с пометкой или уберите. Если ничего не выбирать, в документе они останутся с пометкой «не подтверждён».
           </Note>
+        )}
+        {toConfirm.length > 0 && (
+          <div id="check-confirm" className="card">
+            <h2 className="t-title">Что подтвердить методисту</h2>
+            <ul className="rows">
+              {toConfirm.map((c) => (
+                <li key={c.kind} className="rows__item">
+                  <span className="t-secondary">{c.text}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
         )}
         {project.template && getNotes(project).map((n) => (
           <Note key={n} title="Что заметил агент">

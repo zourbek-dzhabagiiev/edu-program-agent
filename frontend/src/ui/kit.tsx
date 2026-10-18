@@ -8,7 +8,8 @@ import acrDesktop from '../assets/logo/acr-desktop.svg';
 import acrTablet from '../assets/logo/acr-tablet.svg';
 import acrEmblem from '../assets/logo/acr-emblem-mobile.svg';
 import type { IconName } from './Icon';
-import type { Executor, StepState } from '../domain/types';
+import { PROVENANCE_LABELS } from '../domain/types';
+import type { Executor, Provenance, StepState } from '../domain/types';
 
 const LOGO = {
   desktop: { giga: gigaDesktop, acr: acrDesktop },
@@ -63,6 +64,37 @@ export function Badge({ state, children, small }: { state: BadgeState; children:
       <Icon name={BADGE_ICON[state]} className={state === 'running' ? 'icon--spin' : ''} />
       {children}
     </span>
+  );
+}
+
+/* ---------- TrustBadge: откуда взят элемент и чем проверен ---------- */
+const TRUST_ICON: Record<Provenance, IconName> = {
+  code: 'Code',
+  model: 'RobotOutline',
+  model_reviewed: 'ShieldDoneOutline',
+  methodist: 'ProfileOutline',
+  reference: 'DocumentOutline',
+};
+
+export function TrustBadge({ provenance }: { provenance: Provenance | undefined }) {
+  if (!provenance) return null;
+  return (
+    <span className="trust">
+      <Icon name={TRUST_ICON[provenance]} />
+      {PROVENANCE_LABELS[provenance]}
+    </span>
+  );
+}
+
+/** Сводка автопроверки: зелёная галочка без заливки, если всё пройдено, иначе красная рамка. Нажатие ведёт к пунктам. */
+export function AutoCheckBanner({ total, failed, targetId }: { total: number; failed: number; targetId: string }) {
+  const ok = failed === 0;
+  const jump = () => document.getElementById(targetId)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  return (
+    <button type="button" className={`autocheck autocheck--${ok ? 'ok' : 'err'}`} onClick={jump}>
+      <Icon name={ok ? 'Done' : 'CloseCircleOutline'} />
+      {ok ? `Автопроверка: все ${total} пунктов пройдены` : `Автопроверка: ${failed} ${failed === 1 ? 'замечание' : failed < 5 ? 'замечания' : 'замечаний'}`}
+    </button>
   );
 }
 

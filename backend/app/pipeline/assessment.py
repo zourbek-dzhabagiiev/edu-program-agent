@@ -11,6 +11,7 @@ from typing import Any, Dict, List, Optional
 from app.config import get_settings
 from app.llm import PRO, REASONING, LLMClient, LLMError, StepStopped, StepTimeout, parse_json
 from app.models import Module, Request, Skeleton
+from app.provenance import stamp_kit
 from app.skills.loader import load_skill
 from app.validators.assessment import check_module_assessment, missing_items, outcome_coverage, well_formed_question
 
@@ -439,4 +440,5 @@ def build_assessment(client: LLMClient, sk: Skeleton, request: Request) -> Dict[
         "finalTest": kit["finalTest"],
     }
     kit["ok"] = not kit["uncovered"] and not any(m["errors"] for m in modules)
+    stamp_kit(kit)
     return kit

@@ -71,6 +71,36 @@ def _originality_item(sk: Skeleton, kit: Optional[Dict[str, Any]], lectures: Opt
     return _item(9, "Нет дословного копирования материалов методиста", res["status"], res["message"], details)
 
 
+def _summary(checklist: List[Dict[str, Any]]) -> Dict[str, int]:
+    counts = {s: sum(1 for i in checklist if i["status"] == s) for s in ("ok", "todo", "warn", "error")}
+    return {"total": len(checklist), **counts}
+
+
+def _to_confirm(kit: Optional[Dict[str, Any]], refs: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Что методист должен подтвердить сам: сомнения в ключах, акты и профстандарты, реквизиты, литература."""
+    out: List[Dict[str, Any]] = []
+    if kit:
+        doubts = [q["id"] for m in kit.get("modules", []) for q in m.get("questions", []) if q.get("review")]
+        quarantined = [q["id"] for m in kit.get("modules", []) for q in m.get("quarantined", [])]
+        unreviewed = [m["moduleId"] for m in kit.get("modules", []) if m.get("questions") and not m.get("reviewed", False)]
+        if doubts:
+            out.append({"kind": "keys", "text": f"Проверьте ключи вопросов с сомнением: {len(doubts)}.", "items": doubts})
+        if quarantined:
+            out.append({"kind": "quarantined", "text": f"Вопросы, исключённые из комплекта из-за сомнения в ключе: {len(quarantined)}. "
+                        "Верните их, только проверив сами.", "items": quarantined})
+        if unreviewed:
+            out.append({"kind": "unreviewed", "text": "Ключи модулей без второй проверки подтвердите сами: " + ", ".join(unreviewed) + ".",
+                        "items": unreviewed})
+        if kit.get("attestation"):
+            out.append({"kind": "threshold", "text": "Задайте порог зачёта: агент его не придумывает.", "items": []})
+    if refs:
+        out.append({"kind": "sources", "text": f"Проверьте по первоисточнику акты и профстандарты: {len(refs)} (все помечены «не подтверждён»).",
+                    "items": [r["title"] for r in refs]})
+    out.append({"kind": "requisites", "text": "Впишите реквизиты приказа, ФИО преподавателей и подписи: агент их не заполняет.", "items": []})
+    out.append({"kind": "literature", "text": "Добавьте литературу и проверьте, что каждый источник существует.", "items": []})
+    return out
+
+
 def build_report(run: Dict[str, Any], kit: Optional[Dict[str, Any]], lectures: Optional[List[Dict[str, Any]]] = None,
                  reference_texts: Optional[List[str]] = None) -> Dict[str, Any]:
     sk = Skeleton.from_dict(run["skeleton"])
@@ -152,6 +182,8 @@ def build_report(run: Dict[str, Any], kit: Optional[Dict[str, Any]], lectures: O
     worst = max(checklist, key=lambda i: STATUS_ORDER[i["status"]])["status"]
     return {
         "verdict": worst,
+        "summary": _summary(checklist),
+        "toConfirm": _to_confirm(kit, refs),
         "checklist": checklist,
         "requirements": requirement_status(req, kit, cover),
         "assumptions": run.get("assumptions", []),

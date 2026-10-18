@@ -13,8 +13,10 @@ from docx.shared import Pt
 from app.models import Request, Skeleton
 from app.pipeline.extras import calendar_rows, final_test_questions, requirement_status
 from app.pipeline.lectures import lectures_coverage
+from app.provenance import LABELS
 from app.templates.registry import get_template
 from app.templates.sections import template_sections
+from app.validators.report import build_report
 
 KIND_TITLES = {"knowledge": "Знания", "ability": "Умения", "skill": "Навыки"}
 EMPTY = "____________"
@@ -221,8 +223,27 @@ def _section_body(doc, key, sk: Skeleton, req: Request, template: str, kit: Opti
     return True
 
 
+STATUS_TEXT = {"ok": "пройден", "todo": "не выполнен", "warn": "есть замечания", "error": "ошибка"}
+
+
+def _report_appendix(doc, report: Dict[str, Any]) -> None:
+    doc.add_heading("Приложение. Отчёт автопроверки", level=2)
+    s = report["summary"]
+    doc.add_paragraph(f"Пунктов проверки: {s['total']}. Пройдено: {s['ok']}. С замечаниями: {s['warn'] + s['todo']}. С ошибками: {s['error']}.")
+    _table(doc, ["Пункт", "Статус", "Пояснение"],
+           [[f"{i['number']}. {i['title']}", STATUS_TEXT.get(i["status"], i["status"]), i["message"]] for i in report["checklist"]])
+    doc.add_paragraph().add_run("Уровни доверия").bold = True
+    for text in LABELS.values():
+        doc.add_paragraph(text, style="List Bullet")
+    doc.add_paragraph("Часы, минуты, баллы и покрытие результатов считает программа. Формулировки, вопросы и задания предлагает ИИ-агент, "
+                      "проверяют их правила программы; ключи вопросов окончательно подтверждает методист.")
+    doc.add_paragraph().add_run("Что подтвердить методисту").bold = True
+    for c in report["toConfirm"]:
+        doc.add_paragraph(c["text"], style="List Bullet")
+
+
 def build_docx(sk: Skeleton, req: Request, kit: Optional[Dict[str, Any]] = None,
-               lectures: Optional[List[Dict[str, Any]]] = None) -> bytes:
+               lectures: Optional[List[Dict[str, Any]]] = None, report: Optional[Dict[str, Any]] = None) -> bytes:
     template = req.template or "dpp_pk"
     sections = template_sections(template)
     doc = Document()
@@ -239,7 +260,7 @@ def build_docx(sk: Skeleton, req: Request, kit: Optional[Dict[str, Any]] = None,
         doc.add_paragraph("УТВЕРЖДЕНО")
         doc.add_paragraph(f"Приказ № {EMPTY} от {EMPTY}")
         doc.add_paragraph(f"Руководитель: {EMPTY}  подпись: {EMPTY}")
-    p = doc.add_paragraph("Черновик, подготовленный ИИ-агентом. Требует проверки и утверждения методистом.")
+    p = doc.add_paragraph("Черновик, подготовленный агентом. Требует утверждения методистом.")
     p.runs[0].italic = True
 
     missing: List[str] = []
@@ -266,10 +287,15 @@ def build_docx(sk: Skeleton, req: Request, kit: Optional[Dict[str, Any]] = None,
         for m in missing:
             doc.add_paragraph(m, style="List Bullet")
 
+    if report:
+        _report_appendix(doc, report)
+
     buf = BytesIO()
     doc.save(buf)
     return buf.getvalue()
 
 
-def build_from_run(run: Dict[str, Any], kit: Optional[Dict[str, Any]] = None, lectures: Optional[List[Dict[str, Any]]] = None) -> bytes:
-    return build_docx(Skeleton.from_dict(run["skeleton"]), Request.from_dict(run["request"]), kit, lectures)
+def build_from_run(run: Dict[str, Any], kit: Optional[Dict[str, Any]] = None, lectures: Optional[List[Dict[str, Any]]] = None,
+                   reference_texts: Optional[List[str]] = None) -> bytes:
+    report = build_report(run, kit, lectures, reference_texts)
+    return build_docx(Skeleton.from_dict(run["skeleton"]), Request.from_dict(run["request"]), kit, lectures, report)

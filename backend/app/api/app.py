@@ -325,7 +325,7 @@ def create_app(
         kit_path = store.root / project_id / "assessment.json"
         kit = json.loads(kit_path.read_text(encoding="utf-8")) if kit_path.is_file() else None
         return Response(
-            content=build_from_run(run_data, kit, store.read_lectures(project_id)),
+            content=build_from_run(run_data, kit, store.read_lectures(project_id), store.read_reference_texts(project_id)),
             media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
             headers={"Content-Disposition": f'attachment; filename="program-{project_id}.docx"'},
         )
