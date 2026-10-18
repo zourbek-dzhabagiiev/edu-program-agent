@@ -5,7 +5,8 @@ import pytest
 
 from app.config import get_settings
 from app.export.docx import build_docx
-from app.llm import FakeBackend, LLMClient
+from app.llm import LLMClient
+from fakes import FakeBackend
 from app.pipeline.literature import build_literature
 from app.pipeline.workprogram import assemble_module, build_workprograms
 from app.validators import sources

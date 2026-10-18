@@ -4,7 +4,8 @@ from io import BytesIO
 from pptx import Presentation
 
 from app.export.pptx import build_pptx
-from app.llm import FakeBackend, LLMClient
+from app.llm import LLMClient
+from fakes import FakeBackend
 from app.pipeline.lectures import build_lectures, lecture_topics, slides_for
 from app.pipeline.skeleton import apportion
 from app.validators.lectures import check_lectures

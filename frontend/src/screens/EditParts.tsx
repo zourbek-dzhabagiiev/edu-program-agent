@@ -45,7 +45,7 @@ export function EditPartsCard({ project, reload }: { project: Project; reload: (
   }, [project.id, editsKey, regen?.status]);
 
   const rows = rowsOf(project, kit);
-  if (api.demo || rows.length === 0) return null;
+  if (rows.length === 0) return null;
   const lastEdit = (t: PartTarget) => [...(project.edits ?? [])].reverse().find((e) => same(t, e));
 
   const send = async () => {

@@ -1,6 +1,7 @@
 import json
 
-from app.llm import FakeBackend, LLMClient
+from app.llm import LLMClient
+from fakes import FakeBackend
 from app.models import Request
 from app.pipeline.intake import apply_answers, build_questions, parse_request, select_template
 from app.pipeline.skeleton import build_skeleton, final_checks

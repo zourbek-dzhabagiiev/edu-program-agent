@@ -1,7 +1,8 @@
 import json
 from xml.etree import ElementTree as ET
 
-from app.llm import FakeBackend, LLMClient
+from app.llm import LLMClient
+from fakes import FakeBackend
 from app.models import Request
 from app.pipeline.assessment import build_assessment
 from app.pipeline.skeleton import build_skeleton

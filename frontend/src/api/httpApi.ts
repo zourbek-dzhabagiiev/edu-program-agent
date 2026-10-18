@@ -43,7 +43,6 @@ const json = async <T>(method: string, path: string, body?: unknown): Promise<T>
 const enc = encodeURIComponent;
 
 export const httpApi: Api = {
-  demo: false,
   formats: ['docx', 'pptx', 'gift', 'moodle-xml', 'csv', 'json', 'zip'],
 
   listProjects: () => json<Project[]>('GET', '/projects'),
@@ -76,10 +75,6 @@ export const httpApi: Api = {
     const res = await request('GET', `/projects/${enc(id)}/export/${enc(format)}${query}`);
     const disposition = res.headers.get('content-disposition') ?? '';
     const filename = /filename="([^"]+)"/.exec(disposition)?.[1] ?? `programma-${id}.${format}`;
-    return { filename, blob: await res.blob(), stub: false };
-  },
-
-  async resetDemo() {
-    /* на настоящем бэкенде демонстрационных данных нет */
+    return { filename, blob: await res.blob() };
   },
 };

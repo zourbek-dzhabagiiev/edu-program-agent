@@ -48,7 +48,7 @@ export function ExportScreen({ project }: { project: Project }) {
     try {
       const f = await api.exportFile(project.id, row.id, row.module);
       saveBlob(f.filename, f.blob);
-      setMsg(f.stub ? `Скачана заглушка «${f.filename}»: сборка формата появится вместе с бэкендом.` : `Скачан файл «${f.filename}».`);
+      setMsg(`Скачан файл «${f.filename}».`);
     } catch (e) {
       setMsg(e instanceof Error ? e.message : 'Не удалось скачать файл.');
     }
@@ -127,10 +127,9 @@ export function ExportScreen({ project }: { project: Project }) {
             </div>
           </dl>
           <p className="t-caption t-muted">
-            {api.demo ? 'Оценка заглушки по ценам GigaChat-3-Pro; настоящий расход считает бэкенд.' : 'Расход считает бэкенд по тарифам шлюза Cloud.ru.'}
+            Расход считает бэкенд по тарифам шлюза Cloud.ru.
           </p>
-          <Button variant="primary" block disabled={busy === 'zip' || !api.formats.includes('zip') || api.demo} onClick={() => download({ key: 'zip', id: 'zip', ext: '.zip', title: 'Архив', note: '' })}
-            title={api.demo ? 'В демонстрационном режиме архив не собирается' : undefined}>
+          <Button variant="primary" block disabled={busy === 'zip' || !api.formats.includes('zip')} onClick={() => download({ key: 'zip', id: 'zip', ext: '.zip', title: 'Архив', note: '' })}>
             Скачать всё архивом
           </Button>
         </div>

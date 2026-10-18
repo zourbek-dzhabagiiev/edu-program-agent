@@ -1,4 +1,4 @@
-from .backends import FakeBackend, CloudRuGatewayBackend, RawResponse
+from .backends import CloudRuGatewayBackend, RawResponse
 from .client import LLMClient, LLMResult, client_from_env
 from .deadline import Deadline
 from .errors import BudgetExceeded, ForbiddenProvider, GatewayError, LLMError, StepStopped, StepTimeout, TruncatedResponse

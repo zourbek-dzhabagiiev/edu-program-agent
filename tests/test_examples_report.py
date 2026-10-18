@@ -1,7 +1,8 @@
 import json
 
 from app.export.examples_report import build_report, split_results
-from app.llm import FakeBackend, LLMClient
+from app.llm import LLMClient
+from fakes import FakeBackend
 from app.pipeline.run import run_pipeline
 
 from test_pipeline_steps import draft, intake_reply

@@ -1,9 +1,10 @@
 import json
 
 import pytest
+from fakes import FakeBackend
 
 from app.llm import (
-    PRO, REASONING, BudgetExceeded, DailyBudget, FakeBackend, LLMClient,
+    PRO, REASONING, BudgetExceeded, DailyBudget, LLMClient,
     RawResponse, TruncatedResponse, UsageTracker, cost_rub, parse_json,
 )
 

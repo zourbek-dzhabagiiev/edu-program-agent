@@ -5,7 +5,8 @@ from fastapi.testclient import TestClient
 from pptx import Presentation
 
 from app.api.app import create_app
-from app.llm import FakeBackend, LLMClient
+from app.llm import LLMClient
+from fakes import FakeBackend
 from app.models import Skeleton
 from app.pipeline.lectures import lecture_topics
 

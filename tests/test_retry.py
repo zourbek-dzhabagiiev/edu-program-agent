@@ -1,6 +1,7 @@
 import json
 
-from app.llm import FakeBackend, LLMClient, parse_json
+from app.llm import LLMClient, parse_json
+from fakes import FakeBackend
 from app.pipeline.retry import generate_validated
 
 

@@ -1,6 +1,7 @@
 import json
 
-from app.llm import FakeBackend, LLMClient
+from app.llm import LLMClient
+from fakes import FakeBackend
 from app.pipeline.assessment import build_assessment
 from app.validators.report import build_report
 

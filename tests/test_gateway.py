@@ -4,7 +4,8 @@ import urllib.error
 
 import pytest
 
-from app.llm import CloudRuGatewayBackend, FakeBackend, ForbiddenProvider, GatewayError, LLMClient, PRO
+from app.llm import CloudRuGatewayBackend, ForbiddenProvider, GatewayError, LLMClient, PRO
+from fakes import FakeBackend
 from app.llm.catalog import ensure_allowed_base_url, gateway_settings
 from app.llm.usage import DailyBudget
 

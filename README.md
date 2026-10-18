@@ -272,7 +272,6 @@ cd frontend
 npm ci
 npm run dev      # разработка, порт 5173
 npm test         # тесты проверок часов
-VITE_API=mock npm run dev   # интерфейс на демонстрационных данных без бэкенда
 npm run build    # сборка в frontend/dist
 ```
 

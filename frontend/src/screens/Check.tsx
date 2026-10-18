@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { api } from '../api';
-import { scenarioById } from '../api/scenarios';
 import type { Project, SourceDecision } from '../domain/types';
 import { PROVENANCE_LABELS, TEMPLATE_NAMES, pendingSources } from '../domain/types';
 import type { Provenance } from '../domain/types';
@@ -322,7 +321,7 @@ export function CheckScreen({ project, readOnly, reload }: { project: Project; r
             <Button variant="primary" block disabled={busy} onClick={next}>
               Перейти к выгрузке
             </Button>
-            <Button block disabled={api.demo} onClick={() => { go(`/p/${project.id}/kit`); setTimeout(() => document.getElementById('edit-parts')?.scrollIntoView({ behavior: 'smooth' }), 300); }}>
+            <Button block onClick={() => { go(`/p/${project.id}/kit`); setTimeout(() => document.getElementById('edit-parts')?.scrollIntoView({ behavior: 'smooth' }), 300); }}>
               Править часть комплекта
             </Button>
           </div>
@@ -350,5 +349,5 @@ const SECTION_STATUS: Record<string, string> = {
 function getNotes(p: Project): string[] {
   const full = p.report?.fullReport;
   if (full) return full.assumptions.map((a) => `${a.question} Принято по умолчанию: ${a.value}.`);
-  return scenarioById(p.scenario).notes;
+  return [];
 }

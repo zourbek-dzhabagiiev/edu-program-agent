@@ -6,7 +6,8 @@ from fastapi.testclient import TestClient
 from app.api.app import create_app
 from app.api.projects import ProjectService
 from app.config import get_settings
-from app.llm import BudgetExceeded, Deadline, FakeBackend, GatewayError, LLMClient, StepTimeout
+from app.llm import BudgetExceeded, Deadline, GatewayError, LLMClient, StepTimeout
+from fakes import FakeBackend
 from app.storage.projects import ProjectStore
 
 from test_assessment import M1, M2, OK, reply

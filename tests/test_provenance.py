@@ -4,7 +4,8 @@ from io import BytesIO
 from docx import Document
 
 from app.export.docx import build_docx
-from app.llm import FakeBackend, LLMClient
+from app.llm import LLMClient
+from fakes import FakeBackend
 from app.models import Skeleton
 from app.pipeline.assessment import build_assessment
 from app.provenance import LEVELS, skeleton_provenances

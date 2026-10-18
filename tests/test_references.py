@@ -10,7 +10,8 @@ from fastapi.testclient import TestClient
 from app.api.app import create_app
 from app.ingest import (MAX_BYTES, Reference, TooLargeReference, UnsupportedReference, digest, extract_text,
                         hours_mismatches, topic_titles)
-from app.llm import FakeBackend, LLMClient
+from app.llm import LLMClient
+from fakes import FakeBackend
 from app.models import Request
 from app.pipeline.intake import parse_request
 from app.pipeline.skeleton import build_skeleton

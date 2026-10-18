@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api';
-import { SCENARIOS } from '../api/scenarios';
+import { EXAMPLES } from '../domain/examples';
 import type { Project } from '../domain/types';
 import { projectBadge, projectSubtitle } from '../domain/status';
 import { Badge, Button } from '../ui/kit';
@@ -21,12 +21,6 @@ const MAX_MB = 10;
 const EXTENSIONS = ['.docx', '.pdf', '.txt', '.md'];
 
 const size = (bytes: number) => (bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} КБ` : `${(bytes / 1024 / 1024).toFixed(1)} МБ`);
-
-const CHIPS = [
-  { label: 'Python для школьников, 16 ч', id: 'python-school' },
-  { label: 'ИИ в работе учителя, 36 ч', id: 'ai-teacher' },
-  { label: 'Кибербезопасность для колледжа', id: 'cyber' },
-];
 
 export function ProjectList({ projects }: { projects: Project[] }) {
   return (
@@ -174,13 +168,13 @@ export function Home() {
           <div className="home__block">
             <p className="t-label t-muted">Попробуйте на примере</p>
             <ul className="chips">
-              {CHIPS.map((c) => (
+              {EXAMPLES.map((c) => (
                 <li key={c.id}>
                   <button
                     type="button"
                     className="example"
                     onClick={() => {
-                      setText(SCENARIOS.find((s) => s.id === c.id)!.example);
+                      setText(c.text);
                       setEmpty(false);
                     }}
                   >
@@ -236,18 +230,6 @@ export function Projects() {
             <ProjectList projects={projects} />
           ) : (
             <p className="t-secondary">{projects ? 'Программ пока нет.' : 'Загрузка…'}</p>
-          )}
-          {api.demo && (
-            <div>
-              <Button
-                onClick={async () => {
-                  await api.resetDemo();
-                  load();
-                }}
-              >
-                Сбросить демонстрационные данные
-              </Button>
-            </div>
           )}
         </div>
       </main>

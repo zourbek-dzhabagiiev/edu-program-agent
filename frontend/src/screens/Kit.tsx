@@ -152,11 +152,7 @@ export function KitScreen({ project, reload }: { project: Project; reload: () =>
       <RunningPanel
         title="Комплект"
         queued={project.queued}
-        lines={
-          api.demo
-            ? ['Рабочие программы модулей', 'Тесты с ключами', 'Задания семинаров с критериями', 'Планы лекций и литература']
-            : ['Тестовые вопросы с ключами', 'Задания семинаров с критериями', 'Второй проход: проверка ключей']
-        }
+        lines={['Тестовые вопросы с ключами', 'Задания семинаров с критериями', 'Второй проход: проверка ключей']}
       />
     );
   }
@@ -167,7 +163,7 @@ export function KitScreen({ project, reload }: { project: Project; reload: () =>
     | { questions: number; tasks: number; quarantined: number; keyDoubts: number; attestationCriteria?: boolean; finalTest?: { size: number; requested: number } | null }
     | null;
   const auto = project.report?.fullReport?.summary;
-  if (!api.demo && summary) {
+  if (summary) {
     const real = [
       { title: 'Тесты с ключами', note: `${summary.questions} вопросов, каждый привязан к результату обучения`, done: true, trust: (summary.keyDoubts > 0 ? 'model' : 'model_reviewed') as Provenance },
       { title: 'Задания семинаров с критериями', note: `${summary.tasks} заданий, баллы критериев в сумме 100`, done: true, trust: 'model' as Provenance },

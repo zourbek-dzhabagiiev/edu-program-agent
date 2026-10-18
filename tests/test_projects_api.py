@@ -3,7 +3,8 @@ import copy
 from fastapi.testclient import TestClient
 
 from app.api.app import create_app
-from app.llm import FakeBackend, LLMClient
+from app.llm import LLMClient
+from fakes import FakeBackend
 
 from test_assessment import M1, M2, OK, reply
 from test_pipeline_steps import draft, intake_reply
