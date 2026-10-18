@@ -1,2 +1,5 @@
 -r backend/requirements.txt
 pytest==9.1.1
+# нужен fastapi.testclient (тесты API)
+httpx2==2.13.1
+httpcore2==2.13.1
