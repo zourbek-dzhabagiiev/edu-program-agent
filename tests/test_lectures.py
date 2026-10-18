@@ -142,3 +142,16 @@ def test_pptx_has_all_slides_notes_and_opens():
     assert list(prs.slides)[2].notes_slide.notes_text_frame.text == "Заметка"
     text = " ".join(sh.text_frame.text for s in prs.slides for sh in s.shapes if sh.has_text_frame)
     assert "print('привет')" in text
+
+
+def test_code_on_a_middle_content_slide_becomes_a_code_slide():
+    sk, req = skeleton()
+    specs = lecture_topics(sk, "m1")
+    data = json.loads(good_reply(specs))
+    for lec in data["lectures"]:
+        mid = lec["slides"][1]
+        mid["kind"], mid["code"] = "content", "print('Привет')"
+        lec["slides"][-1]["code"] = "x = 1"  # на последнем слайде код остаётся ошибкой
+    res = build_lectures(LLMClient(FakeBackend([json.dumps(data, ensure_ascii=False)] * 3)), sk, req, "m1")
+    assert all(any("код допустим только" in e for e in [err]) for err in res["errors"])
+    assert not any("слайд 2: код допустим" in e for e in res["errors"])

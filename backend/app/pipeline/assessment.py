@@ -5,11 +5,13 @@ from __future__ import annotations
 import random
 import re
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Dict, List, Optional
 
 from app.config import get_settings
 from app.llm import PRO, REASONING, LLMClient, LLMError, StepStopped, StepTimeout, parse_json
+from app.llm.errors import GatewayError, TruncatedResponse
 from app.models import Module, Request, Skeleton
 from app.provenance import stamp_kit
 from app.skills.loader import load_skill
@@ -420,6 +422,23 @@ def _warnings(modules: List[Dict[str, Any]], outcome_ids: List[str]) -> List[str
     return []
 
 
+RETRY_PAUSE_S = 15
+_SHORTER = "Прошлая попытка не уложилась в объём. Отвечай короче: тексты вопросов и заданий краткие, код не длиннее 8 строк."
+
+
+def _module_with_retry(client: LLMClient, sk: Skeleton, m: Module, request: Request) -> Dict[str, Any]:
+    """Один повтор модуля, если шлюз ответил ограничением частоты (429) или ответ оборвался по max_tokens."""
+    try:
+        return build_module_assessment(client, sk, m, request)
+    except TruncatedResponse:
+        return build_module_assessment(client, sk, m, request, comment=_SHORTER)
+    except GatewayError as e:
+        if "429" not in str(e):
+            raise
+        time.sleep(RETRY_PAUSE_S)
+        return build_module_assessment(client, sk, m, request)
+
+
 def build_assessment(client: LLMClient, sk: Skeleton, request: Request) -> Dict[str, Any]:
     """Модули идут параллельно (ASSESSMENT_WORKERS, по умолчанию 3). Сбой модуля или исчерпание бюджета не отменяют
     уже оплаченные модули: они остаются в результате."""
@@ -430,7 +449,7 @@ def build_assessment(client: LLMClient, sk: Skeleton, request: Request) -> Dict[
         if stop.is_set():
             return _failed_module(m, _STOPPED_TEXT)
         try:
-            return build_module_assessment(client, sk, m, request)
+            return _module_with_retry(client, sk, m, request)
         except StepTimeout:
             stop.set()
             timed_out.set()

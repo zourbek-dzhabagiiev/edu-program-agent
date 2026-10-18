@@ -78,6 +78,17 @@ def _finalize(data: Dict[str, Any], specs: List[Dict[str, Any]]) -> List[Dict[st
     return out
 
 
+def _fix_code_slides(data: Dict[str, Any]) -> None:
+    """Модель часто кладёт код на обычный слайд: средний слайд с кодом становится слайдом kind=code. Первый и последний не трогаем."""
+    for l in data["lectures"]:
+        slides = l.get("slides") if isinstance(l, dict) else None
+        if not isinstance(slides, list):
+            continue
+        for sl in slides[1:-1]:
+            if isinstance(sl, dict) and str(sl.get("code") or "").strip() and sl.get("kind") in ("content", "question"):
+                sl["kind"] = "code"
+
+
 def build_lectures(client: LLMClient, sk: Skeleton, request: Request, module_id: str, max_attempts: int = 3,
                    comment: str = "") -> Dict[str, Any]:
     m = next((x for x in sk.modules if x.id == module_id), None)
@@ -105,6 +116,7 @@ def build_lectures(client: LLMClient, sk: Skeleton, request: Request, module_id:
         data = parse_json(text)
         if not isinstance(data, dict) or not isinstance(data.get("lectures"), list):
             raise ValueError("ожидался объект с полем lectures")
+        _fix_code_slides(data)
         return data
 
     def validate(data: Dict[str, Any]) -> List[str]:

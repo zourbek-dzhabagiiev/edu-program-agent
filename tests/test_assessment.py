@@ -340,3 +340,32 @@ def test_near_duplicate_questions_and_same_meaning_options_are_rejected():
     assert any("совпадают по смыслу" in e for e in check_module_assessment({"questions": [same, q("Зн1", "в2")], "tasks": [task(["Зн1"])]}, ["Зн1"], True))
     distinct = [q("Зн1", "Что делает цикл for в Python при обходе списка из пяти элементов"), q("Зн1", "Как называется ошибка при делении числа на ноль в Python программе")]
     assert not any("повторяет" in e for e in check_module_assessment({"questions": distinct, "tasks": [task(["Зн1"])]}, ["Зн1"], True))
+
+
+def test_module_is_retried_once_after_truncation_or_429(monkeypatch):
+    from app.llm.errors import GatewayError, TruncatedResponse
+    from app.pipeline import assessment as mod
+
+    monkeypatch.setattr(mod, "RETRY_PAUSE_S", 0)
+
+    def run(error):
+        fired = []
+
+        class Once(FakeBackend):
+            def __call__(self, model, messages, max_tokens, temperature, json_mode):
+                if "Модуль 2" in messages[-1]["content"] and not messages[0]["content"].startswith("Ты рецензент") and not fired:
+                    fired.append(1)
+                    raise error
+                return super().__call__(model, messages, max_tokens, temperature, json_mode)
+
+        sk, req = skeleton()
+        backend = Once([reply(M1), OK, reply(M2), OK])
+        return build_assessment(LLMClient(backend), sk, req), backend
+
+    kit, backend = run(TruncatedResponse("обрезан"))
+    assert kit["ok"] and kit["modules"][1]["questions"]
+    assert any("Отвечай короче" in c["messages"][-1]["content"] for c in backend.calls)
+    kit, _ = run(GatewayError("Шлюз недоступен после 4 попыток (HTTP 429)"))
+    assert kit["ok"] and kit["modules"][1]["questions"]
+    kit, _ = run(GatewayError("Шлюз недоступен: HTTP 502"))
+    assert not kit["ok"] and "Сбой модели" in kit["modules"][1]["errors"][0]
