@@ -129,7 +129,8 @@ export function ExportScreen({ project }: { project: Project }) {
           <p className="t-caption t-muted">
             {api.demo ? 'Оценка заглушки по ценам GigaChat-3-Pro; настоящий расход считает бэкенд.' : 'Расход считает бэкенд по тарифам шлюза Cloud.ru.'}
           </p>
-          <Button variant="primary" block disabled title="Появится вместе с бэкендом">
+          <Button variant="primary" block disabled={busy === 'zip' || !api.formats.includes('zip') || api.demo} onClick={() => download({ key: 'zip', id: 'zip', ext: '.zip', title: 'Архив', note: '' })}
+            title={api.demo ? 'В демонстрационном режиме архив не собирается' : undefined}>
             Скачать всё архивом
           </Button>
         </div>

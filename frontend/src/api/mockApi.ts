@@ -150,7 +150,7 @@ const STUB_NOTE =
 
 export const mockApi: Api = {
   demo: true,
-  formats: ['docx', 'pptx', 'gift', 'moodle-xml', 'csv', 'json'],
+  formats: ['docx', 'pptx', 'gift', 'moodle-xml', 'csv', 'json', 'zip'],
 
   async retry(id) {
     return structuredClone(find(id));

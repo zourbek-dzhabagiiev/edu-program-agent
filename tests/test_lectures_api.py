@@ -128,3 +128,33 @@ def test_run_endpoint_builds_first_module_lectures(tmp_path):
     plain = make(tmp_path / "b", intake_reply(volume=16, audience="школьники", entryLevel="без опыта", form="очно",
                                               attestation="защита проекта", kindHint="general"), draft(), reply(M1), OK, reply(M2), OK)[0]
     assert "lectures" not in plain.post("/run", json={"text": "Общеразвивающая программа, 16 часов", "assessment": True}).json()
+
+
+def test_zip_archive_lists_files_and_missing_parts(tmp_path):
+    import zipfile
+
+    c, backend = make(tmp_path, intake_reply(audience="школьники"), draft())
+    pid, _ = approved_project(c, backend)
+    r = c.get(f"/projects/{pid}/export/zip")
+    assert r.status_code == 200 and r.headers["content-type"] == "application/zip"
+    z = zipfile.ZipFile(BytesIO(r.content))
+    names = set(z.namelist())
+    assert {"программа.docx", "слайды_m1.pptx", "тесты.gift.txt", "тесты.moodle.xml", "тесты.csv",
+            "проект.json", "отчёт_автопроверки.json", "ПРОЧТИ.txt"} == names
+    assert z.testzip() is None
+    Document(BytesIO(z.read("программа.docx")))
+    readme = z.read("ПРОЧТИ.txt").decode("utf-8")
+    assert "слайды .pptx для модулей без лекций" in readme and "Что подтвердить методисту" in readme
+    assert c.get("/projects/00000000/export/zip").status_code == 404
+
+
+def test_zip_archive_without_kit_names_missing_parts(tmp_path):
+    import zipfile
+
+    c, _ = make(tmp_path, intake_reply(audience="школьники"), draft())
+    pid, _ = started(c)
+    c.post(f"/projects/{pid}/answers", json={"params": {"audience": "школьники", "volume": 16}, "answers": ANSWERS, "skip": False})
+    z = zipfile.ZipFile(BytesIO(c.get(f"/projects/{pid}/export/zip").content))
+    assert set(z.namelist()) == {"программа.docx", "проект.json", "отчёт_автопроверки.json", "ПРОЧТИ.txt"}
+    readme = z.read("ПРОЧТИ.txt").decode("utf-8")
+    assert "лекции не созданы" in readme and "комплект не создан" in readme

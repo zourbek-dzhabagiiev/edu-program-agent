@@ -26,6 +26,7 @@ from app.llm import BudgetExceeded, Deadline, ForbiddenProvider, LLMClient, LLME
 from app.api.access import (MUTATING, OWNER_COOKIE, OWNER_FILE, OWNER_MAX_AGE, RateLimiter, client_address, is_https,
                             new_owner, token_ok, valid_owner)
 from app.api.projects import ID_RE, ProjectError, ProjectService
+from app.export.archive import build_archive
 from app.export.docx import build_from_run
 from app.export.lms import FORMATS
 from app.export.pptx import build_pptx
@@ -386,6 +387,20 @@ def create_app(
         return Response(content=data,
                         media_type="application/vnd.openxmlformats-officedocument.presentationml.presentation",
                         headers={"Content-Disposition": f'attachment; filename="{project_id}-{chosen["moduleId"]}.pptx"'})
+
+    @app.get("/projects/{project_id}/export/zip", dependencies=[Depends(owned)])
+    def export_zip(project_id: str):
+        folder = store.root / project_id
+        if not re.fullmatch(r"[0-9a-f]{8}", project_id) or not (folder / "run.json").is_file():
+            raise HTTPException(status_code=404, detail="Проект не найден")
+        run_data = json.loads((folder / "run.json").read_text(encoding="utf-8"))
+        if not run_data.get("skeleton"):
+            raise HTTPException(status_code=409, detail="В проекте нет каркаса")
+        kit_path = folder / "assessment.json"
+        kit = json.loads(kit_path.read_text(encoding="utf-8")) if kit_path.is_file() else None
+        data = build_archive(run_data, kit, store.read_lectures(project_id), store.read_reference_texts(project_id))
+        return Response(content=data, media_type="application/zip",
+                        headers={"Content-Disposition": f'attachment; filename="program-{project_id}.zip"'})
 
     @app.get("/projects/{project_id}/export/{fmt}", dependencies=[Depends(owned)])
     def export_tests(project_id: str, fmt: str):

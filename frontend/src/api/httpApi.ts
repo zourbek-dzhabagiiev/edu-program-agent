@@ -44,7 +44,7 @@ const enc = encodeURIComponent;
 
 export const httpApi: Api = {
   demo: false,
-  formats: ['docx', 'pptx', 'gift', 'moodle-xml', 'csv', 'json'],
+  formats: ['docx', 'pptx', 'gift', 'moodle-xml', 'csv', 'json', 'zip'],
 
   listProjects: () => json<Project[]>('GET', '/projects'),
   getProject: (id) => json<Project>('GET', `/projects/${enc(id)}`),

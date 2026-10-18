@@ -1,0 +1,77 @@
+from __future__ import annotations
+
+import json
+import zipfile
+from io import BytesIO
+from typing import Any, Dict, List, Optional
+
+from app.export.docx import build_docx
+from app.export.lms import FORMATS
+from app.export.pptx import build_pptx
+from app.models import Request, Skeleton
+from app.validators.report import build_report
+
+LMS_NAMES = {"gift": "тесты.gift.txt", "moodle-xml": "тесты.moodle.xml", "csv": "тесты.csv"}
+
+
+def _json_bytes(data: Any) -> bytes:
+    return json.dumps(data, ensure_ascii=False, indent=2).encode("utf-8")
+
+
+def build_archive(run: Dict[str, Any], kit: Optional[Dict[str, Any]], lectures: List[Dict[str, Any]],
+                  reference_texts: List[str]) -> bytes:
+    sk = Skeleton.from_dict(run["skeleton"])
+    req = Request.from_dict(run["request"])
+    report = build_report(run, kit, lectures, reference_texts)
+    titles = {m.id: m.title for m in sk.modules}
+
+    files: Dict[str, bytes] = {"программа.docx": build_docx(sk, req, kit, lectures, report)}
+    missing: List[str] = []
+
+    ready = [r for r in lectures if r.get("lectures")]
+    for rec in ready:
+        files[f"слайды_{rec['moduleId']}.pptx"] = build_pptx(sk, req, rec)
+    ready_ids = {r["moduleId"] for r in ready}
+    lacking = [m.title for m in sk.modules if m.id not in ready_ids]
+    if not ready:
+        missing.append("слайды .pptx: лекции не созданы")
+    elif lacking:
+        missing.append("слайды .pptx для модулей без лекций: " + "; ".join(lacking))
+
+    if kit is not None:
+        for fmt, (render, _media, _name) in FORMATS.items():
+            text = render(kit, titles)
+            files[LMS_NAMES[fmt]] = text.encode("utf-8-sig" if fmt == "csv" else "utf-8")
+    else:
+        missing.append("тесты для LMS (GIFT, Moodle XML, CSV): комплект не создан")
+
+    files["проект.json"] = _json_bytes({"run": run, "assessment": kit, "lectures": lectures})
+    files["отчёт_автопроверки.json"] = _json_bytes(report)
+    files["ПРОЧТИ.txt"] = _readme(sorted(files), missing, report).encode("utf-8")
+
+    buf = BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        for name, data in files.items():
+            z.writestr(name, data)
+    return buf.getvalue()
+
+
+def _readme(names: List[str], missing: List[str], report: Dict[str, Any]) -> str:
+    about = {
+        "программа.docx": "образовательная программа по шаблону АЦР (черновик, требует утверждения методистом)",
+        "тесты.gift.txt": "тесты для LMS, формат GIFT",
+        "тесты.moodle.xml": "тесты для LMS, формат Moodle XML",
+        "тесты.csv": "тесты в таблице",
+        "проект.json": "все данные проекта: запрос, каркас, комплект, лекции",
+        "отчёт_автопроверки.json": "отчёт автопроверки: часы, покрытие, источники, полнота разделов",
+    }
+    lines = ["Комплект образовательной программы (черновик агента)", "", "Что в архиве:"]
+    for n in names:
+        if n == "ПРОЧТИ.txt":
+            continue
+        lines.append(f"- {n}: " + (about.get(n) or "слайды и планы лекций одного модуля"))
+    lines += ["", "Чего в архиве нет:"]
+    lines += [f"- {m}" for m in missing] or ["- всё созданное включено"]
+    lines += ["", "Что подтвердить методисту:"]
+    lines += [f"- {c['text']}" for c in report.get("toConfirm", [])]
+    return "\n".join(lines) + "\n"

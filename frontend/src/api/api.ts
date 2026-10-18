@@ -1,6 +1,6 @@
 import type { Checks, KitView, ModuleLectures, Params, PartTarget, Project, Skeleton, SourceDecision } from '../domain/types';
 
-export type ExportFormat = 'docx' | 'pptx' | 'gift' | 'moodle-xml' | 'csv' | 'json';
+export type ExportFormat = 'docx' | 'pptx' | 'gift' | 'moodle-xml' | 'csv' | 'json' | 'zip';
 
 /** Контракт слоя данных. Форма совпадает с API из спецификации (раздел 8). */
 export interface Api {
