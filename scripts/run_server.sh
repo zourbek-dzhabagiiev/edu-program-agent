@@ -1,11 +1,14 @@
 #!/usr/bin/env bash
-# Запуск сервиса на порту 8000. Ключ шлюза берётся из окружения или из /etc/agent/ai.env.
+# Запуск сервиса на порту 8000. Настройки берутся из окружения, из .env в корне или из /etc/agent/ai.env (см. .env.example).
 # На ВМ:  scripts/run_server.sh        (держит процесс в этом окне)
 #         scripts/run_server.sh bg     (в фоне, лог в logs/server.log)
 set -euo pipefail
 cd "$(dirname "$0")/.."
-if [ -z "${OPENAI_API_KEY:-}" ] && [ -f /etc/agent/ai.env ]; then
+if [ -z "${LLM_API_KEY:-}" ] && [ -z "${OPENAI_API_KEY:-}" ] && [ -f /etc/agent/ai.env ]; then
   set -a; . /etc/agent/ai.env; set +a
+fi
+if [ -f .env ]; then
+  set -a; . ./.env; set +a
 fi
 PY=.venv/bin/python
 [ -x "$PY" ] || PY=venv/bin/python

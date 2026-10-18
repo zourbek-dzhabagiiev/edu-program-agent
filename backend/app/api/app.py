@@ -13,6 +13,7 @@ from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
+from app.llm.catalog import ensure_allowed_base_url, gateway_settings
 from app.llm import BudgetExceeded, LLMClient, LLMError, UsageTracker, client_from_env
 from app.api.projects import ProjectError, ProjectService
 from app.export.docx import build_from_run
@@ -63,6 +64,12 @@ def create_app(
     running: set = set()
     running_lock = threading.Lock()
     app = FastAPI(title="Агент образовательных программ")
+
+    if client_factory is None:
+        @app.on_event("startup")
+        def check_gateway() -> None:
+            # Боевой режим: служба не стартует без шлюза Cloud.ru (импорт модуля в тестах это не затрагивает)
+            ensure_allowed_base_url(gateway_settings()[0])
 
     def make_client(project_id: str, tag: str = "usage") -> LLMClient:
         usage_path = store.dir(project_id) / f"{tag}.json"

@@ -1,4 +1,4 @@
-"""Пробный запуск «Приём» и «Каркас» на настоящей модели. Нужны OPENAI_BASE_URL и OPENAI_API_KEY.
+"""Пробный запуск «Приём» и «Каркас» на настоящей модели. Нужны адрес и ключ шлюза (LLM_* или OPENAI_*, заданы на ВМ).
 
 Запуск из корня репозитория:
   .venv/bin/python scripts/try_skeleton.py              # запрос 1 (16 ч)
@@ -13,7 +13,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "backend"))
 
-from app.llm import LLMClient, OpenAICompatibleBackend, UsageTracker  # noqa: E402
+from app.llm import LLMClient, CloudRuGatewayBackend, UsageTracker  # noqa: E402
 from app.pipeline.intake import build_questions, parse_request  # noqa: E402
 from app.pipeline.skeleton import build_skeleton, final_checks  # noqa: E402
 
@@ -29,7 +29,7 @@ out = ROOT / "data" / "try"
 out.mkdir(parents=True, exist_ok=True)
 
 usage = UsageTracker(out / "usage.json")
-client = LLMClient(OpenAICompatibleBackend(), usage)
+client = LLMClient(CloudRuGatewayBackend(), usage)
 
 t0 = time.time()
 req = parse_request(client, text)

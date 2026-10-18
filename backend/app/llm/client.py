@@ -7,7 +7,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Dict, List, Optional
 
-from .backends import Backend, OpenAICompatibleBackend, RawResponse
+from .backends import Backend, CloudRuGatewayBackend, RawResponse
+from .catalog import ensure_allowed_model
 from .errors import TruncatedResponse
 from .pricing import PRO, REASONING, REASONING_MIN_MAX_TOKENS, cost_rub
 from .usage import DailyBudget, UsageRecord, UsageTracker
@@ -48,6 +49,7 @@ class LLMClient:
         temperature: float = 0.2,
         json_mode: bool = False,
     ) -> LLMResult:
+        ensure_allowed_model(model)
         if model == REASONING and max_tokens < REASONING_MIN_MAX_TOKENS:
             raise ValueError(f"Для {model} max_tokens должен быть не меньше {REASONING_MIN_MAX_TOKENS}")
 
@@ -98,4 +100,4 @@ def client_from_env(data_dir: Path, usage_path: Optional[Path] = None) -> LLMCli
         stop_ratio=float(os.environ.get("LLM_STOP_RATIO", "0.8")),
     )
     cache_dir = data_dir / "llm_cache" if os.environ.get("LLM_CACHE") == "1" else None
-    return LLMClient(OpenAICompatibleBackend(), UsageTracker(usage_path), budget, cache_dir)
+    return LLMClient(CloudRuGatewayBackend(), UsageTracker(usage_path), budget, cache_dir)

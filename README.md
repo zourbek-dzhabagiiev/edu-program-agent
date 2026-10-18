@@ -53,7 +53,7 @@
 
 ### Модели
 
-Используются только модели Cloud.ru через OpenAI-совместимый шлюз. Зарубежные API в решении не применяются.
+Используются только модели Cloud.ru через шлюз хакатона (клиент на стандартной библиотеке; модель и адрес проверяются по белому списку в `backend/app/llm/catalog.py`). Зарубежные API в решении не применяются.
 
 | Модель | Назначение |
 | --- | --- |
@@ -123,7 +123,7 @@ python3 -m venv .venv
 .venv/bin/python -m pytest -q
 ```
 
-Сервис (нужны `OPENAI_BASE_URL` и `OPENAI_API_KEY` в окружении или в `/etc/agent/ai.env`):
+Сервис (нужны `LLM_BASE_URL` и `LLM_API_KEY`; на ВМ организаторы задали те же значения под именами `OPENAI_BASE_URL` и `OPENAI_API_KEY`, они читаются как запасные, а адрес всё равно проверяется на принадлежность Cloud.ru):
 
 ```
 scripts/run_server.sh        # порт 8000 в этом окне
@@ -165,4 +165,4 @@ npm run build    # сборка в frontend/dist
 - Иконки интерфейса: открытая дизайн-система Plasma (Сбер), лицензия MIT.
 - Шрифты Golos Text и Inter (SIL OFL), пакеты `@fontsource`.
 - Логотипы GigaCowork и АЦР используются как элементы оформления хакатона.
-- Python-зависимости: `openai`, `fastapi`, `uvicorn`, `python-docx`, `pytest` (см. `requirements-dev.txt`). Остальное написано командой.
+- Python-зависимости: `fastapi`, `uvicorn`, `python-docx`, `pytest` (см. `requirements-dev.txt`). Остальное написано командой.
