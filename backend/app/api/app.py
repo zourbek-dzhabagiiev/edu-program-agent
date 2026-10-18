@@ -6,20 +6,23 @@ import json
 import logging
 import re
 import threading
+import uuid
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
 from fastapi import Body, FastAPI, HTTPException
 from fastapi.concurrency import run_in_threadpool
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
+from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.requests import Request as HttpRequest
 
 from app.config import get_settings
 from app.ingest import MAX_FILES, Reference, ReferenceRejected, UnsupportedReference, extract_text, from_text
 from app.llm.catalog import ensure_allowed_base_url, gateway_settings
-from app.llm import BudgetExceeded, LLMClient, LLMError, UsageTracker, client_from_env
+from app.llm import BudgetExceeded, Deadline, ForbiddenProvider, LLMClient, LLMError, StepTimeout, UsageTracker, client_from_env
 from app.api.projects import ProjectError, ProjectService
 from app.export.docx import build_from_run
 from app.export.lms import FORMATS
@@ -33,6 +36,16 @@ from app.validators.report import build_report
 
 log = logging.getLogger("uvicorn.error")
 ROOT = Path(__file__).resolve().parents[3]
+
+ERROR_CODES = {404: "not_found", 409: "conflict", 429: "rate_limited"}
+
+
+def error_body(code: str, message: str, **extra: Any) -> Dict[str, Any]:
+    return {"error": code, "message": message, **extra}
+
+
+def code_for_status(status: int) -> str:
+    return ERROR_CODES.get(status, "bad_request" if status < 500 else "internal")
 
 
 def parse_references(items: List[Any]) -> List[Reference]:
@@ -110,13 +123,49 @@ def create_app(
 
     service = ProjectService(store, make_client, background)
 
+    def fail(status: int, code: str, message: str, **extra: Any) -> JSONResponse:
+        return JSONResponse(status_code=status, content=error_body(code, message, **extra))
+
     @app.exception_handler(ProjectError)
     def project_error(_, e: ProjectError):
-        return JSONResponse(status_code=e.status, content={"detail": e.message})
+        return fail(e.status, code_for_status(e.status), e.message)
 
     @app.exception_handler(ReferenceRejected)
     def reference_rejected(_, e: ReferenceRejected):
-        return JSONResponse(status_code=e.status, content={"detail": e.message})
+        return fail(e.status, code_for_status(e.status), e.message)
+
+    @app.exception_handler(StarletteHTTPException)
+    def http_error(_, e: StarletteHTTPException):
+        return fail(e.status_code, code_for_status(e.status_code), e.detail if isinstance(e.detail, str) else "Запрос не выполнен")
+
+    @app.exception_handler(RequestValidationError)
+    def validation_error(_, e: RequestValidationError):
+        fields = ", ".join(".".join(str(x) for x in err["loc"][1:]) or "тело запроса" for err in e.errors())
+        return fail(422, "bad_request", f"Некорректный запрос: проверьте {fields}.")
+
+    @app.exception_handler(StepTimeout)
+    def step_timeout(_, e: StepTimeout):
+        return fail(504, "step_timeout", str(e))
+
+    @app.exception_handler(BudgetExceeded)
+    def budget_exceeded(_, e: BudgetExceeded):
+        return fail(429, "budget_exceeded", str(e))
+
+    @app.exception_handler(ForbiddenProvider)
+    def forbidden_provider(_, e: ForbiddenProvider):
+        log.error("Forbidden provider: %r", e)
+        return fail(500, "forbidden_provider", str(e))
+
+    @app.exception_handler(LLMError)
+    def gateway_error(_, e: LLMError):
+        log.warning("LLM error: %r", e)
+        return fail(502, "gateway_error", str(e))
+
+    @app.exception_handler(Exception)
+    def internal_error(_, e: Exception):
+        request_id = uuid.uuid4().hex[:8]
+        log.error("Internal error %s: %r", request_id, e, exc_info=e)
+        return fail(500, "internal", "Внутренняя ошибка сервиса. Сообщите команде номер обращения.", requestId=request_id)
 
     @app.get("/projects")
     def list_projects():
@@ -197,13 +246,11 @@ def create_app(
         refs = parse_references(body.references)
         project_id = store.new_id()
         client = make_client(project_id)
-        try:
-            result = run_pipeline(client, body.text, body.answers, refs)
-        except BudgetExceeded as e:
-            return JSONResponse(status_code=429, content={"error": "budget", "message": str(e)})
-        except LLMError as e:
-            log.warning("LLM error in %s: %r", project_id, e)
-            return JSONResponse(status_code=502, content={"error": "llm", "message": str(e)})
+        st = get_settings()
+        limit = st.step_timeout_intake + st.step_timeout_skeleton + (st.step_timeout_kit if body.assessment else 0)
+        limit += st.step_timeout_lectures if body.assessment and body.lectures else 0
+        client.deadline = Deadline(limit, "Прогон")
+        result = run_pipeline(client, body.text, body.answers, refs)
         result["projectId"] = project_id
         result["usage"] = client.usage.summary()["total"]
         store.write(project_id, "request.json", {"text": body.text, "answers": body.answers, **result["request"]})
@@ -214,12 +261,17 @@ def create_app(
         if body.assessment and result["skeleton"]:
             try:
                 result["assessment"] = run_assessment(project_id, result, client)
+            except StepTimeout:
+                raise
             except LLMError as e:
                 log.warning("LLM error in assessment %s: %r", project_id, e)
                 result["assessment"] = {"ok": False, "error": str(e)}
-            if body.lectures and result["assessment"].get("modules") is not None:
+            timed_out = bool(result["assessment"].get("timedOut"))
+            if body.lectures and not timed_out and result["assessment"].get("modules") is not None:
                 result["lectures"] = run_first_lectures(project_id, result, client)
             result["usage"] = client.usage.summary()["total"]
+            if timed_out:
+                return fail(504, "step_timeout", client.deadline.message(), partial=result)
         return result
 
     @app.get("/projects/{project_id}/export/docx")
@@ -324,10 +376,12 @@ def create_app(
                 raise HTTPException(status_code=409, detail="Тесты и задания уже создаются, дождитесь окончания")
             running.add(project_id)
         try:
-            return run_assessment(project_id, run_data, make_client(project_id))
-        except LLMError as e:
-            log.warning("LLM error in %s: %r", project_id, e)
-            return JSONResponse(status_code=502, content={"error": "llm", "message": str(e)})
+            client = make_client(project_id)
+            client.deadline = Deadline(get_settings().step_timeout_kit, "Создание тестов и заданий")
+            kit = run_assessment(project_id, run_data, client)
+            if kit.get("timedOut"):
+                return fail(504, "step_timeout", client.deadline.message(), partial=kit)
+            return kit
         finally:
             with running_lock:
                 running.discard(project_id)

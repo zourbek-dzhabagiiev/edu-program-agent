@@ -10,6 +10,7 @@ from app.config import get_settings
 
 from .backends import Backend, CloudRuGatewayBackend, RawResponse
 from .catalog import ensure_allowed_model
+from .deadline import Deadline
 from .errors import TruncatedResponse
 from .pricing import PRO, REASONING, REASONING_MIN_MAX_TOKENS, cost_rub
 from .usage import DailyBudget, UsageRecord, UsageTracker
@@ -39,6 +40,7 @@ class LLMClient:
         self.usage = usage or UsageTracker()
         self.budget = budget
         self.cache_dir = cache_dir
+        self.deadline: Optional[Deadline] = None
 
     def complete(
         self,
@@ -60,6 +62,8 @@ class LLMClient:
             self.usage.add(UsageRecord(step, model, 0, 0, 0.0, True))
             return LLMResult(cached, model, 0, 0, 0.0, True)
 
+        if self.deadline:
+            self.deadline.check()
         if self.budget:
             self.budget.check()
         raw: RawResponse = self.backend(model, messages, max_tokens, temperature, json_mode)

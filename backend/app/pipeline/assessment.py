@@ -9,7 +9,7 @@ from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Dict, List, Optional
 
 from app.config import get_settings
-from app.llm import PRO, REASONING, BudgetExceeded, LLMClient, LLMError, parse_json
+from app.llm import PRO, REASONING, LLMClient, LLMError, StepStopped, StepTimeout, parse_json
 from app.models import Module, Request, Skeleton
 from app.skills.loader import load_skill
 from app.validators.assessment import check_module_assessment, missing_items, outcome_coverage, well_formed_question
@@ -129,7 +129,7 @@ def review_module(client: LLMClient, m: Module, data: Dict[str, Any]) -> Optiona
         reply = client.complete([{"role": "system", "content": load_skill("review").body}, {"role": "user", "content": "\n".join(lines)}],
                                 step=f"review:{m.id}", model=REASONING if reasoning else PRO,
                                 max_tokens=9000 if reasoning else 5000, temperature=0.0, json_mode=not reasoning)
-    except BudgetExceeded:
+    except StepStopped:
         raise
     except LLMError:
         return None
@@ -179,7 +179,7 @@ def _top_up(client: LLMClient, m: Module, brief: str, outcome_ids: List[str], ne
         good = [q for q in (extra.get("questions") or []) if well_formed_question(q, valid)]
         merged = {"questions": list(data.get("questions") or []) + good, "tasks": data.get("tasks") or []}
         errors = check_module_assessment(merged, outcome_ids, needs_task, max_tasks)
-    except BudgetExceeded:
+    except StepStopped:
         raise
     except (LLMError, ValueError, AttributeError, TypeError):
         return res
@@ -295,6 +295,10 @@ def _quarantine_across_kit(modules: List[Dict[str, Any]]) -> None:
                 count[q["outcomeId"]] -= 1
 
 
+_STOPPED_TEXT = "Не создан: исчерпан дневной бюджет, шаг остановлен"
+_TIMEOUT_TEXT = "Не создан: шаг не уложился в отведённое время"
+
+
 def _failed_module(m: Module, message: str) -> Dict[str, Any]:
     return {"moduleId": m.id, "questions": [], "tasks": [], "errors": [message], "reviewed": False, "flagged": 0}
 
@@ -343,7 +347,7 @@ def build_attestation(client: LLMClient, sk: Skeleton, request: Request) -> Opti
 
     try:
         res = generate_validated(generate, parse, validate, 2)
-    except BudgetExceeded:
+    except StepStopped:
         raise
     except LLMError:
         return None
@@ -375,15 +379,20 @@ def build_assessment(client: LLMClient, sk: Skeleton, request: Request) -> Dict[
     """Модули идут параллельно (ASSESSMENT_WORKERS, по умолчанию 3). Сбой модуля или исчерпание бюджета не отменяют
     уже оплаченные модули: они остаются в результате."""
     stop = threading.Event()
+    timed_out = threading.Event()
 
     def one(m: Module) -> Dict[str, Any]:
         if stop.is_set():
-            return _failed_module(m, "Не создан: исчерпан дневной бюджет, шаг остановлен")
+            return _failed_module(m, _STOPPED_TEXT)
         try:
             return build_module_assessment(client, sk, m, request)
-        except BudgetExceeded:
+        except StepTimeout:
             stop.set()
-            return _failed_module(m, "Не создан: исчерпан дневной бюджет, шаг остановлен")
+            timed_out.set()
+            return _failed_module(m, _TIMEOUT_TEXT)
+        except StepStopped:
+            stop.set()
+            return _failed_module(m, _STOPPED_TEXT)
         except LLMError as e:
             return _failed_module(m, f"Сбой модели, модуль не создан: {e}")
 
@@ -406,12 +415,16 @@ def build_assessment(client: LLMClient, sk: Skeleton, request: Request) -> Dict[
     if not stop.is_set() and get_settings().attestation_enabled:
         try:
             kit["attestation"] = build_attestation(client, sk, request)
-        except BudgetExceeded:
+        except StepTimeout:
+            stop.set()
+            timed_out.set()
+        except StepStopped:
             stop.set()
     size = final_test_size(request)
     kit["finalTest"] = build_final_test(modules, size, outcome_ids) if size else None
     kit["warnings"] = _warnings(modules, outcome_ids)
-    kit["budgetExceeded"] = stop.is_set()
+    kit["budgetExceeded"] = stop.is_set() and not timed_out.is_set()
+    kit["timedOut"] = timed_out.is_set()
     kit["summary"] = {
         "questions": sum(len(m["questions"]) for m in modules),
         "tasks": sum(len(m["tasks"]) for m in modules),

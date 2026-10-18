@@ -22,6 +22,10 @@ class Settings:
     copy_warn: float = 0.15
     copy_error: float = 0.30
     llm_timeout_s: int = 120
+    step_timeout_intake: int = 60
+    step_timeout_skeleton: int = 180
+    step_timeout_kit: int = 1200
+    step_timeout_lectures: int = 300
     max_topics: int = 30
     max_questions: int = 5
     min_items_per_outcome: int = 2
@@ -46,4 +50,8 @@ def get_settings() -> Settings:
         copy_warn=float(os.environ.get("COPY_WARN", "0.15")),
         copy_error=float(os.environ.get("COPY_ERROR", "0.30")),
         llm_timeout_s=int(os.environ.get("LLM_TIMEOUT_S", "120")),
+        step_timeout_intake=max(1, int(os.environ.get("STEP_TIMEOUT_INTAKE", "60"))),
+        step_timeout_skeleton=max(1, int(os.environ.get("STEP_TIMEOUT_SKELETON", "180"))),
+        step_timeout_kit=max(1, int(os.environ.get("STEP_TIMEOUT_KIT", "1200"))),
+        step_timeout_lectures=max(1, int(os.environ.get("STEP_TIMEOUT_LECTURES", "300"))),
     )

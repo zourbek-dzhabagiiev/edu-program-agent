@@ -26,8 +26,9 @@ async function request(method: string, path: string, body?: unknown): Promise<Re
     let detail = `Сервер ответил ошибкой ${res.status}.`;
     try {
       const data = await res.json();
-      if (typeof data?.detail === 'string') detail = data.detail;
-      else if (typeof data?.message === 'string') detail = data.message;
+      if (typeof data?.message === 'string') detail = data.message;
+      else if (typeof data?.detail === 'string') detail = data.detail;
+      if (typeof data?.requestId === 'string') detail += ` Номер обращения: ${data.requestId}.`;
     } catch {
       /* тело не JSON: остаётся общий текст */
     }

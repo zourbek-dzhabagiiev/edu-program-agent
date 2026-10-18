@@ -5,7 +5,11 @@ class LLMError(Exception):
     pass
 
 
-class BudgetExceeded(LLMError):
+class StepStopped(LLMError):
+    """Шаг надо остановить, не продолжая вызовы модели: исчерпан бюджет или вышло время."""
+
+
+class BudgetExceeded(StepStopped):
     pass
 
 
@@ -19,3 +23,7 @@ class ForbiddenProvider(LLMError):
 
 class GatewayError(LLMError):
     """Шлюз недоступен, не настроен или ответил ошибкой."""
+
+
+class StepTimeout(StepStopped):
+    """Шаг не уложился в предельное время; готовая часть сохраняется."""

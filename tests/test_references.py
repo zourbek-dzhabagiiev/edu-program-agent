@@ -143,7 +143,7 @@ def test_post_projects_multipart_stores_text_but_not_the_file(tmp_path):
 def test_post_projects_limits_and_formats(tmp_path):
     c, _ = make_client(tmp_path)
     r = c.post("/projects", data={"text": "x"}, files=[("files", ("a.exe", b"MZ", "application/octet-stream"))])
-    assert r.status_code == 415 and "формат" in r.json()["detail"]
+    assert r.status_code == 415 and "формат" in r.json()["message"]
     six = [("files", (f"{i}.txt", b"abc", "text/plain")) for i in range(6)]
     assert c.post("/projects", data={"text": "x"}, files=six).status_code == 413
     big = [("files", ("big.txt", b"a" * (MAX_BYTES + 1), "text/plain"))]

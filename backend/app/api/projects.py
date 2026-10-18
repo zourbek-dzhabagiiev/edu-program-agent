@@ -9,7 +9,8 @@ import time
 from typing import Any, Callable, Dict, List, Optional
 
 from app.ingest import MAX_FILES, Reference
-from app.llm import BudgetExceeded, LLMClient, LLMError
+from app.config import get_settings
+from app.llm import BudgetExceeded, Deadline, LLMClient, LLMError, StepTimeout
 from app.models import Request, Skeleton
 from app.pipeline.assessment import build_assessment
 from app.pipeline.lectures import build_lectures, lecture_topics
@@ -23,6 +24,8 @@ from app.validators.report import build_report
 ID_RE = re.compile(r"[0-9a-f]{8}")
 MODULE_RE = re.compile(r"[A-Za-z0-9_-]{1,40}")
 DECISIONS = ("verified", "keep", "exclude")
+WATCHDOG_PERIOD_S = 15
+WATCHDOG_GRACE_S = 60
 
 
 class ProjectError(Exception):
@@ -68,6 +71,33 @@ class ProjectService:
         self._locks: Dict[str, threading.RLock] = {}
         self._guard = threading.Lock()
         self._active: set = set()
+        if background:
+            threading.Thread(target=self._watchdog, daemon=True).start()
+
+    def _watchdog(self) -> None:
+        while True:
+            time.sleep(WATCHDOG_PERIOD_S)
+            try:
+                self.sweep()
+            except Exception:  # noqa: BLE001  сторож не должен падать
+                pass
+
+    def sweep(self) -> None:
+        """Переводит в «ошибку» шаги, у которых срок вышел больше минуты назад: поток мог зависнуть внутри вызова модели."""
+        now = time.time() * 1000
+        grace = WATCHDOG_GRACE_S * 1000
+        for key in list(self._active):
+            pid, _, module_id = key.partition(":")
+            try:
+                p = self._load(pid)
+            except ProjectError:
+                continue
+            if module_id:
+                st = (p.get("lectures") or {}).get(module_id) or {}
+                if st.get("status") == "running" and st.get("deadline") and now > st["deadline"] + grace:
+                    self._lecture_state(pid, module_id, {"status": "error", "error": "Лекции не уложились во время и остановлены. Создайте их ещё раз."})
+            elif p.get("running") and p.get("deadline") and now > p["deadline"] + grace:
+                self._fail(pid, "Шаг не уложился во время и остановлен. Готовая часть сохранена, можно повторить.")
 
     def _lock(self, pid: str) -> threading.RLock:
         with self._guard:
@@ -94,6 +124,8 @@ class ProjectService:
                 fn()
             except BudgetExceeded as e:
                 self._fail(pid, f"Дневной лимит модели исчерпан: {e}")
+            except StepTimeout as e:
+                self._fail(pid, str(e))
             except LLMError as e:
                 self._fail(pid, f"Ошибка обращения к модели: {e}")
             except Exception as e:  # noqa: BLE001  шаг не должен оставить проект в состоянии «выполняется»
@@ -121,8 +153,15 @@ class ProjectService:
         u["tokensOut"] += t["completion_tokens"]
         u["rub"] = round(u["rub"] + t["cost_rub"], 4)
 
-    def _running(self, p: Dict[str, Any], next_stage: str, seconds: float) -> None:
-        p["running"], p["nextStage"], p["runningUntil"], p["error"] = True, next_stage, int((time.time() + seconds) * 1000), None
+    def _running(self, p: Dict[str, Any], next_stage: str, seconds: float, timeout: float) -> None:
+        now = time.time()
+        p["running"], p["nextStage"], p["runningUntil"], p["error"] = True, next_stage, int((now + seconds) * 1000), None
+        p["startedAt"], p["deadline"] = int(now * 1000), int((now + timeout) * 1000)
+
+    @staticmethod
+    def _armed(client: LLMClient, seconds: float, label: str) -> Deadline:
+        client.deadline = Deadline(seconds, label)
+        return client.deadline
 
     # --- чтение ---------------------------------------------------------------------------------
 
@@ -184,13 +223,14 @@ class ProjectService:
              "constraints": {}, "questions": [], "answers": {}, "clarifySkipped": False, "skeleton": None,
              "knownIssues": [], "stage": "request", "running": False, "runningUntil": 0, "nextStage": None,
              "report": None, "usage": {"tokensIn": 0, "tokensOut": 0, "rub": 0}, "error": None}
-        self._running(p, "clarify", 5)
+        self._running(p, "clarify", 5, get_settings().step_timeout_intake)
         self.store.write(pid, "project.json", p)
         self._spawn(pid, lambda: self._do_intake(pid, text))
         return self._load(pid)
 
     def _do_intake(self, pid: str, text: str) -> None:
         client = self.make_client(pid, "usage_intake")
+        self._armed(client, get_settings().step_timeout_intake, "Приём запроса")
         refs = self._load_references(pid)
         req = parse_request(client, text, refs)
         self.store.write(pid, "request.json", {"text": text, **req.to_dict()})
@@ -233,7 +273,7 @@ class ProjectService:
             q.update({"template": req.template, "templateReason": req.template_reason or q["templateReason"],
                       "params": _params(req), "constraints": _constraints(req), "answers": answers,
                       "clarifySkipped": skip, "stage": "skeleton"})
-            self._running(q, "approve", 30)
+            self._running(q, "approve", 30, get_settings().step_timeout_skeleton)
 
         self._update(pid, change)
         self._spawn(pid, lambda: self._do_skeleton(pid, req, assumptions))
@@ -241,6 +281,7 @@ class ProjectService:
 
     def _do_skeleton(self, pid: str, req: Request, assumptions: List[Dict[str, Any]]) -> None:
         client = self.make_client(pid, "usage_skeleton")
+        self._armed(client, get_settings().step_timeout_skeleton, "Построение каркаса")
         result = build_skeleton(client, req)
         if result.value is None:
             raise ProjectError(500, "Модель не вернула разбираемый каркас: " + "; ".join(result.errors))
@@ -285,17 +326,26 @@ class ProjectService:
         def change(q: Dict[str, Any]) -> None:
             q["knownIssues"] = [i.to_dict() for i in errors]
             q["stage"] = "kit"
-            self._running(q, "check", 120)
+            self._running(q, "check", 120, self._kit_timeout())
 
         self._update(pid, change)
         self._spawn(pid, lambda: self._do_kit(pid, sk))
         return self._load(pid)
 
+    @staticmethod
+    def _kit_timeout() -> float:
+        st = get_settings()
+        return st.step_timeout_kit + st.step_timeout_lectures
+
     def _do_kit(self, pid: str, sk: Skeleton) -> None:
         client = self.make_client(pid, "usage_kit")
+        deadline = self._armed(client, get_settings().step_timeout_kit, "Создание тестов и заданий")
         req = Request.from_dict(self.store.read(pid, "request.json") or {})
         kit = build_assessment(client, sk, req)
         self.store.write(pid, "assessment.json", kit)
+        if kit.get("timedOut"):
+            self._update(pid, lambda p: self._add_usage(p, client))
+            raise StepTimeout(deadline.message())
         first = next((m.id for m in sk.modules if lecture_topics(sk, m.id)), None)
         if first:
             # сбой лекций не роняет комплект: ошибка видна у модуля, остальное сохраняется
@@ -322,10 +372,14 @@ class ProjectService:
     def _run_lectures(self, pid: str, sk: Skeleton, req: Request, module_id: str) -> None:
         """Создаёт лекции модуля и записывает итог в проект. Ошибки не пробрасываются: они становятся состоянием модуля."""
         client = self.make_client(pid, f"usage_lectures_{module_id}")
+        self._armed(client, get_settings().step_timeout_lectures, "Создание лекций")
         try:
             result = build_lectures(client, sk, req, module_id)
         except BudgetExceeded as e:
             self._lecture_state(pid, module_id, {"status": "error", "error": f"Дневной лимит модели исчерпан: {e}"})
+            return
+        except StepTimeout as e:
+            self._lecture_state(pid, module_id, {"status": "error", "error": str(e)})
             return
         except LLMError as e:
             self._lecture_state(pid, module_id, {"status": "error", "error": f"Ошибка обращения к модели: {e}"})
@@ -363,7 +417,8 @@ class ProjectService:
                 raise ProjectError(409, "Лекции этого модуля уже создаются, дождитесь окончания")
             self._active.add(key)
         req = Request.from_dict(self.store.read(pid, "request.json") or {})
-        self._lecture_state(pid, module_id, {"status": "running", "error": None})
+        self._lecture_state(pid, module_id, {"status": "running", "error": None,
+                                             "deadline": int((time.time() + get_settings().step_timeout_lectures) * 1000)})
 
         def job() -> None:
             try:
@@ -404,15 +459,15 @@ class ProjectService:
             raise ProjectError(409, "Повторять нечего: шаг не упал")
         req = Request.from_dict(self.store.read(pid, "request.json") or {})
         if p["stage"] == "request":
-            self._update(pid, lambda q: self._running(q, "clarify", 5))
+            self._update(pid, lambda q: self._running(q, "clarify", 5, get_settings().step_timeout_intake))
             self._spawn(pid, lambda: self._do_intake(pid, p["requestText"]))
         elif p["stage"] == "skeleton":
             assumptions = self.store.read(pid, "assumptions.json") or []
-            self._update(pid, lambda q: self._running(q, "approve", 30))
+            self._update(pid, lambda q: self._running(q, "approve", 30, get_settings().step_timeout_skeleton))
             self._spawn(pid, lambda: self._do_skeleton(pid, req, assumptions))
         elif p["stage"] == "kit" and p["skeleton"]:
             sk = Skeleton.from_dict(p["skeleton"])
-            self._update(pid, lambda q: self._running(q, "check", 120))
+            self._update(pid, lambda q: self._running(q, "check", 120, self._kit_timeout()))
             self._spawn(pid, lambda: self._do_kit(pid, sk))
         else:
             raise ProjectError(409, "Этот шаг нельзя повторить")
