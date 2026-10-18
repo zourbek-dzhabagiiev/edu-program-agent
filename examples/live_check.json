@@ -1,0 +1,31 @@
+{
+  "date": "2026-10-18 12:55 МСК",
+  "commit": "f58bcf1",
+  "python": "3.10.12",
+  "tests": [
+    {
+      "name": "test_gateway_lists_catalog_models",
+      "passed": true,
+      "skipped": false,
+      "seconds": 0.02
+    },
+    {
+      "name": "test_pro_json_mode_call",
+      "passed": true,
+      "skipped": false,
+      "seconds": 0.29
+    },
+    {
+      "name": "test_run_request_01_end_to_end",
+      "passed": true,
+      "skipped": false,
+      "seconds": 6.7
+    }
+  ],
+  "cost_rub": 0.5201,
+  "models": [
+    "GigaChat/GigaChat-3-Pro",
+    "ai-sage/Giga-Embeddings-instruct-3B",
+    "ai-sage/GigaChat3.5-432B-A28B-Reasoning"
+  ]
+}
