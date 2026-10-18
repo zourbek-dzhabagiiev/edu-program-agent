@@ -301,7 +301,7 @@ class ProjectService:
             # сбой лекций не роняет комплект: ошибка видна у модуля, остальное сохраняется
             self._run_lectures(pid, sk, req, first)
         run = self.store.read(pid, "run.json") or {}
-        full = build_report(run, kit, self.store.read_lectures(pid))
+        full = build_report(run, kit, self.store.read_lectures(pid), self.store.read_reference_texts(pid))
         self.store.write(pid, "report.json", full)
 
         def change(p: Dict[str, Any]) -> None:
@@ -386,7 +386,7 @@ class ProjectService:
         run = self.store.read(pid, "run.json")
         if kit is None or run is None:
             return
-        full = build_report(run, kit, self.store.read_lectures(pid))
+        full = build_report(run, kit, self.store.read_lectures(pid), self.store.read_reference_texts(pid))
         self.store.write(pid, "report.json", full)
 
         def change(p: Dict[str, Any]) -> None:

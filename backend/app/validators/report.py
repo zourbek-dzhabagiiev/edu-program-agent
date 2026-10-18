@@ -11,6 +11,7 @@ from app.pipeline.lectures import lecture_topics, lectures_coverage
 from app.templates.sections import section_status
 
 from .lectures import check_lectures
+from .originality import check_originality, collect_items
 from .skeleton import check_skeleton
 
 STATUS_ORDER = {"ok": 0, "todo": 1, "warn": 2, "error": 3}
@@ -59,7 +60,18 @@ def _references_item(meta: List[Dict[str, Any]]) -> Dict[str, Any]:
     return _item(8, "Материалы методиста", "ok", base + " Часы из файлов в каркас не переносились: их считает программа.", details)
 
 
-def build_report(run: Dict[str, Any], kit: Optional[Dict[str, Any]], lectures: Optional[List[Dict[str, Any]]] = None) -> Dict[str, Any]:
+def _originality_item(sk: Skeleton, kit: Optional[Dict[str, Any]], lectures: Optional[List[Dict[str, Any]]],
+                      reference_texts: List[str]) -> Dict[str, Any]:
+    res = check_originality(collect_items(sk, kit, lectures), reference_texts)
+    flagged = [{"id": r["id"], "share": r["share"], "status": r["status"], "fragments": r["fragments"]}
+               for r in res["items"] if r["status"] != "ok"]
+    details = {"checked": res["checked"], "errors": res["errors"], "warnings": res["warnings"], "flagged": flagged,
+               "fragments": res["fragments"], "total": len(res["items"])}
+    return _item(9, "Нет дословного копирования материалов методиста", res["status"], res["message"], details)
+
+
+def build_report(run: Dict[str, Any], kit: Optional[Dict[str, Any]], lectures: Optional[List[Dict[str, Any]]] = None,
+                 reference_texts: Optional[List[str]] = None) -> Dict[str, Any]:
     sk = Skeleton.from_dict(run["skeleton"])
     req = Request.from_dict(run["request"])
     template = req.template or "dpp_pk"
@@ -137,6 +149,7 @@ def build_report(run: Dict[str, Any], kit: Optional[Dict[str, Any]], lectures: O
     checklist = [hours_item, sections_item, outcomes_item, sources_item, requisites_item, export_item, _lectures_item(sk, lectures)]
     if run.get("references"):
         checklist.append(_references_item(run["references"]))
+        checklist.append(_originality_item(sk, kit, lectures, reference_texts or []))
     worst = max(checklist, key=lambda i: STATUS_ORDER[i["status"]])["status"]
     return {
         "verdict": worst,

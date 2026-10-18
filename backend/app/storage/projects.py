@@ -38,6 +38,21 @@ class ProjectStore:
             return []
         return [json.loads(p.read_text(encoding="utf-8")) for p in sorted(folder.glob("lectures_*.json"))]
 
+    def read_reference_texts(self, project_id: str) -> list:
+        """Извлечённые тексты референсов проекта (references/<n>.txt) по порядку."""
+        folder = self.root / project_id / "references"
+        if not folder.is_dir():
+            return []
+        return [p.read_text(encoding="utf-8") for p in sorted(folder.glob("*.txt"), key=lambda p: int(p.stem) if p.stem.isdigit() else 0)]
+
+    def write_reference_texts(self, project_id: str, texts: list) -> None:
+        if not texts:
+            return
+        folder = self.dir(project_id) / "references"
+        folder.mkdir(exist_ok=True)
+        for n, t in enumerate(texts, 1):
+            (folder / f"{n}.txt").write_text(t, encoding="utf-8")
+
     def ids_with(self, name: str) -> list:
         if not self.root.is_dir():
             return []

@@ -43,6 +43,8 @@ export function CheckScreen({ project, readOnly, reload }: { project: Project; r
   const sections = ((checklist.find((i) => i.number === 2)?.details.sections ?? []) as { number: string; title: string; status: string }[]);
   const sectionsFilled = sections.filter((s) => s.status === 'filled').length;
   const requirements = report.fullReport?.requirements ?? [];
+  const originality = checklist.find((i) => i.number === 9);
+  const copied = (originality?.details.flagged ?? []) as { id: string; share: number; status: string; fragments: string[] }[];
   const testsSummary = (checklist.find((i) => i.number === 3)?.details.summary ?? null) as
     | { keyDoubts: number; quarantined: number; taskRemarks: number; unreviewedModules: string[] }
     | null;
@@ -126,6 +128,30 @@ export function CheckScreen({ project, readOnly, reload }: { project: Project; r
             <p className="t-secondary">Замечаний к условиям заданий: {testsSummary.taskRemarks}. Они указаны в документе.</p>
           )}
         </div>
+
+        {originality && (
+          <div className="card">
+            <div className="card__head">
+              <h2 className="t-title">Копирование материалов методиста</h2>
+              {originality.status === 'ok' ? <Badge state="done">Не найдено</Badge> : <Badge state="error">Есть совпадения</Badge>}
+            </div>
+            <p className="t-secondary">{originality.message}</p>
+            {copied.length > 0 && (
+              <ul className="rows">
+                {copied.map((c) => (
+                  <li key={c.id} className="rows__item">
+                    <p className={c.status === 'error' ? 'err-text' : 't-secondary'}>
+                      {c.id}: совпадает {Math.round(c.share * 100)} %
+                    </p>
+                    {c.fragments.map((f, k) => (
+                      <p key={k} className="t-secondary">«{f}»</p>
+                    ))}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
 
         <div className="card">
           <div className="card__head">

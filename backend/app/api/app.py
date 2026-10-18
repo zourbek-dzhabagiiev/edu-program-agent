@@ -210,6 +210,7 @@ def create_app(
         if result["skeleton"]:
             store.write(project_id, "skeleton.json", result["skeleton"])
         store.write(project_id, "run.json", result)
+        store.write_reference_texts(project_id, [r.text for r in refs])
         if body.assessment and result["skeleton"]:
             try:
                 result["assessment"] = run_assessment(project_id, result, client)
@@ -247,7 +248,7 @@ def create_app(
             raise HTTPException(status_code=409, detail="В проекте нет каркаса")
         kit_path = folder / "assessment.json"
         kit = json.loads(kit_path.read_text(encoding="utf-8")) if kit_path.is_file() else None
-        return build_report(run_data, kit, store.read_lectures(project_id))
+        return build_report(run_data, kit, store.read_lectures(project_id), store.read_reference_texts(project_id))
 
     @app.get("/projects/{project_id}/export/pptx")
     def export_pptx(project_id: str, module: Optional[str] = None):
