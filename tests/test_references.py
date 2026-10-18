@@ -188,3 +188,11 @@ def test_attestation_row_is_not_a_topic_of_the_last_module():
     rows[-1][1] = 12
     found = hours_mismatches(extract_text("bad.docx", make_docx(rows)))
     assert len(found) == 1 and "сумма тем 10 ≠ итог 12" in found[0]
+
+
+def test_params_written_in_the_request_are_not_marked_as_from_file():
+    backend = FakeBackend([intake_reply(volume=72, attestation="защита проекта", audience="аналитики",
+                                        fromReference=["volume", "attestation", "audience"])])
+    ref = extract_text("a.docx", make_docx(RIGHT))
+    req = parse_request(LLMClient(backend), "Программа на 72 часа, итог — защита проекта", [ref])
+    assert req.param_sources == {"audience": "reference"}

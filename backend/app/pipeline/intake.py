@@ -1,6 +1,7 @@
 """Шаги «Приём» и «Уточнения»: модель разбирает запрос, шаблон и вопросы определяет код."""
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
@@ -79,6 +80,12 @@ def _texts(v, limit: int = 12) -> List[str]:
 REFERENCE_FIELDS = ("volume", "audience", "entryLevel", "form", "attestation")
 
 
+def _shown_only_in_files(value, request_text: str) -> bool:
+    if isinstance(value, float):
+        return str(int(value)) not in re.findall(r"\d+", request_text)
+    return str(value).lower() not in request_text
+
+
 def parse_request(client: LLMClient, text: str, references: Optional[List[Reference]] = None) -> Request:
     summary = digest(references or [])
     user = text if not summary else f"{text}\n\nМатериалы методиста (выжимка):\n{summary}"
@@ -110,8 +117,10 @@ def parse_request(client: LLMClient, text: str, references: Optional[List[Refere
     if summary:
         filled = {"volume": request.volume, "audience": request.audience, "entryLevel": request.entry_level,
                   "form": request.form, "attestation": request.attestation}
+        low = text.lower()
+        # Модель могла приписать файлу то, что методист сам написал в запросе: такие поля не помечаются
         request.param_sources = {f: "reference" for f in _texts(data.get("fromReference"))
-                                 if f in REFERENCE_FIELDS and filled[f]}
+                                 if f in REFERENCE_FIELDS and filled[f] and _shown_only_in_files(filled[f], low)}
     return request
 
 
