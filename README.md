@@ -244,7 +244,8 @@ scripts/run_server.sh bg     # в фоне, лог в logs/server.log
 Прогон всех запросов организаторов и пересборка сводки:
 
 ```
-.venv/bin/python scripts/run_examples.py          # на ВМ, пишет examples/results.json
+.venv/bin/python scripts/run_examples.py          # на ВМ, только каркас, пишет examples/results.json
+.venv/bin/python scripts/run_examples.py --full   # на ВМ, с комплектом, слайдами, отчётом; файлы в examples/files/<id>/ (около 50 ₽)
 .venv/bin/python scripts/build_examples_report.py # строит examples/README.md и examples/results/*.json
 ```
 

@@ -23,3 +23,23 @@ def test_report_has_summary_assumptions_and_table():
 def test_report_shows_failed_run():
     md = build_report([{"id": "01", "title": "x", "text": "t"}], {"01": {"error": "timeout", "seconds": 1}}, "-")
     assert "сбой: timeout" in md
+
+
+def test_report_shows_kit_counts_selfcheck_and_sample_error():
+    client = LLMClient(FakeBackend([intake_reply(audience="студенты"), draft()]))
+    res = run_pipeline(client, "Курс по DevOps")
+    res["usage"] = {"cost_rub": 1.0}
+    res["seconds"] = 9.0
+    res["assessment"] = {"modules": [{"questions": [{}, {}, {}], "tasks": [{}]}]}
+    res["lectures"] = {"lectures": [{"slides": [{}, {}]}]}
+    res["report"] = {
+        "checklist": [{"number": 1, "title": "Часы сходятся", "status": "ok", "message": "Сумма верна | да"}],
+        "requirements": [{"text": "тест на 10 вопросов", "status": "partial", "note": "7 из 10."}],
+        "toConfirm": [{"title": "Профстандарт"}],
+    }
+    res["files"] = {"report.json": 10, "pptx": "лекции не созданы"}
+    md = build_report([{"id": "05", "title": "DevOps", "text": "t"}], {"05": res}, "-")
+    assert "| 3 | 1 | 2 |" in md
+    assert "Отчёт самопроверки по чек-листу кейса" in md and "Сумма верна / да" in md
+    assert "частично. 7 из 10." in md and "Профстандарт" in md
+    assert "Ошибка образца (запрос 5)" in md and "лекции не созданы" in md
