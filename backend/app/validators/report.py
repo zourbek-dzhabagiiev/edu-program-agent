@@ -8,6 +8,7 @@ from typing import Any, Dict, List, Optional
 from app.models import Request, Skeleton
 from app.pipeline.extras import requirement_status
 from app.pipeline.lectures import lecture_topics, lectures_coverage
+from app.templates.registry import get_template
 from app.templates.sections import section_status
 
 from .lectures import check_lectures
@@ -126,9 +127,7 @@ def build_report(run: Dict[str, Any], kit: Optional[Dict[str, Any]], lectures: O
             status, message = "ok", "Каждый результат раскрыт темой и проверяется минимум двумя средствами. Ключи подтверждает методист."
     outcomes_item = _item(3, "Результаты обучения раскрыты и проверяются минимум двумя средствами", status, message, details)
 
-    refs = ([{"title": "Федеральный закон № 273-ФЗ «Об образовании в Российской Федерации»", "status": "unconfirmed"},
-             {"title": "Профессиональный стандарт (код, трудовые функции)", "status": "unconfirmed"}]
-            if template == "dpp_pk" else [])
+    refs = [{"title": r["title"], "status": r["status"]} for r in get_template(template)["normativeBase"]]
     for m in run.get("references") or []:
         for code in m.get("standards", []):
             refs.append({"title": f"Профстандарт {code} (назван в файле «{m['name']}»)", "status": "unconfirmed", "source": "reference"})

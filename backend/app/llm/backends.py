@@ -8,6 +8,8 @@ import urllib.request
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional, Protocol, Union
 
+from app.config import get_settings
+
 from .catalog import ensure_allowed_base_url, ensure_allowed_model, gateway_settings
 from .errors import GatewayError
 
@@ -46,14 +48,14 @@ class CloudRuGatewayBackend:
 
     retry_delays = (2, 5, 10)
 
-    def __init__(self, base_url: Optional[str] = None, api_key: Optional[str] = None, timeout: float = 120.0):
+    def __init__(self, base_url: Optional[str] = None, api_key: Optional[str] = None, timeout: Optional[float] = None):
         if base_url is None or api_key is None:
             env_url, env_key = gateway_settings()
             base_url, api_key = base_url or env_url, api_key or env_key
         ensure_allowed_base_url(base_url)
         self.base_url = base_url.rstrip("/")
         self._api_key = api_key
-        self.timeout = timeout
+        self.timeout = timeout if timeout is not None else get_settings().llm_timeout_s
 
     def __call__(self, model, messages, max_tokens, temperature, json_mode) -> RawResponse:
         ensure_allowed_model(model)

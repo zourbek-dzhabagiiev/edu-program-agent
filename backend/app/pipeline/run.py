@@ -6,19 +6,13 @@ from typing import Any, Dict, List, Optional
 from app.ingest import Reference, hours_mismatches
 from app.llm import LLMClient
 from app.models import Request
+from app.templates.registry import get_template
 
 from .intake import QUESTIONS, apply_answers, build_questions, parse_request
 from .skeleton import build_skeleton, final_checks
 
-# Значения, которыми закрываются вопросы без ответа. Каждое попадает в список допущений ответа.
-DEFAULTS: Dict[str, Any] = {
-    "template": "Повышение квалификации",
-    "volume": "72",
-    "entryLevel": "начальный уровень по теме программы",
-    "attestation": "зачёт",
-    "form": "очно",
-    "audience": "не указана",
-}
+# Значения, которыми закрываются вопросы без ответа (из шаблона по умолчанию). Каждое попадает в список допущений ответа.
+DEFAULTS: Dict[str, Any] = get_template(None)["defaults"]
 
 
 def references_meta(references: List[Reference]) -> List[Dict[str, Any]]:

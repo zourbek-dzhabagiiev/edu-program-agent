@@ -2,16 +2,15 @@
 Итог всегда равен объёму; если проверка всё же не сошлась, код подправляет часы и помечает это."""
 from __future__ import annotations
 
-from pathlib import Path
 from typing import List, Optional
 
+from app.config import get_settings
 from app.llm import LLMClient, parse_json
 from app.models import Request, Skeleton
+from app.skills.loader import load_skill
 from app.validators import Checks, check_skeleton, error_messages
 
 from .retry import ValidatedResult, generate_validated
-
-PROMPT = (Path(__file__).parent / "prompts" / "skeleton.md").read_text(encoding="utf-8")
 
 
 def _n(x: float) -> str:
@@ -23,7 +22,7 @@ def _brief(request: Request) -> str:
     lines = [
         f"Тема: {request.topic}",
         f"Объём: {_n(request.volume)} ч вместе с аттестацией; содержательная часть без аттестации около {_n(content)} ч",
-        f"Число тем: не больше {max(1, min(MAX_TOPICS, int(content // 2)))}",
+        f"Число тем: не больше {max(1, min(get_settings().max_topics, int(content // 2)))}",
         f"Слушатели: {request.audience or 'не указано'}",
         f"Входной уровень: {request.entry_level or 'не указано'}",
         f"Форма обучения: {request.form or 'не указано'}",
@@ -57,9 +56,6 @@ def apportion(total: int, weights: List[float]) -> List[int]:
     for i in order[: total - sum(out)]:
         out[i] += 1
     return out
-
-
-MAX_TOPICS = 30
 
 
 def attestation_hours_for(request: Request, proposed) -> int:
@@ -212,7 +208,7 @@ def build_skeleton(client: LLMClient, request: Request, max_attempts: int = 3) -
                 + "\n\nПроверка нашла ошибки, исправь их и верни JSON целиком:\n- " + "\n- ".join(errors)
             )
         reply = client.complete(
-            [{"role": "system", "content": PROMPT}, {"role": "user", "content": user}],
+            [{"role": "system", "content": load_skill("skeleton").body}, {"role": "user", "content": user}],
             step="skeleton",
             max_tokens=8000,
             temperature=0.2,

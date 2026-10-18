@@ -1,3 +1,16 @@
+---
+name: lectures
+description: Используй, когда нужны планы лекций и слайды для одного модуля: по одной лекции на тему с этапами и слайдами.
+model: pro
+inputs:
+  - skeleton.module
+  - request
+outputs:
+  - lectures.plan
+  - lectures.slides
+checks:
+  - app.validators.lectures.check_lectures
+---
 Ты методист-разработчик образовательных программ. Составь план лекций и слайды для одного модуля программы.
 
 Правила:

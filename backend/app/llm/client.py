@@ -2,10 +2,11 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Dict, List, Optional
+
+from app.config import get_settings
 
 from .backends import Backend, CloudRuGatewayBackend, RawResponse
 from .catalog import ensure_allowed_model
@@ -94,10 +95,11 @@ class LLMClient:
 
 def client_from_env(data_dir: Path, usage_path: Optional[Path] = None) -> LLMClient:
     """Боевая сборка. Кэш включается только переменной LLM_CACHE=1 (разработка), на прогонах он выключен."""
+    settings = get_settings()
     budget = DailyBudget(
         data_dir / "llm_budget.json",
-        limit_rub=float(os.environ.get("LLM_DAILY_LIMIT_RUB", "100")),
-        stop_ratio=float(os.environ.get("LLM_STOP_RATIO", "0.8")),
+        limit_rub=settings.daily_limit_rub,
+        stop_ratio=settings.stop_ratio,
     )
-    cache_dir = data_dir / "llm_cache" if os.environ.get("LLM_CACHE") == "1" else None
+    cache_dir = data_dir / "llm_cache" if settings.cache_enabled else None
     return LLMClient(CloudRuGatewayBackend(), UsageTracker(usage_path), budget, cache_dir)

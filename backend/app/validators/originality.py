@@ -2,10 +2,10 @@
 Тексты приводятся к списку слов, сравниваются шинглы по 8 слов. Модель не участвует."""
 from __future__ import annotations
 
-import os
 import re
 from typing import Any, Dict, List, Optional, Tuple
 
+from app.config import get_settings
 from app.models import Skeleton
 
 SHINGLE = 8
@@ -35,7 +35,8 @@ _ACT = re.compile(r"\d+-фз|приказ[а-я]* [а-я ]{0,40}от \d{1,2}[ .]
 
 
 def _thresholds() -> Tuple[float, float]:
-    return float(os.environ.get("COPY_WARN", "0.15")), float(os.environ.get("COPY_ERROR", "0.30"))
+    s = get_settings()
+    return s.copy_warn, s.copy_error
 
 
 def _tokens(text: str) -> List[Tuple[str, int, int]]:

@@ -2,25 +2,23 @@
 код считает минуты и число слайдов на тему, проверяет структуру и покрытие результатов."""
 from __future__ import annotations
 
-import os
-from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+from app.config import get_settings
 from app.llm import PRO, LLMClient, parse_json
 from app.models import Module, Request, Skeleton
+from app.skills.loader import load_skill
 from app.validators.lectures import check_lectures
 
 from .assessment import _clean, _module_outcomes
 from .retry import generate_validated
 from .skeleton import apportion
 
-PROMPT = (Path(__file__).parent / "prompts" / "lectures.md").read_text(encoding="utf-8")
-
 MIN_SLIDES, MAX_SLIDES = 4, 12
 
 
 def academic_hour_min() -> int:
-    return max(1, int(os.environ.get("ACADEMIC_HOUR_MIN", "45")))
+    return get_settings().academic_hour_min
 
 
 def slides_for(lecture_hours: float) -> int:
@@ -96,7 +94,7 @@ def build_lectures(client: LLMClient, sk: Skeleton, request: Request, module_id:
         if errors:
             user += ("\n\nПрошлый ответ:\n" + state["text"]
                      + "\n\nПроверка нашла ошибки, исправь их и верни JSON целиком:\n- " + "\n- ".join(errors))
-        reply = client.complete([{"role": "system", "content": PROMPT}, {"role": "user", "content": user}],
+        reply = client.complete([{"role": "system", "content": load_skill("lectures").body}, {"role": "user", "content": user}],
                                 step=f"lectures:{module_id}", model=PRO, max_tokens=max_tokens, temperature=0.3, json_mode=True)
         state["text"] = reply.text
         return reply.text

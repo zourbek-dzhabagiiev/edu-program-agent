@@ -2,17 +2,15 @@
 from __future__ import annotations
 
 import re
-from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
 from app.ingest import Reference, digest, topic_titles
 from app.llm import LLMClient, parse_json
+from app.config import get_settings
 from app.models import Request
+from app.skills.loader import load_skill
+from app.templates.registry import first_keyword, matching_templates, template_by_hint
 
-PROMPT = (Path(__file__).parent / "prompts" / "intake.md").read_text(encoding="utf-8")
-
-PROFESSIONAL = ("повышение квалификации", "повышения квалификации", "стажировк", "профстандарт", "профессиональный стандарт", "удостоверение")
-GENERAL = ("общеразвивающ", "школьник", "кружок", "интенсив")
 
 QUESTIONS: Dict[str, Dict[str, object]] = {
     "template": {
@@ -46,22 +44,14 @@ QUESTIONS: Dict[str, Dict[str, object]] = {
         "placeholder": "Например, учителя школ",
     },
 }
-MAX_QUESTIONS = 5
-
-
 def select_template(text: str, kind_hint: Optional[str]) -> Tuple[Optional[str], str]:
     """Шаблон выбирает код по признакам в запросе. Если признаки спорят или их нет, берётся подсказка модели; без неё шаблон не выбран."""
-    low = text.lower()
-    pro = [w for w in PROFESSIONAL if w in low]
-    gen = [w for w in GENERAL if w in low]
-    if pro and not gen:
-        return "dpp_pk", f"В запросе сказано: «{pro[0]}»."
-    if gen and not pro:
-        return "dop", f"В запросе сказано: «{gen[0]}»."
-    if kind_hint == "professional":
-        return "dpp_pk", "По смыслу запроса это программа профессиональной подготовки."
-    if kind_hint == "general":
-        return "dop", "По смыслу запроса это общеразвивающая программа."
+    found = matching_templates(text)
+    if len(found) == 1:
+        return found[0]["id"], f"В запросе сказано: «{first_keyword(found[0], text)}»."
+    hinted = template_by_hint(kind_hint)
+    if hinted:
+        return hinted["id"], hinted.get("hintReason", "По смыслу запроса выбран этот шаблон.")
     return None, ""
 
 
@@ -90,7 +80,7 @@ def parse_request(client: LLMClient, text: str, references: Optional[List[Refere
     summary = digest(references or [])
     user = text if not summary else f"{text}\n\nМатериалы методиста (выжимка):\n{summary}"
     reply = client.complete(
-        [{"role": "system", "content": PROMPT}, {"role": "user", "content": user}],
+        [{"role": "system", "content": load_skill("intake").body}, {"role": "user", "content": user}],
         step="intake",
         max_tokens=600,
         temperature=0,
@@ -128,7 +118,7 @@ def build_questions(request: Request) -> List[Dict[str, object]]:
     """Не больше пяти вопросов и только о том, чего нет в запросе."""
     return [
         {"id": f, "required": f in ("template", "volume"), **QUESTIONS[f]}  # type: ignore[arg-type]
-        for f in request.missing()[:MAX_QUESTIONS]
+        for f in request.missing()[:get_settings().max_questions]
     ]
 
 
@@ -140,11 +130,9 @@ def apply_answers(request: Request, answers: Dict[str, str]) -> Request:
         if not value:
             continue
         if key == "template":
-            low = value.lower()
-            if any(w in low for w in PROFESSIONAL):
-                r.template, r.template_reason = "dpp_pk", "Выбрано методистом."
-            elif any(w in low for w in GENERAL):
-                r.template, r.template_reason = "dop", "Выбрано методистом."
+            chosen = matching_templates(value)
+            if chosen:
+                r.template, r.template_reason = chosen[0]["id"], "Выбрано методистом."
         elif key == "volume":
             digits = "".join(ch for ch in value.split()[0] if ch.isdigit())
             if digits:

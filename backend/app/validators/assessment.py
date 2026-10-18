@@ -6,6 +6,8 @@ import re
 from collections import Counter
 from typing import Any, Dict, List
 
+from app.config import get_settings
+
 DIFFICULTIES = ("basic", "medium", "advanced")
 JUNK_OPTIONS = {"answer", "ответ", "option", "вариант", "правильный ответ", "верный ответ", "все перечисленное",
                 "все вышеперечисленное", "все из перечисленного", "ничего из перечисленного", "ни один из перечисленных"}
@@ -32,7 +34,6 @@ def well_formed_question(q: Any, valid: set) -> bool:
 
 
 WORD = re.compile(r"[\w']+", re.UNICODE)
-SIMILAR = 0.85
 
 
 def _tokens(text: str) -> set:
@@ -50,7 +51,6 @@ def _same_meaning(a: str, b: str) -> bool:
 def _junk(option: str) -> bool:
     o = " ".join(option.lower().strip(" .").split())
     return o in JUNK_OPTIONS or bool(JUNK_PATTERN.match(o))
-MIN_ITEMS_PER_OUTCOME = 2
 
 
 def check_module_assessment(data: Dict[str, Any], outcome_ids: List[str], needs_task: bool, max_tasks: int = 3) -> List[str]:
@@ -96,7 +96,7 @@ def check_module_assessment(data: Dict[str, Any], outcome_ids: List[str], needs_
     for a in range(len(token_sets)):
         for b in range(a + 1, len(token_sets)):
             ta, tb = token_sets[a][0], token_sets[b][0]
-            if len(ta) >= 5 and len(ta | tb) and len(ta & tb) / len(ta | tb) >= SIMILAR:
+            if len(ta) >= 5 and len(ta | tb) and len(ta & tb) / len(ta | tb) >= get_settings().similar_threshold:
                 errors.append(f"Вопрос {b + 1} почти повторяет вопрос {a + 1}: замените его вопросом о другом")
     for i, t in enumerate(tasks, 1):
         where = f"Задание {i}"
@@ -117,8 +117,8 @@ def check_module_assessment(data: Dict[str, Any], outcome_ids: List[str], needs_
     if len(questions) >= 4 and len({q.get("difficulty") for q in questions}) < 2:
         errors.append("Все вопросы одной сложности: нужны минимум два уровня (basic, medium, advanced)")
     for o in outcome_ids:
-        if count[o] < MIN_ITEMS_PER_OUTCOME:
-            errors.append(f"Результат {o} проверяется {count[o]} средствами, нужно не меньше {MIN_ITEMS_PER_OUTCOME} (вопросы и задания)")
+        if count[o] < get_settings().min_items_per_outcome:
+            errors.append(f"Результат {o} проверяется {count[o]} средствами, нужно не меньше {get_settings().min_items_per_outcome} (вопросы и задания)")
     return errors
 
 
@@ -142,4 +142,5 @@ def missing_items(data: Dict[str, Any], outcome_ids: List[str]) -> Dict[str, int
     for t in data.get("tasks") or []:
         for o in set(t.get("outcomeIds") or []):
             count[o] += 1
-    return {o: MIN_ITEMS_PER_OUTCOME - count[o] for o in outcome_ids if count[o] < MIN_ITEMS_PER_OUTCOME}
+    need = get_settings().min_items_per_outcome
+    return {o: need - count[o] for o in outcome_ids if count[o] < need}

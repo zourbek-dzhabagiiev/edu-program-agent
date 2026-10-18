@@ -1,0 +1,42 @@
+{
+  "id": "test_tpl",
+  "title": "Тестовый шаблон",
+  "fullTitle": "Тестовая программа",
+  "documentKind": "Тестовая программа",
+  "selectionKeywords": [
+    "тестовыйшаблон"
+  ],
+  "normativeBase": [],
+  "issuedDocument": "по шаблону ДОП",
+  "requiresProfStandards": false,
+  "defaults": {
+    "template": "Повышение квалификации",
+    "volume": "72",
+    "entryLevel": "начальный уровень по теме программы",
+    "attestation": "зачёт",
+    "form": "очно",
+    "audience": "не указана"
+  },
+  "sections": [
+    {
+      "number": "1",
+      "title": "Цель",
+      "key": "goal"
+    },
+    {
+      "number": "2",
+      "title": "Учебный план",
+      "key": "plan"
+    },
+    {
+      "number": "3",
+      "title": "Кадры",
+      "key": "staff"
+    }
+  ],
+  "order": 50,
+  "kindHint": "general",
+  "hintReason": "По смыслу запроса это общеразвивающая программа.",
+  "approvalBlock": false,
+  "documentNote": ""
+}

@@ -13,7 +13,8 @@ from docx.shared import Pt
 from app.models import Request, Skeleton
 from app.pipeline.extras import calendar_rows, final_test_questions, requirement_status
 from app.pipeline.lectures import lectures_coverage
-from app.templates.sections import DOP_SECTIONS, DPP_SECTIONS
+from app.templates.registry import get_template
+from app.templates.sections import template_sections
 
 KIND_TITLES = {"knowledge": "Знания", "ability": "Умения", "skill": "Навыки"}
 EMPTY = "____________"
@@ -199,11 +200,11 @@ def _section_body(doc, key, sk: Skeleton, req: Request, template: str, kit: Opti
             "Укажите действующие акты и проверьте их по первоисточнику."
         )
         _table(doc, ["Документ", "Реквизиты", "Статус"], [
-            ["Федеральный закон «Об образовании в Российской Федерации» № 273-ФЗ", "", UNCONFIRMED],
-            ["Профессиональный стандарт (код, трудовые функции)", EMPTY, UNCONFIRMED],
+            [r["title"], EMPTY if r.get("requisitesBlank") else "", UNCONFIRMED]
+            for r in get_template(template)["normativeBase"]
         ])
     elif key == "document":
-        doc.add_paragraph("Удостоверение о повышении квалификации (реквизиты бланка заполняются организацией).")
+        doc.add_paragraph(get_template(template)["documentNote"])
     elif key == "staff":
         _table(doc, ["ФИО преподавателя", "Должность", "Раздел программы"], [[EMPTY, EMPTY, EMPTY]])
         return True
@@ -223,19 +224,18 @@ def _section_body(doc, key, sk: Skeleton, req: Request, template: str, kit: Opti
 def build_docx(sk: Skeleton, req: Request, kit: Optional[Dict[str, Any]] = None,
                lectures: Optional[List[Dict[str, Any]]] = None) -> bytes:
     template = req.template or "dpp_pk"
-    sections = DPP_SECTIONS if template == "dpp_pk" else DOP_SECTIONS
+    sections = template_sections(template)
     doc = Document()
     doc.styles["Normal"].font.name = "Times New Roman"
     doc.styles["Normal"].font.size = Pt(12)
 
-    kind = ("Дополнительная профессиональная программа повышения квалификации"
-            if template == "dpp_pk" else "Дополнительная общеразвивающая программа")
+    kind = get_template(template)["documentKind"]
     for line, bold in ((kind, False), (f"«{req.topic}»", True)):
         p = doc.add_paragraph()
         p.alignment = WD_ALIGN_PARAGRAPH.CENTER
         r = p.add_run(line)
         r.bold = bold
-    if template == "dpp_pk":
+    if get_template(template)["approvalBlock"]:
         doc.add_paragraph("УТВЕРЖДЕНО")
         doc.add_paragraph(f"Приказ № {EMPTY} от {EMPTY}")
         doc.add_paragraph(f"Руководитель: {EMPTY}  подпись: {EMPTY}")

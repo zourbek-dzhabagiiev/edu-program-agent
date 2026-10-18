@@ -2,25 +2,22 @@
 Модель пишет содержание, код проверяет структуру и покрытие, проставляет id, считает проценты критериев."""
 from __future__ import annotations
 
-import os
 import random
 import re
 import threading
 from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+from app.config import get_settings
 from app.llm import PRO, REASONING, BudgetExceeded, LLMClient, LLMError, parse_json
 from app.models import Module, Request, Skeleton
+from app.skills.loader import load_skill
 from app.validators.assessment import check_module_assessment, missing_items, outcome_coverage, well_formed_question
 
 from .extras import build_final_test, final_test_size
 from .retry import ValidatedResult, generate_validated
 from .skeleton import apportion
 
-PROMPT = (Path(__file__).parent / "prompts" / "assessment.md").read_text(encoding="utf-8")
-ATTESTATION_PROMPT = (Path(__file__).parent / "prompts" / "attestation.md").read_text(encoding="utf-8")
-REVIEW_PROMPT = (Path(__file__).parent / "prompts" / "review.md").read_text(encoding="utf-8")
 
 
 _CTRL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
@@ -127,9 +124,9 @@ def review_module(client: LLMClient, m: Module, data: Dict[str, Any]) -> Optiona
     for i, t in enumerate(data.get("tasks", []), 1):
         crit = "; ".join(c["text"] for c in t["criteria"])
         lines.append(f"z{i} [{', '.join(t['outcomeIds'])}] {t['title']}. {t['description']} Критерии: {crit}")
-    reasoning = os.environ.get("LLM_REVIEW_MODEL", "reasoning") != "pro"
+    reasoning = get_settings().review_uses_reasoning
     try:
-        reply = client.complete([{"role": "system", "content": REVIEW_PROMPT}, {"role": "user", "content": "\n".join(lines)}],
+        reply = client.complete([{"role": "system", "content": load_skill("review").body}, {"role": "user", "content": "\n".join(lines)}],
                                 step=f"review:{m.id}", model=REASONING if reasoning else PRO,
                                 max_tokens=9000 if reasoning else 5000, temperature=0.0, json_mode=not reasoning)
     except BudgetExceeded:
@@ -175,7 +172,7 @@ def _top_up(client: LLMClient, m: Module, brief: str, outcome_ids: List[str], ne
     user = (brief + "\n\nВопросы и задания по остальным результатам уже готовы. Напиши ТОЛЬКО недостающие вопросы: " + ask
             + ". Верни JSON в том же формате, tasks пустой список.")
     try:
-        reply = client.complete([{"role": "system", "content": PROMPT}, {"role": "user", "content": user}],
+        reply = client.complete([{"role": "system", "content": load_skill("assessment").body}, {"role": "user", "content": user}],
                                 step=f"assessment-topup:{m.id}", max_tokens=3000, temperature=0.3, json_mode=True)
         extra = parse_json(reply.text)
         valid = set(outcome_ids)
@@ -209,7 +206,7 @@ def build_module_assessment(client: LLMClient, sk: Skeleton, m: Module, request:
         if errors:
             user += ("\n\nПрошлый ответ:\n" + state["text"]
                      + "\n\nПроверка нашла ошибки, исправь их и верни JSON целиком:\n- " + "\n- ".join(errors))
-        reply = client.complete([{"role": "system", "content": PROMPT}, {"role": "user", "content": user}],
+        reply = client.complete([{"role": "system", "content": load_skill("assessment").body}, {"role": "user", "content": user}],
                                 step=f"assessment:{m.id}", max_tokens=6000, temperature=0.3, json_mode=True)
         state["text"] = reply.text
         return reply.text
@@ -315,7 +312,7 @@ def build_attestation(client: LLMClient, sk: Skeleton, request: Request) -> Opti
         user = brief
         if errors:
             user += "\n\nПрошлый ответ:\n" + state["text"] + "\n\nИсправь ошибки и верни JSON целиком:\n- " + "\n- ".join(errors)
-        reply = client.complete([{"role": "system", "content": ATTESTATION_PROMPT}, {"role": "user", "content": user}],
+        reply = client.complete([{"role": "system", "content": load_skill("attestation").body}, {"role": "user", "content": user}],
                                 step="attestation", max_tokens=2000, temperature=0.2, json_mode=True)
         state["text"] = reply.text
         return reply.text
@@ -390,7 +387,7 @@ def build_assessment(client: LLMClient, sk: Skeleton, request: Request) -> Dict[
         except LLMError as e:
             return _failed_module(m, f"Сбой модели, модуль не создан: {e}")
 
-    workers = max(1, int(os.environ.get("ASSESSMENT_WORKERS", "3")))
+    workers = get_settings().assessment_workers
     if workers == 1 or len(sk.modules) <= 1:
         modules = [one(m) for m in sk.modules]
     else:
@@ -406,7 +403,7 @@ def build_assessment(client: LLMClient, sk: Skeleton, request: Request) -> Dict[
     kit["flagged"] = sum(m.get("flagged", 0) for m in modules)
 
     kit["attestation"] = None
-    if not stop.is_set() and os.environ.get("ASSESSMENT_ATTESTATION", "1") != "0":
+    if not stop.is_set() and get_settings().attestation_enabled:
         try:
             kit["attestation"] = build_attestation(client, sk, request)
         except BudgetExceeded:

@@ -4,7 +4,6 @@ import base64
 import binascii
 import json
 import logging
-import os
 import re
 import threading
 from pathlib import Path
@@ -17,6 +16,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from starlette.requests import Request as HttpRequest
 
+from app.config import get_settings
 from app.ingest import MAX_FILES, Reference, ReferenceRejected, UnsupportedReference, extract_text, from_text
 from app.llm.catalog import ensure_allowed_base_url, gateway_settings
 from app.llm import BudgetExceeded, LLMClient, LLMError, UsageTracker, client_from_env
@@ -90,7 +90,7 @@ def create_app(
     static_dir: Optional[Path] = None,
     background: bool = True,
 ) -> FastAPI:
-    data_dir = data_dir or Path(os.environ.get("DATA_DIR", ROOT / "data"))
+    data_dir = data_dir or get_settings().data_dir
     store = ProjectStore(data_dir / "projects")
     running: set = set()
     running_lock = threading.Lock()
