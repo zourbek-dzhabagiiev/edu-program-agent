@@ -105,3 +105,15 @@ def test_rejections(tmp_path):
     assert regen(c, pid, "module_tests", "zz").status_code == 404
     assert regen(c, pid, "task", "m1-z1", "я" * 1001).status_code == 422
     assert regen(c, pid, "lectures", "m2").status_code in (404, 409)
+
+
+def test_refresh_workprogram_updates_copies_of_tasks_and_lecture_plans():
+    from app.pipeline.workprogram import refresh_workprogram
+    wp = {"modules": [{"moduleId": "m1", "assessment": {"questions": 1, "tasks": [{"id": "m1-z1", "title": "Старое"}]},
+                       "topics": [{"topicId": "t1", "lecturePlan": []}]}]}
+    refresh_workprogram(wp, "m1", {"questions": [1, 2], "tasks": [{"id": "m1-z1", "title": "Новое"}]})
+    assert wp["modules"][0]["assessment"] == {"questions": 2, "tasks": [{"id": "m1-z1", "title": "Новое"}]}
+    refresh_workprogram(wp, "m1", None, {"lectures": [{"topicId": "t1", "plan": [{"stage": "Введение", "minutes": 5, "x": 1}]}]})
+    assert wp["modules"][0]["topics"][0]["lecturePlan"] == [{"stage": "Введение", "minutes": 5}]
+    refresh_workprogram(None, "m1", None)
+    refresh_workprogram(wp, "нет", {"questions": [], "tasks": []})

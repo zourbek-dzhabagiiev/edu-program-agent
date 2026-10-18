@@ -75,6 +75,21 @@ def assemble_module(sk: Skeleton, m: Module, summaries: Dict[str, str], kit_modu
     }
 
 
+def refresh_workprogram(wp: Optional[Dict[str, Any]], module_id: str, kit_module: Optional[Dict[str, Any]],
+                        lectures: Optional[Dict[str, Any]] = None) -> None:
+    """После точечной правки обновляет в рабочей программе копии оценочных средств и планов лекций."""
+    mod = next((x for x in (wp or {}).get("modules", []) if x.get("moduleId") == module_id), None)
+    if mod is None:
+        return
+    if kit_module is not None:
+        mod["assessment"] = {"questions": len(kit_module.get("questions", [])),
+                             "tasks": [{"id": x["id"], "title": x["title"]} for x in kit_module.get("tasks", [])]}
+    if lectures is not None:
+        plans = {l["topicId"]: l for l in lectures.get("lectures", [])}
+        for t in mod.get("topics", []):
+            t["lecturePlan"] = [{"stage": p["stage"], "minutes": p["minutes"]} for p in plans[t["topicId"]]["plan"]] if t["topicId"] in plans else []
+
+
 def build_workprograms(client: LLMClient, sk: Skeleton, request: Request, kit: Optional[Dict[str, Any]],
                        lectures: Optional[List[Dict[str, Any]]] = None) -> Dict[str, Any]:
     kit_modules = {x["moduleId"]: x for x in (kit or {}).get("modules", [])}

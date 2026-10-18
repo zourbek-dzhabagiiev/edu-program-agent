@@ -12,6 +12,7 @@ from app.models import Request, Skeleton
 from app.pipeline.assessment import assemble_kit, build_module_assessment, build_task
 from app.pipeline.comment import MAX_COMMENT
 from app.pipeline.lectures import build_lectures, lecture_topics
+from app.pipeline.workprogram import refresh_workprogram
 from app.storage.files import atomic_write_json
 
 KINDS = ("module_tests", "task", "lectures")
@@ -61,6 +62,10 @@ class RegenerateMixin:
         state: Optional[Dict[str, Any]] = None
         if kind == "lectures":
             self.store.write(pid, f"lectures_{tid}.json", new)
+            kit = self.store.read(pid, "assessment.json")
+            if kit and "workprograms" in kit:
+                refresh_workprogram(kit["workprograms"], tid, None, new)
+                self.store.write(pid, "assessment.json", kit)
             state = {"status": "done", "ok": new.get("ok", True), "topics": len(new["lectures"]),
                      "slides": sum(len(l["slides"]) for l in new["lectures"]),
                      "error": None if new.get("ok", True) else "; ".join(new.get("errors", [])[:3])}
@@ -76,6 +81,7 @@ class RegenerateMixin:
             extras = {k: kit[k] for k in ("workprograms", "literature") if k in kit}
             kit = assemble_kit(sk, req, kit["modules"], kit.get("attestation"))
             kit.update(extras)
+            refresh_workprogram(kit.get("workprograms"), m["moduleId"], m)
             self.store.write(pid, "assessment.json", kit)
 
         def change(p: Dict[str, Any]) -> None:
