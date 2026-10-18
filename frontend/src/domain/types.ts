@@ -154,6 +154,33 @@ export interface Report {
   fullReport?: FullReport;
 }
 
+export interface LectureState {
+  status: 'running' | 'done' | 'error';
+  /** Проверка прошла без замечаний; при false лекции созданы, но в error сказано, что исправить. */
+  ok?: boolean;
+  topics?: number;
+  slides?: number;
+  error?: string | null;
+}
+
+export interface Lecture {
+  topicId: string;
+  title: string;
+  minutes: number;
+  outcomeIds: string[];
+  plan: { stage: string; share: number; minutes: number; content: string }[];
+  slides: { kind: string; title: string }[];
+  checkQuestions: string[];
+}
+
+export interface ModuleLectures {
+  moduleId: string;
+  moduleTitle?: string;
+  lectures: Lecture[];
+  ok: boolean;
+  errors: string[];
+}
+
 export interface Usage {
   tokensIn: number;
   tokensOut: number;
@@ -186,6 +213,8 @@ export interface Project {
   runningUntil: number;
   nextStage: StepId | null;
   report: Report | null;
+  /** Планы лекций и слайды по модулям (ключ: id модуля). */
+  lectures?: Record<string, LectureState>;
   usage: Usage;
   /** Причина, по которой шаг не выполнен; пока она задана, шаг можно повторить. */
   error?: string | null;

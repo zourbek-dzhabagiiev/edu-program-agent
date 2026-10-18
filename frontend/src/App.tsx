@@ -75,7 +75,7 @@ function ProjectPage({ id, step }: { id: string; step: StepId | null }) {
       {!project.error && <>
       {screen === 'clarify' && <ClarifyScreen key={project.id + project.stage} project={project} readOnly={past('clarify')} reload={() => void reload()} />}
       {screen === 'skeleton' && <SkeletonScreen key={project.id} project={project} readOnly={past('approve')} reload={() => void reload()} />}
-      {screen === 'kit' && <KitScreen project={project} />}
+      {screen === 'kit' && <KitScreen project={project} reload={() => void reload()} />}
       {screen === 'check' && project.report && <CheckScreen key={project.stage} project={project} readOnly={past('check')} reload={() => void reload()} />}
       {screen === 'export' && <ExportScreen project={project} />}
       </>}

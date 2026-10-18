@@ -11,6 +11,7 @@ from typing import Any, Callable, Dict, List, Optional
 from app.llm import BudgetExceeded, LLMClient, LLMError
 from app.models import Request, Skeleton
 from app.pipeline.assessment import build_assessment
+from app.pipeline.lectures import build_lectures, lecture_topics
 from app.pipeline.intake import apply_answers, build_questions, parse_request
 from app.pipeline.run import DEFAULTS
 from app.pipeline.skeleton import build_skeleton
@@ -19,6 +20,7 @@ from app.validators import check_skeleton, errors_of
 from app.validators.report import build_report
 
 ID_RE = re.compile(r"[0-9a-f]{8}")
+MODULE_RE = re.compile(r"[A-Za-z0-9_-]{1,40}")
 DECISIONS = ("verified", "keep", "exclude")
 
 
@@ -128,6 +130,10 @@ class ProjectService:
         if p["running"] and pid not in self._active:
             self._fail(pid, "Шаг прерван: сервис перезапускался. Повторите действие.")
             p = self._load(pid)
+        for mid, st in (p.get("lectures") or {}).items():
+            if st["status"] == "running" and f"{pid}:{mid}" not in self._active:
+                self._lecture_state(pid, mid, {"status": "error", "error": "Шаг прерван: сервис перезапускался. Создайте лекции ещё раз."})
+                p = self._load(pid)
         return p
 
     def list(self) -> List[Dict[str, Any]]:
@@ -262,14 +268,104 @@ class ProjectService:
         req = Request.from_dict(self.store.read(pid, "request.json") or {})
         kit = build_assessment(client, sk, req)
         self.store.write(pid, "assessment.json", kit)
+        first = next((m.id for m in sk.modules if lecture_topics(sk, m.id)), None)
+        if first:
+            # сбой лекций не роняет комплект: ошибка видна у модуля, остальное сохраняется
+            self._run_lectures(pid, sk, req, first)
         run = self.store.read(pid, "run.json") or {}
-        full = build_report(run, kit)
+        full = build_report(run, kit, self.store.read_lectures(pid))
         self.store.write(pid, "report.json", full)
 
         def change(p: Dict[str, Any]) -> None:
             p["report"] = frontend_report(full, kit, sk, req.template or "dpp_pk")
             p.update({"stage": "check", "running": False, "nextStage": None, "runningUntil": 0})
             self._add_usage(p, client)
+
+        self._update(pid, change)
+
+    # --- лекции ---------------------------------------------------------------------------------
+
+    def _lecture_state(self, pid: str, module_id: str, state: Dict[str, Any]) -> None:
+        def change(p: Dict[str, Any]) -> None:
+            p.setdefault("lectures", {})[module_id] = state
+
+        self._update(pid, change)
+
+    def _run_lectures(self, pid: str, sk: Skeleton, req: Request, module_id: str) -> None:
+        """Создаёт лекции модуля и записывает итог в проект. Ошибки не пробрасываются: они становятся состоянием модуля."""
+        client = self.make_client(pid, f"usage_lectures_{module_id}")
+        try:
+            result = build_lectures(client, sk, req, module_id)
+        except BudgetExceeded as e:
+            self._lecture_state(pid, module_id, {"status": "error", "error": f"Дневной лимит модели исчерпан: {e}"})
+            return
+        except LLMError as e:
+            self._lecture_state(pid, module_id, {"status": "error", "error": f"Ошибка обращения к модели: {e}"})
+            return
+        except Exception as e:  # noqa: BLE001
+            self._lecture_state(pid, module_id, {"status": "error", "error": f"Шаг не выполнен: {e!r}"})
+            return
+        result["usage"] = client.usage.summary()["total"]
+        if result["lectures"]:
+            self.store.write(pid, f"lectures_{module_id}.json", result)
+        state = {"status": "done" if result["lectures"] else "error", "ok": result["ok"], "topics": len(result["lectures"]),
+                 "slides": sum(len(l["slides"]) for l in result["lectures"]),
+                 "error": None if result["ok"] else "; ".join(result["errors"][:3])}
+
+        def change(p: Dict[str, Any]) -> None:
+            p.setdefault("lectures", {})[module_id] = state
+            self._add_usage(p, client)
+
+        self._update(pid, change)
+
+    def create_lectures(self, pid: str, module_id: str) -> Dict[str, Any]:
+        p = self.get(pid)
+        if not MODULE_RE.fullmatch(module_id or ""):
+            raise ProjectError(422, "Неверный идентификатор модуля")
+        if p["stage"] not in ("check", "export") or p["running"] or not p["skeleton"]:
+            raise ProjectError(409, "Лекции можно создавать, когда комплект готов")
+        sk = Skeleton.from_dict(p["skeleton"])
+        if not any(m.id == module_id for m in sk.modules):
+            raise ProjectError(404, "Модуль не найден")
+        if not lecture_topics(sk, module_id):
+            raise ProjectError(422, "В темах этого модуля нет лекционных часов, планы лекций не нужны")
+        key = f"{pid}:{module_id}"
+        with self._guard:
+            if key in self._active:
+                raise ProjectError(409, "Лекции этого модуля уже создаются, дождитесь окончания")
+            self._active.add(key)
+        req = Request.from_dict(self.store.read(pid, "request.json") or {})
+        self._lecture_state(pid, module_id, {"status": "running", "error": None})
+
+        def job() -> None:
+            try:
+                self._run_lectures(pid, sk, req, module_id)
+                self._refresh_report(pid, sk, req)
+            except Exception as e:  # noqa: BLE001
+                self._lecture_state(pid, module_id, {"status": "error", "error": f"Шаг не выполнен: {e!r}"})
+            finally:
+                self._active.discard(key)
+
+        if self.background:
+            threading.Thread(target=job, daemon=True).start()
+        else:
+            job()
+        return self._load(pid)
+
+    def _refresh_report(self, pid: str, sk: Skeleton, req: Request) -> None:
+        """Отчёт зависит от лекций: после нового модуля пересобираем его и обновляем сводку на экране проверки."""
+        kit = self.store.read(pid, "assessment.json")
+        run = self.store.read(pid, "run.json")
+        if kit is None or run is None:
+            return
+        full = build_report(run, kit, self.store.read_lectures(pid))
+        self.store.write(pid, "report.json", full)
+
+        def change(p: Dict[str, Any]) -> None:
+            old = p.get("report") or {}
+            report = frontend_report(full, kit, sk, req.template or "dpp_pk")
+            report["sources"] = old.get("sources", report["sources"])  # решения методиста по источникам не теряются
+            p["report"] = report
 
         self._update(pid, change)
 

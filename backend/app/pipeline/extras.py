@@ -47,7 +47,7 @@ def final_test_questions(kit: Dict[str, Any]) -> List[Dict[str, Any]]:
     return [by_id[i] for i in ft["questionIds"] if i in by_id]
 
 
-def requirement_status(request: Request, kit: Optional[Dict[str, Any]]) -> List[Dict[str, str]]:
+def requirement_status(request: Request, kit: Optional[Dict[str, Any]], lectures: Optional[Dict[str, Any]] = None) -> List[Dict[str, str]]:
     """Что с каждым пожеланием запроса: сделано, не сделано или учтено только в каркасе."""
     out: List[Dict[str, str]] = []
     for text in request.extra_requirements:
@@ -61,7 +61,13 @@ def requirement_status(request: Request, kit: Optional[Dict[str, Any]]) -> List[
             else:
                 status, note = "todo", "Итоговый тест собирается после создания комплекта."
         elif re.search(r"слайд|презентац", low):
-            status, note = "not_done", "Слайды в этой версии не создаются."
+            ready, missing = (lectures or {}).get("ready", []), (lectures or {}).get("missing", [])
+            if ready and not missing:
+                status, note = "done", "Слайды и планы лекций созданы для всех модулей с лекциями."
+            elif ready:
+                status, note = "partial", "Слайды созданы для модулей: " + ", ".join(ready) + ". Остальные создаются кнопкой на экране комплекта."
+            else:
+                status, note = "todo", "Слайды создаются вместе с комплектом, для остальных модулей по кнопке."
         elif re.search(r"литератур|источник", low):
             status, note = "not_done", "Литература в этой версии не подбирается."
         else:

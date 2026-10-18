@@ -18,8 +18,10 @@ from app.llm import BudgetExceeded, LLMClient, LLMError, UsageTracker, client_fr
 from app.api.projects import ProjectError, ProjectService
 from app.export.docx import build_from_run
 from app.export.lms import FORMATS
+from app.export.pptx import build_pptx
 from app.models import Request, Skeleton
 from app.pipeline.assessment import build_assessment
+from app.pipeline.lectures import build_lectures, lecture_topics
 from app.pipeline.run import run_pipeline
 from app.storage.projects import ProjectStore
 from app.validators.report import build_report
@@ -47,10 +49,15 @@ class DecisionBody(BaseModel):
     decision: Optional[str] = None
 
 
+class LecturesBody(BaseModel):
+    moduleId: str
+
+
 class RunRequest(BaseModel):
     text: str
     answers: Optional[Dict[str, str]] = None
     assessment: bool = False  # заодно собрать тесты и задания (дороже: около 2 ₽ на модуль)
+    lectures: bool = False  # заодно планы лекций и слайды первого модуля (нужен assessment: true)
 
 
 def create_app(
@@ -111,6 +118,17 @@ def create_app(
     def approve(project_id: str, body: ApproveBody):
         return service.approve(project_id, body.acceptIssues)
 
+    @app.post("/projects/{project_id}/lectures")
+    def create_lectures(project_id: str, body: LecturesBody):
+        return service.create_lectures(project_id, body.moduleId)
+
+    @app.get("/projects/{project_id}/lectures")
+    def get_lectures(project_id: str):
+        folder = store.root / project_id
+        if not re.fullmatch(r"[0-9a-f]{8}", project_id) or not ((folder / "project.json").is_file() or (folder / "run.json").is_file()):
+            raise HTTPException(status_code=404, detail="Проект не найден")
+        return store.read_lectures(project_id)
+
     @app.post("/projects/{project_id}/retry")
     def retry(project_id: str):
         return service.retry(project_id)
@@ -152,6 +170,8 @@ def create_app(
             except LLMError as e:
                 log.warning("LLM error in assessment %s: %r", project_id, e)
                 result["assessment"] = {"ok": False, "error": str(e)}
+            if body.lectures and result["assessment"].get("modules") is not None:
+                result["lectures"] = run_first_lectures(project_id, result, client)
             result["usage"] = client.usage.summary()["total"]
         return result
 
@@ -166,7 +186,7 @@ def create_app(
         kit_path = store.root / project_id / "assessment.json"
         kit = json.loads(kit_path.read_text(encoding="utf-8")) if kit_path.is_file() else None
         return Response(
-            content=build_from_run(run_data, kit),
+            content=build_from_run(run_data, kit, store.read_lectures(project_id)),
             media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
             headers={"Content-Disposition": f'attachment; filename="program-{project_id}.docx"'},
         )
@@ -181,7 +201,22 @@ def create_app(
             raise HTTPException(status_code=409, detail="В проекте нет каркаса")
         kit_path = folder / "assessment.json"
         kit = json.loads(kit_path.read_text(encoding="utf-8")) if kit_path.is_file() else None
-        return build_report(run_data, kit)
+        return build_report(run_data, kit, store.read_lectures(project_id))
+
+    @app.get("/projects/{project_id}/export/pptx")
+    def export_pptx(project_id: str, module: Optional[str] = None):
+        folder = store.root / project_id
+        if not re.fullmatch(r"[0-9a-f]{8}", project_id) or not (folder / "run.json").is_file():
+            raise HTTPException(status_code=404, detail="Проект не найден")
+        ready = [r for r in store.read_lectures(project_id) if r.get("lectures")]
+        chosen = next((r for r in ready if module is None or r["moduleId"] == module), None)
+        if chosen is None:
+            raise HTTPException(status_code=404, detail="Лекции этого модуля не созданы: создайте их на экране комплекта")
+        run_data = json.loads((folder / "run.json").read_text(encoding="utf-8"))
+        data = build_pptx(Skeleton.from_dict(run_data["skeleton"]), Request.from_dict(run_data["request"]), chosen)
+        return Response(content=data,
+                        media_type="application/vnd.openxmlformats-officedocument.presentationml.presentation",
+                        headers={"Content-Disposition": f'attachment; filename="{project_id}-{chosen["moduleId"]}.pptx"'})
 
     @app.get("/projects/{project_id}/export/{fmt}")
     def export_tests(project_id: str, fmt: str):
@@ -193,6 +228,7 @@ def create_app(
             return JSONResponse({
                 "run": json.loads((folder / "run.json").read_text(encoding="utf-8")),
                 "assessment": json.loads(kit_path.read_text(encoding="utf-8")) if kit_path.is_file() else None,
+                "lectures": store.read_lectures(project_id),
             })
         if fmt not in FORMATS:
             raise HTTPException(status_code=404, detail="Неизвестный формат")
@@ -207,6 +243,20 @@ def create_app(
         data = body.encode("utf-8-sig") if fmt == "csv" else body.encode("utf-8")
         return Response(content=data, media_type=f"{media}; charset=utf-8",
                         headers={"Content-Disposition": f'attachment; filename="{project_id}-{name}"'})
+
+    def run_first_lectures(project_id: str, run_data: dict, client: LLMClient) -> dict:
+        sk = Skeleton.from_dict(run_data["skeleton"])
+        first = next((m.id for m in sk.modules if lecture_topics(sk, m.id)), None)
+        if first is None:
+            return {"ok": False, "errors": ["В каркасе нет тем с лекционными часами"]}
+        try:
+            res = build_lectures(client, sk, Request.from_dict(run_data["request"]), first)
+        except LLMError as e:
+            log.warning("LLM error in lectures %s: %r", project_id, e)
+            return {"moduleId": first, "ok": False, "lectures": [], "errors": [str(e)]}
+        if res["lectures"]:
+            store.write(project_id, f"lectures_{first}.json", res)
+        return res
 
     def run_assessment(project_id: str, run_data: dict, client: LLMClient) -> dict:
         kit = build_assessment(client, Skeleton.from_dict(run_data["skeleton"]), Request.from_dict(run_data["request"]))

@@ -12,6 +12,7 @@ from docx.shared import Pt
 
 from app.models import Request, Skeleton
 from app.pipeline.extras import calendar_rows, final_test_questions, requirement_status
+from app.pipeline.lectures import lectures_coverage
 from app.templates.sections import DOP_SECTIONS, DPP_SECTIONS
 
 KIND_TITLES = {"knowledge": "Знания", "ability": "Умения", "skill": "Навыки"}
@@ -126,7 +127,29 @@ def _appendix(doc, sk: Skeleton, kit: Dict[str, Any]) -> None:
                 _pending(doc, f"[Требует проверки методистом: {q['review']}]")
 
 
-def _section_body(doc, key, sk: Skeleton, req: Request, template: str, kit: Optional[Dict[str, Any]] = None) -> bool:
+def _lecture_plans(doc, sk: Skeleton, lectures: Optional[List[Dict[str, Any]]]) -> bool:
+    """План лекций каждого модуля: таблица «Этап, мин, содержание» на тему. True, если планы есть для всех модулей с лекциями."""
+    by_module = {r["moduleId"]: r for r in lectures or [] if r.get("lectures")}
+    if not by_module:
+        return False
+    for n, m in enumerate(sk.modules, 1):
+        r = by_module.get(m.id)
+        if not r:
+            continue
+        doc.add_paragraph().add_run(f"План лекций модуля {n}. {m.title}").bold = True
+        for lec in r["lectures"]:
+            doc.add_paragraph(f"{lec['title']} ({lec['minutes']} мин)")
+            _table(doc, ["Этап", "Мин", "Содержание"], [[p["stage"], str(p["minutes"]), p["content"]] for p in lec["plan"]])
+    cover = lectures_coverage(sk, lectures)
+    if cover["missing"]:
+        _pending(doc, "[Планы лекций не созданы для модулей: " + ", ".join(cover["missing"]) + "]")
+        return False
+    _pending(doc, "[Слайды лекций выгружаются отдельным файлом .pptx. Содержание составлено агентом, проверьте его перед занятием.]")
+    return True
+
+
+def _section_body(doc, key, sk: Skeleton, req: Request, template: str, kit: Optional[Dict[str, Any]] = None,
+                  lectures: Optional[List[Dict[str, Any]]] = None) -> bool:
     """Возвращает True, если раздел заполнен."""
     if key == "goal":
         doc.add_paragraph(sk.goal)
@@ -189,13 +212,16 @@ def _section_body(doc, key, sk: Skeleton, req: Request, template: str, kit: Opti
                [[str(i), f"{r['module']}: {r['topic']}", _num(r["hours"]), _num(r["cumulative"]), ""] for i, r in enumerate(calendar_rows(sk), 1)])
         _pending(doc, "[Последовательность построена по каркасу. Недели и даты занятий задаёт методист.]")
         return True
+    elif key == "methods":
+        return _lecture_plans(doc, sk, lectures)
     elif key == "literature":
         _pending(doc, "[Источники не подобраны агентом. Любой добавленный источник требует проверки существования.]")
         return False
     return True
 
 
-def build_docx(sk: Skeleton, req: Request, kit: Optional[Dict[str, Any]] = None) -> bytes:
+def build_docx(sk: Skeleton, req: Request, kit: Optional[Dict[str, Any]] = None,
+               lectures: Optional[List[Dict[str, Any]]] = None) -> bytes:
     template = req.template or "dpp_pk"
     sections = DPP_SECTIONS if template == "dpp_pk" else DOP_SECTIONS
     doc = Document()
@@ -219,7 +245,7 @@ def build_docx(sk: Skeleton, req: Request, kit: Optional[Dict[str, Any]] = None)
     missing: List[str] = []
     for num, title, key in sections:
         doc.add_heading(f"{num}. {title}", level=2)
-        done = _section_body(doc, key, sk, req, template, kit) if key else False
+        done = _section_body(doc, key, sk, req, template, kit, lectures) if key else False
         if not done:
             if key != "literature":
                 _pending(doc)
@@ -230,7 +256,7 @@ def build_docx(sk: Skeleton, req: Request, kit: Optional[Dict[str, Any]] = None)
         _final_test(doc, kit)
 
     doc.add_heading("Сведения о черновике", level=2)
-    unmet = [r for r in requirement_status(req, kit) if r["status"] in ("not_done", "todo", "partial", "manual")]
+    unmet = [r for r in requirement_status(req, kit, lectures_coverage(sk, lectures)) if r["status"] in ("not_done", "todo", "partial", "manual")]
     if unmet:
         doc.add_paragraph("Пожелания запроса, требующие вашего внимания:")
         for r in unmet:
@@ -245,5 +271,5 @@ def build_docx(sk: Skeleton, req: Request, kit: Optional[Dict[str, Any]] = None)
     return buf.getvalue()
 
 
-def build_from_run(run: Dict[str, Any], kit: Optional[Dict[str, Any]] = None) -> bytes:
-    return build_docx(Skeleton.from_dict(run["skeleton"]), Request.from_dict(run["request"]), kit)
+def build_from_run(run: Dict[str, Any], kit: Optional[Dict[str, Any]] = None, lectures: Optional[List[Dict[str, Any]]] = None) -> bytes:
+    return build_docx(Skeleton.from_dict(run["skeleton"]), Request.from_dict(run["request"]), kit, lectures)

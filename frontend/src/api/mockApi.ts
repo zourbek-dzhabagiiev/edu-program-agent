@@ -156,6 +156,14 @@ export const mockApi: Api = {
     return structuredClone(find(id));
   },
 
+  async createLectures(id) {
+    return structuredClone(find(id));
+  },
+
+  async getLectures() {
+    return [];
+  },
+
   async listProjects() {
     await delay(150);
     return [...all()].sort((a, b) => b.createdAt - a.createdAt).map((p) => structuredClone(p));

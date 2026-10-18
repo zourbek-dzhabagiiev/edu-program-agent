@@ -1,9 +1,151 @@
+import { useEffect, useState } from 'react';
 import { api } from '../api';
-import type { Project } from '../domain/types';
-import { Badge } from '../ui/kit';
+import type { ModuleLectures, Project } from '../domain/types';
+import { saveBlob } from '../ui/download';
+import { Badge, Button, Note } from '../ui/kit';
 import { RunningPanel } from './Layout';
 
-export function KitScreen({ project }: { project: Project }) {
+function lecturesPart(project: Project): { title: string; note: string; done: boolean } {
+  const modules = (project.skeleton?.modules ?? []).filter(hasLectures);
+  const ready = modules.filter((m) => project.lectures?.[m.id]?.status === 'done').length;
+  const note =
+    modules.length === 0
+      ? 'В каркасе нет лекционных часов'
+      : ready === 0
+        ? 'Не созданы: создайте их ниже'
+        : `Готовы для ${ready} из ${modules.length} модулей, остальные по кнопке ниже`;
+  return { title: 'Планы лекций и слайды', note, done: ready > 0 };
+}
+
+const hasLectures = (m: { topics: { hours: { lec: number } }[] }) => m.topics.some((t) => t.hours.lec > 0);
+
+function LecturesCard({ project, reload }: { project: Project; reload: () => void }) {
+  const modules = (project.skeleton?.modules ?? []).filter(hasLectures);
+  const states = project.lectures ?? {};
+  const signature = modules.map((m) => `${m.id}:${states[m.id]?.status ?? ''}`).join('|');
+  const [plans, setPlans] = useState<ModuleLectures[]>([]);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [msg, setMsg] = useState<string | null>(null);
+  const canCreate = (project.stage === 'check' || project.stage === 'export') && !project.running;
+
+  useEffect(() => {
+    if (!Object.values(states).some((s) => s.status === 'done')) return;
+    let alive = true;
+    api
+      .getLectures(project.id)
+      .then((r) => alive && setPlans(r))
+      .catch(() => alive && setPlans([]));
+    return () => {
+      alive = false;
+    };
+    // обновляем, когда меняется набор готовых модулей
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [project.id, signature]);
+
+  const create = async (moduleId: string) => {
+    setBusy(moduleId);
+    setMsg(null);
+    try {
+      await api.createLectures(project.id, moduleId);
+      reload();
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : 'Не удалось запустить создание лекций.');
+    }
+    setBusy(null);
+  };
+
+  const download = async (moduleId: string) => {
+    setBusy(moduleId);
+    setMsg(null);
+    try {
+      const f = await api.exportFile(project.id, 'pptx', moduleId);
+      saveBlob(f.filename, f.blob);
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : 'Не удалось скачать файл.');
+    }
+    setBusy(null);
+  };
+
+  if (modules.length === 0) {
+    return (
+      <div className="card">
+        <h2 className="t-title">Лекции и слайды</h2>
+        <p className="t-secondary">В каркасе нет тем с лекционными часами, планы лекций не нужны.</p>
+      </div>
+    );
+  }
+  return (
+    <div className="card">
+      <h2 className="t-title">Лекции и слайды</h2>
+      <p className="t-caption t-secondary">
+        План и слайды создаются по одному модулю. Первый модуль агент делает вместе с комплектом, остальные по кнопке. Содержание
+        составлено ИИ: перед занятием его проверяет методист.
+      </p>
+      <ul className="rows">
+        {modules.map((m) => {
+          const st = states[m.id];
+          const plan = plans.find((p) => p.moduleId === m.id);
+          return (
+            <li key={m.id} className="rows__item rows__item--soft rows__item--stack">
+              <div className="rows__line">
+                <span className="rows__text">
+                  <span className="t-strong">{m.title}</span>
+                  <span className="t-caption t-secondary">
+                    {st?.status === 'running' && 'Агент составляет планы лекций и слайды…'}
+                    {st?.status === 'done' && `${st.topics} лекций, ${st.slides} слайдов${st.ok ? '' : `. Есть замечания проверки: ${st.error}`}`}
+                    {st?.status === 'error' && `Не создано: ${st.error}`}
+                    {!st && 'Не создано'}
+                  </span>
+                </span>
+                {st?.status === 'running' ? (
+                  <Badge state="running">Создаются</Badge>
+                ) : st?.status === 'done' ? (
+                  <Badge state={st.ok ? 'done' : 'decision'}>{st.ok ? 'Готово' : 'Проверьте'}</Badge>
+                ) : (
+                  <Badge state={st ? 'error' : 'pending'}>{st ? 'Ошибка' : 'Нет'}</Badge>
+                )}
+              </div>
+              <div className="rows__actions">
+                {st?.status === 'done' && (
+                  <Button disabled={busy === m.id} onClick={() => download(m.id)} aria-label={`Скачать слайды: ${m.title}`}>
+                    Скачать .pptx
+                  </Button>
+                )}
+                {st?.status !== 'running' && (
+                  <Button disabled={!canCreate || busy === m.id} onClick={() => create(m.id)} aria-label={`${st ? 'Создать заново' : 'Создать'}: ${m.title}`}>
+                    {st?.status === 'done' ? 'Создать заново' : st ? 'Повторить' : 'Создать'}
+                  </Button>
+                )}
+              </div>
+              {plan && plan.lectures.length > 0 && (
+                <details className="lecplan">
+                  <summary>План лекций по темам</summary>
+                  {plan.lectures.map((l) => (
+                    <div key={l.topicId} className="lecplan__topic">
+                      <p className="t-strong">
+                        {l.title} <span className="t-caption t-secondary">({l.minutes} мин, слайдов {l.slides.length})</span>
+                      </p>
+                      <ol className="lecplan__stages">
+                        {l.plan.map((s) => (
+                          <li key={s.stage}>
+                            <span className="t-strong">{s.stage}</span> <span className="t-caption t-secondary">{s.minutes} мин.</span> {s.content}
+                          </li>
+                        ))}
+                      </ol>
+                    </div>
+                  ))}
+                </details>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      <div aria-live="polite">{msg && <Note kind="err" title="Не получилось">{msg}</Note>}</div>
+    </div>
+  );
+}
+
+export function KitScreen({ project, reload }: { project: Project; reload: () => void }) {
   if (project.stage === 'kit') {
     return (
       <RunningPanel
@@ -31,7 +173,7 @@ export function KitScreen({ project }: { project: Project }) {
         : []),
       { title: 'Критерии итоговой аттестации', note: summary.attestationCriteria ? 'Баллы критериев в сумме 100, порог зачёта задаёт методист' : 'Не сформированы, составьте их сами', done: !!summary.attestationCriteria },
       { title: 'Рабочие программы модулей', note: 'В этой версии не создаются', done: false },
-      { title: 'Планы лекций и слайды', note: 'В этой версии не создаются', done: false },
+      lecturesPart(project),
       { title: 'Литература', note: 'Агент её не подбирает, раздел помечен для методиста', done: false },
     ];
     return (
@@ -59,6 +201,7 @@ export function KitScreen({ project }: { project: Project }) {
             ))}
           </ul>
         </div>
+        <LecturesCard project={project} reload={reload} />
       </section>
     );
   }

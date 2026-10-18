@@ -7,8 +7,10 @@ from typing import Any, Dict, List, Optional
 
 from app.models import Request, Skeleton
 from app.pipeline.extras import requirement_status
+from app.pipeline.lectures import lecture_topics, lectures_coverage
 from app.templates.sections import section_status
 
+from .lectures import check_lectures
 from .skeleton import check_skeleton
 
 STATUS_ORDER = {"ok": 0, "todo": 1, "warn": 2, "error": 3}
@@ -18,7 +20,31 @@ def _item(number: int, title: str, status: str, message: str, details: Optional[
     return {"number": number, "title": title, "status": status, "message": message, "details": details or {}}
 
 
-def build_report(run: Dict[str, Any], kit: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+def _lectures_item(sk: Skeleton, lectures: Optional[List[Dict[str, Any]]]) -> Dict[str, Any]:
+    cover = lectures_coverage(sk, lectures)
+    modules = []
+    for r in lectures or []:
+        if not r.get("lectures"):
+            continue
+        specs = lecture_topics(sk, r["moduleId"])
+        errors = check_lectures({"lectures": r["lectures"]}, specs) if specs else ["В каркасе у модуля нет лекционных часов"]
+        modules.append({"moduleId": r["moduleId"], "topics": len(r["lectures"]),
+                        "slides": sum(len(l["slides"]) for l in r["lectures"]), "errors": errors})
+    details = {"ready": cover["ready"], "missing": cover["missing"], "modules": modules}
+    if not cover["ready"] and not cover["missing"]:
+        return _item(7, "Планы лекций и слайды", "ok", "В каркасе нет тем с лекционными часами, планы лекций не нужны.", details)
+    if not cover["ready"]:
+        return _item(7, "Планы лекций и слайды", "todo", "Планы лекций и слайды ещё не созданы.", details)
+    if any(m["errors"] for m in modules):
+        return _item(7, "Планы лекций и слайды", "warn",
+                     "В планах лекций есть замечания проверки: минуты, число слайдов или раскрытие результатов. Подробности в данных проекта.", details)
+    if cover["missing"]:
+        return _item(7, "Планы лекций и слайды", "warn",
+                     f"Готовы модули: {', '.join(cover['ready'])}. Не созданы: {', '.join(cover['missing'])}. Минуты сходятся, результаты тем раскрыты.", details)
+    return _item(7, "Планы лекций и слайды", "ok", "Минуты лекций сходятся с часами каркаса, каждый результат темы раскрыт на слайдах.", details)
+
+
+def build_report(run: Dict[str, Any], kit: Optional[Dict[str, Any]], lectures: Optional[List[Dict[str, Any]]] = None) -> Dict[str, Any]:
     sk = Skeleton.from_dict(run["skeleton"])
     req = Request.from_dict(run["request"])
     template = req.template or "dpp_pk"
@@ -34,7 +60,9 @@ def build_report(run: Dict[str, Any], kit: Optional[Dict[str, Any]]) -> Dict[str
          "modules": checks.modules, "issues": [i.to_dict() for i in checks.issues]},
     )
 
-    sections = section_status(template, bool(kit and kit.get("attestation")))
+    cover = lectures_coverage(sk, lectures)
+    lectures_state = "none" if not cover["ready"] else ("partial" if cover["missing"] else "full")
+    sections = section_status(template, bool(kit and kit.get("attestation")), lectures_state)
     filled = [s for s in sections if s["status"] == "filled"]
     missing = [s for s in sections if s["status"] in ("empty", "partial", "unconfirmed")]
     sections_item = _item(
@@ -84,16 +112,16 @@ def build_report(run: Dict[str, Any], kit: Optional[Dict[str, Any]]) -> Dict[str
     requisites_item = _item(5, "Реквизиты, ФИО и подписи пустые", "ok",
                             "Реквизиты приказа, ФИО преподавателей и подписи не заполняются агентом.")
 
-    formats = ["docx", "json"] + (["gift", "moodle-xml", "csv"] if kit is not None else [])
+    formats = ["docx", "json"] + (["gift", "moodle-xml", "csv"] if kit is not None else []) + (["pptx"] if cover["ready"] else [])
     export_item = _item(6, "Выгрузка в .docx и JSON, всё на русском", "ok", "Доступные форматы: " + ", ".join(formats) + ".",
-                        {"formats": formats, "notDone": ["pptx"]})
+                        {"formats": formats, "notDone": [] if cover["ready"] else ["pptx"]})
 
-    checklist = [hours_item, sections_item, outcomes_item, sources_item, requisites_item, export_item]
+    checklist = [hours_item, sections_item, outcomes_item, sources_item, requisites_item, export_item, _lectures_item(sk, lectures)]
     worst = max(checklist, key=lambda i: STATUS_ORDER[i["status"]])["status"]
     return {
         "verdict": worst,
         "checklist": checklist,
-        "requirements": requirement_status(req, kit),
+        "requirements": requirement_status(req, kit, cover),
         "assumptions": run.get("assumptions", []),
         "knownIssues": list(run.get("errors") or []) + list(run.get("notes") or []),
         "generation": {"attempts": run.get("attempts"), "usage": run.get("usage")},

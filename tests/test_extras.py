@@ -85,7 +85,7 @@ def test_final_test_skips_doubtful_questions_and_reports_shortage():
 def test_requirement_status_is_honest():
     req = req_with("итоговый тест на 10 вопросов", "слайды для первых двух занятий", "использовать только сервисы РФ")
     st = {r["text"]: r["status"] for r in requirement_status(req, None)}
-    assert st["итоговый тест на 10 вопросов"] == "todo" and st["слайды для первых двух занятий"] == "not_done"
+    assert st["итоговый тест на 10 вопросов"] == "todo" and st["слайды для первых двух занятий"] == "todo"
     assert st["использовать только сервисы РФ"] == "manual"
     kit = {"finalTest": {"requested": 10, "size": 7, "shortage": 3, "questionIds": []}}
     assert requirement_status(req, kit)[0]["status"] == "partial"
@@ -106,7 +106,7 @@ def test_docx_and_lms_contain_the_new_parts(monkeypatch):
     doc = Document(BytesIO(build_docx(sk, req, kit)))
     text = "\n".join(p.text for p in doc.paragraphs)
     assert "Критерии итоговой аттестации" in text and "Итоговый тест (3 вопросов)" in text
-    assert "Слайды в этой версии не создаются" in text and "Недели и даты занятий задаёт методист" in text
+    assert "Слайды создаются вместе с комплектом" in text and "Недели и даты занятий задаёт методист" in text
     cells = [c.text for t in doc.tables for r in t.rows for c in r.cells]
     assert "Нарастающим итогом" in cells
     assert "$CATEGORY: Итоговый тест" in to_gift(kit, {})
@@ -119,6 +119,6 @@ def test_report_lists_requirements_and_marks_calendar_partial():
     req.extra_requirements = ["слайды для первых двух занятий"]
     run = {"skeleton": sk.to_dict(), "request": req.to_dict(), "assumptions": [], "errors": [], "notes": []}
     r = build_report(run, None)
-    assert r["requirements"][0]["status"] == "not_done"
+    assert r["requirements"][0]["status"] == "todo"
     sections = {s["title"]: s["status"] for s in r["checklist"][1]["details"]["sections"]}
     assert sections["Календарный учебный график"] == "partial"

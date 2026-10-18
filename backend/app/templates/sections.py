@@ -14,7 +14,7 @@ DOP_SECTIONS = [
     ("2.1", "Учебный план", "plan"),
     ("2.2", "Учебно-тематический план", "thematic"),
     ("2.3", "Оценочные материалы", "attestation"),
-    ("2.4", "Методические материалы", None),
+    ("2.4", "Методические материалы", "methods"),
     ("3.1", "Материально-технические условия", None),
     ("3.2", "Учебно-методическое и информационное обеспечение", None),
     ("3.3", "Литература (основная, дополнительная, интернет-ресурсы)", "literature"),
@@ -34,7 +34,7 @@ DPP_SECTIONS = [
     ("2.1", "Учебный план", "plan"),
     ("2.2", "Учебно-тематический план", "thematic"),
     ("2.3", "Календарный учебный график", "calendar"),
-    ("2.4", "Рабочие программы дисциплин", None),
+    ("2.4", "Рабочие программы дисциплин", "methods"),
     ("2.5", "Оценка качества освоения программы", "attestation"),
     ("3.1", "Материально-техническое обеспечение", None),
     ("3.2", "Учебно-методическое обеспечение (нормативные документы, литература, интернет-ресурсы, ПО)", "literature"),
@@ -46,7 +46,8 @@ DPP_SECTIONS = [
 ALWAYS_FILLED = {"goal", "audience", "form", "volume", "outcomes", "plan", "thematic", "document"}
 
 
-def section_status(template: str, has_attestation_criteria: bool) -> List[Dict[str, str]]:
+def section_status(template: str, has_attestation_criteria: bool, lectures: str = "none") -> List[Dict[str, str]]:
+    """lectures: none, partial или full: готовы ли планы лекций для модулей с лекциями."""
     sections = DPP_SECTIONS if template == "dpp_pk" else DOP_SECTIONS
     out = []
     for num, title, key in sections:
@@ -54,6 +55,8 @@ def section_status(template: str, has_attestation_criteria: bool) -> List[Dict[s
             status = "filled"
         elif key == "attestation":
             status = "filled" if has_attestation_criteria else "partial"
+        elif key == "methods":
+            status = {"full": "filled", "partial": "partial"}.get(lectures, "empty")
         elif key == "calendar":
             status = "partial"  # последовательность строится кодом, недели и даты задаёт методист
         elif key == "staff":

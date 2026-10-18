@@ -1,4 +1,4 @@
-import type { Checks, Params, Project, Skeleton, SourceDecision } from '../domain/types';
+import type { Checks, ModuleLectures, Params, Project, Skeleton, SourceDecision } from '../domain/types';
 import type { Api, ExportFormat } from './api';
 
 /** Ошибка с текстом, который бэкенд вернул в detail: его можно показать методисту. */
@@ -43,7 +43,7 @@ const enc = encodeURIComponent;
 
 export const httpApi: Api = {
   demo: false,
-  formats: ['docx', 'gift', 'moodle-xml', 'csv', 'json'],
+  formats: ['docx', 'pptx', 'gift', 'moodle-xml', 'csv', 'json'],
 
   listProjects: () => json<Project[]>('GET', '/projects'),
   getProject: (id) => json<Project>('GET', `/projects/${enc(id)}`),
@@ -59,8 +59,12 @@ export const httpApi: Api = {
   setSourceDecision: (id, sourceId, decision: SourceDecision | null) =>
     json<Project>('PUT', `/projects/${enc(id)}/sources/${enc(sourceId)}/decision`, { decision }),
 
-  async exportFile(id, format: ExportFormat) {
-    const res = await request('GET', `/projects/${enc(id)}/export/${enc(format)}`);
+  createLectures: (id, moduleId) => json<Project>('POST', `/projects/${enc(id)}/lectures`, { moduleId }),
+  getLectures: (id) => json<ModuleLectures[]>('GET', `/projects/${enc(id)}/lectures`),
+
+  async exportFile(id, format: ExportFormat, module?: string) {
+    const query = format === 'pptx' && module ? `?module=${enc(module)}` : '';
+    const res = await request('GET', `/projects/${enc(id)}/export/${enc(format)}${query}`);
     const disposition = res.headers.get('content-disposition') ?? '';
     const filename = /filename="([^"]+)"/.exec(disposition)?.[1] ?? `programma-${id}.${format}`;
     return { filename, blob: await res.blob(), stub: false };

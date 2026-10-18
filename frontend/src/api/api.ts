@@ -1,4 +1,4 @@
-import type { Checks, Params, Project, Skeleton, SourceDecision } from '../domain/types';
+import type { Checks, ModuleLectures, Params, Project, Skeleton, SourceDecision } from '../domain/types';
 
 export type ExportFormat = 'docx' | 'pptx' | 'gift' | 'moodle-xml' | 'csv' | 'json';
 
@@ -20,7 +20,11 @@ export interface Api {
   /** Повторить шаг, который не выполнился (у проекта задано error). */
   retry(id: string): Promise<Project>;
   setSourceDecision(id: string, sourceId: string, decision: SourceDecision | null): Promise<Project>;
-  exportFile(id: string, format: ExportFormat): Promise<{ filename: string; blob: Blob; stub: boolean }>;
+  /** Создать планы лекций и слайды модуля (фоновый шаг, состояние в project.lectures). */
+  createLectures(id: string, moduleId: string): Promise<Project>;
+  getLectures(id: string): Promise<ModuleLectures[]>;
+  /** module нужен только для pptx: слайды выгружаются по одному модулю. */
+  exportFile(id: string, format: ExportFormat, module?: string): Promise<{ filename: string; blob: Blob; stub: boolean }>;
   /** Форматы, которые сборка умеет выдавать. */
   readonly formats: ExportFormat[];
   /** Только для заглушки: вернуть демонстрационные данные к исходным. */

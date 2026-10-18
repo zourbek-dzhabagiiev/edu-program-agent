@@ -31,6 +31,13 @@ class ProjectStore:
             return None
         return json.loads(path.read_text(encoding="utf-8"))
 
+    def read_lectures(self, project_id: str) -> list:
+        """Планы лекций всех модулей проекта (lectures_<moduleId>.json) в порядке имён файлов."""
+        folder = self.root / project_id
+        if not folder.is_dir():
+            return []
+        return [json.loads(p.read_text(encoding="utf-8")) for p in sorted(folder.glob("lectures_*.json"))]
+
     def ids_with(self, name: str) -> list:
         if not self.root.is_dir():
             return []
