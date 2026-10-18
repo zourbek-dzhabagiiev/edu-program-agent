@@ -102,12 +102,21 @@ export function EditPartsCard({ project, reload }: { project: Project; reload: (
                 {mine && regen?.status === 'error' && <Badge state="error">Ошибка</Badge>}
               </div>
               {open && same(r.target, open) ? (
-                <div className="rows__actions">
-                  <Field label="Что исправить" multiline maxLength={1000} value={comment} onChange={(e) => setComment(e.target.value)} />
-                  <Button variant="primary" disabled={!canEdit} onClick={send}>
-                    Отправить
-                  </Button>
-                  <Button onClick={() => setOpen(null)}>Отмена</Button>
+                <div className="rows__form">
+                  <Field
+                    label="Что исправить"
+                    multiline
+                    maxLength={1000}
+                    hint={`${comment.length} из 1000 знаков`}
+                    value={comment}
+                    onChange={(e) => setComment(e.target.value)}
+                  />
+                  <div className="rows__actions">
+                    <Button variant="primary" disabled={!canEdit} onClick={send}>
+                      Отправить
+                    </Button>
+                    <Button onClick={() => setOpen(null)}>Отмена</Button>
+                  </div>
                 </div>
               ) : (
                 <div className="rows__actions">
