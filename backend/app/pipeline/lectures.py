@@ -11,6 +11,7 @@ from app.skills.loader import load_skill
 from app.validators.lectures import check_lectures
 
 from .assessment import _clean, _module_outcomes
+from .comment import comment_block
 from .retry import generate_validated
 from .skeleton import apportion
 
@@ -77,7 +78,8 @@ def _finalize(data: Dict[str, Any], specs: List[Dict[str, Any]]) -> List[Dict[st
     return out
 
 
-def build_lectures(client: LLMClient, sk: Skeleton, request: Request, module_id: str, max_attempts: int = 3) -> Dict[str, Any]:
+def build_lectures(client: LLMClient, sk: Skeleton, request: Request, module_id: str, max_attempts: int = 3,
+                   comment: str = "") -> Dict[str, Any]:
     m = next((x for x in sk.modules if x.id == module_id), None)
     if m is None:
         return {"moduleId": module_id, "lectures": [], "ok": False, "errors": ["Модуль не найден в каркасе"]}
@@ -85,7 +87,7 @@ def build_lectures(client: LLMClient, sk: Skeleton, request: Request, module_id:
     if not specs:
         return {"moduleId": module_id, "lectures": [], "ok": False,
                 "errors": ["В темах модуля нет лекционных часов, планы лекций не нужны"]}
-    brief = _brief(sk, m, request, specs)
+    brief = _brief(sk, m, request, specs) + comment_block(comment)
     max_tokens = min(16000, 1500 + 280 * sum(s["slides"] for s in specs))
     state = {"text": ""}
 

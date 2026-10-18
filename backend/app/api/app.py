@@ -87,6 +87,21 @@ class DecisionBody(BaseModel):
     decision: Optional[str] = None
 
 
+class PartTarget(BaseModel):
+    kind: str
+    id: str
+
+
+class RegenerateBody(BaseModel):
+    target: PartTarget
+    comment: str = ""
+
+
+class RevertBody(BaseModel):
+    target: PartTarget
+    version: int
+
+
 class LecturesBody(BaseModel):
     moduleId: str
 
@@ -260,6 +275,21 @@ def create_app(
     @app.post("/projects/{project_id}/retry", dependencies=[Depends(owned)])
     def retry(project_id: str):
         return service.retry(project_id)
+
+    @app.get("/projects/{project_id}/kit", dependencies=[Depends(owned)])
+    def kit(project_id: str):
+        folder = store.root / project_id
+        if not re.fullmatch(r"[0-9a-f]{8}", project_id) or not (folder / "run.json").is_file():
+            raise HTTPException(status_code=404, detail="Проект не найден")
+        return store.read(project_id, "assessment.json")
+
+    @app.post("/projects/{project_id}/regenerate", dependencies=[Depends(owned)])
+    def regenerate(project_id: str, body: RegenerateBody):
+        return service.regenerate(project_id, body.target.kind, body.target.id, body.comment)
+
+    @app.post("/projects/{project_id}/revert", dependencies=[Depends(owned)])
+    def revert(project_id: str, body: RevertBody):
+        return service.revert(project_id, body.target.kind, body.target.id, body.version)
 
     @app.post("/projects/{project_id}/finish-check", dependencies=[Depends(owned)])
     def finish_check(project_id: str):

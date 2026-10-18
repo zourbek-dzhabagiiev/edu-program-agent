@@ -203,6 +203,27 @@ export interface ModuleLectures {
   errors: string[];
 }
 
+/** Часть комплекта, которую можно переделать отдельно. */
+export type PartKind = 'module_tests' | 'task' | 'lectures';
+export interface PartTarget {
+  kind: PartKind;
+  id: string;
+}
+
+export interface KitView {
+  modules: { moduleId: string; questions: { id: string }[]; tasks: { id: string; title: string }[] }[];
+}
+
+export interface PartEdit {
+  op: 'regenerate' | 'revert';
+  kind: PartKind;
+  id: string;
+  comment: string;
+  /** Номер сохранённой прежней версии: по нему работает «Вернуть прежнюю версию». */
+  version: number;
+  at: number;
+}
+
 export interface Usage {
   tokensIn: number;
   tokensOut: number;
@@ -252,6 +273,10 @@ export interface Project {
   report: Report | null;
   /** Планы лекций и слайды по модулям (ключ: id модуля). */
   lectures?: Record<string, LectureState>;
+  /** Часть комплекта, которая переделывается сейчас (или не удалась). */
+  regen?: { kind: PartKind; id: string; status: 'running' | 'error'; error: string | null } | null;
+  /** Журнал точечных правок комплекта. */
+  edits?: PartEdit[];
   usage: Usage;
   /** Причина, по которой шаг не выполнен; пока она задана, шаг можно повторить. */
   error?: string | null;

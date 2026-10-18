@@ -33,10 +33,11 @@ export function useProject(id: string) {
 
   useEffect(() => {
     const lecturesRunning = Object.values(project?.lectures ?? {}).some((l) => l.status === 'running');
-    if (!project?.running && !lecturesRunning) return;
-    const t = setInterval(() => void reload(), lecturesRunning && !project?.running ? 2000 : 700);
+    const regenRunning = project?.regen?.status === 'running';
+    if (!project?.running && !lecturesRunning && !regenRunning) return;
+    const t = setInterval(() => void reload(), (lecturesRunning || regenRunning) && !project?.running ? 2000 : 700);
     return () => clearInterval(t);
-  }, [project?.running, project?.lectures, reload]);
+  }, [project?.running, project?.lectures, project?.regen, reload]);
 
   return { project, setProject, error, reload };
 }

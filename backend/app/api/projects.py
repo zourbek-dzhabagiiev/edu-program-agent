@@ -10,6 +10,7 @@ from contextlib import contextmanager
 from typing import Any, Callable, Dict, Iterator, List, Optional
 
 from app.api.access import OWNER_FILE
+from app.api.regenerate import RegenerateMixin
 from app.ingest import MAX_FILES, Reference
 from app.config import get_settings
 from app.llm import BudgetExceeded, Deadline, LLMClient, LLMError, StepTimeout
@@ -66,7 +67,7 @@ def frontend_report(full: Dict[str, Any], kit: Dict[str, Any], sk: Skeleton, tem
             "fullReport": full}
 
 
-class ProjectService:
+class ProjectService(RegenerateMixin):
     def __init__(self, store: ProjectStore, make_client: Callable[[str, str], LLMClient], background: bool = True):
         self.store = store
         self.make_client = make_client
@@ -221,6 +222,9 @@ class ProjectService:
         p = self._load(pid)
         if p["running"] and pid not in self._active:
             self._fail(pid, "Шаг прерван: сервис перезапускался. Повторите действие.")
+            p = self._load(pid)
+        if (p.get("regen") or {}).get("status") == "running" and f"{pid}#regen" not in self._active:
+            self._update(pid, lambda q: q["regen"].update({"status": "error", "error": "Шаг прерван: сервис перезапускался. Повторите действие."}))
             p = self._load(pid)
         for mid, st in (p.get("lectures") or {}).items():
             if st["status"] == "running" and f"{pid}:{mid}" not in self._active:

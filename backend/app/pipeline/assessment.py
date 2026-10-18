@@ -15,6 +15,7 @@ from app.provenance import stamp_kit
 from app.skills.loader import load_skill
 from app.validators.assessment import check_module_assessment, missing_items, outcome_coverage, well_formed_question
 
+from .comment import comment_block
 from .extras import build_final_test, final_test_size
 from .retry import ValidatedResult, generate_validated
 from .skeleton import apportion
@@ -45,7 +46,7 @@ def _module_outcomes(m: Module, known: Optional[set] = None) -> List[str]:
     return seen
 
 
-def _brief(sk: Skeleton, m: Module, request: Request, outcome_ids: List[str], max_tasks: int) -> str:
+def _brief(sk: Skeleton, m: Module, request: Request, outcome_ids: List[str], max_tasks: int, comment: str = "") -> str:
     texts = {o.id: o for o in sk.outcomes}
     lines = [
         f"Программа: {request.topic}",
@@ -61,7 +62,7 @@ def _brief(sk: Skeleton, m: Module, request: Request, outcome_ids: List[str], ma
     for oid in outcome_ids:
         o = texts[oid]  # outcome_ids уже отфильтрованы по каркасу
         lines.append(f"- {o.id} ({o.kind}): {o.text}")
-    return "\n".join(lines)
+    return "\n".join(lines) + comment_block(comment)
 
 
 def _task_ok(t: Any) -> bool:
@@ -71,6 +72,57 @@ def _task_ok(t: Any) -> bool:
         and isinstance(t.get("criteria"), list) and t["criteria"]
         and all(isinstance(c, dict) and str(c.get("text") or "").strip() for c in t["criteria"])
     )
+
+
+def _task_entry(task_id: str, t: Dict[str, Any], topic_ids: set, review: Optional[str] = None) -> Dict[str, Any]:
+    weights = [max(1, int(c.get("weight") or 1)) for c in t["criteria"]]
+    points = apportion(100, [float(w) for w in weights])
+    return {"id": task_id, "title": _clean(t["title"]).strip(), "description": _clean(t["description"]).strip(),
+            "topicIds": [x for x in t.get("topicIds", []) if x in topic_ids],
+            **({"materials": " ".join(_clean(t["materials"]).split())} if str(t.get("materials") or "").strip() else {}),
+            "outcomeIds": list(dict.fromkeys(t["outcomeIds"])),
+            "criteria": [{"text": _clean(c["text"]).strip(), "points": p} for c, p in zip(t["criteria"], points)],
+            **({"review": review} if review else {})}
+
+
+def build_task(client: LLMClient, sk: Skeleton, m: Module, request: Request, old: Dict[str, Any], comment: str,
+               max_attempts: int = 2) -> Optional[Dict[str, Any]]:
+    """Переделывает одно задание семинара: остальные части модуля не трогаются. None, если модель не справилась."""
+    known = {o.id for o in sk.outcomes}
+    outcome_ids = _module_outcomes(m, known)
+    brief = _brief(sk, m, request, outcome_ids, 1)
+    brief += ("\n\nПеределай одно задание. Прежняя версия:\n"
+              f"{old['title']}. {old['description']}\nКритерии: " + "; ".join(c["text"] for c in old["criteria"])
+              + f"\nРезультаты: {', '.join(old['outcomeIds'])}. Верни JSON: tasks с одним заданием, questions пустой список."
+              + comment_block(comment))
+    state = {"text": ""}
+
+    def generate(errors: List[str]) -> str:
+        user = brief
+        if errors:
+            user += "\n\nПрошлый ответ:\n" + state["text"] + "\n\nИсправь ошибки и верни JSON целиком:\n- " + "\n- ".join(errors)
+        reply = client.complete([{"role": "system", "content": load_skill("assessment").body}, {"role": "user", "content": user}],
+                                step=f"task:{old['id']}", max_tokens=2500, temperature=0.3, json_mode=True)
+        state["text"] = reply.text
+        return reply.text
+
+    def parse(text: str) -> Dict[str, Any]:
+        data = parse_json(text)
+        tasks = data.get("tasks") if isinstance(data, dict) else None
+        if not isinstance(tasks, list) or not tasks:
+            raise ValueError("ожидался объект с одним заданием в tasks")
+        return tasks[0]
+
+    def validate(t: Dict[str, Any]) -> List[str]:
+        if not _task_ok(t):
+            return ["Задание неполное: нужны title, description, непустые outcomeIds и 3–5 критериев с text"]
+        bad = [o for o in t["outcomeIds"] if o not in outcome_ids]
+        return [f"Результаты вне модуля: {', '.join(bad)}"] if bad else []
+
+    res = generate_validated(generate, parse, validate, max_attempts)
+    if not res.ok or res.value is None:
+        return None
+    return _task_entry(old["id"], res.value, {t.id for t in m.topics})
 
 
 def _finalize(m: Module, data: Dict[str, Any], flags: Dict[str, str], valid: set) -> Dict[str, Any]:
@@ -83,18 +135,9 @@ def _finalize(m: Module, data: Dict[str, Any], flags: Dict[str, str], valid: set
                           "answer": opts.index(right), "outcomeId": q["outcomeId"], "difficulty": q["difficulty"],
                           **({"explanation": " ".join(_clean(q["solution"]).split())} if q.get("solution") else {}),
                           **({"review": flags[f"q{i}"]} if f"q{i}" in flags else {})})
-    tasks = []
     topic_ids = {t.id for t in m.topics}
     well_formed_tasks = [t for t in data.get("tasks", []) if _task_ok(t)]
-    for i, t in enumerate(well_formed_tasks, 1):
-        weights = [max(1, int(c.get("weight") or 1)) for c in t["criteria"]]
-        points = apportion(100, [float(w) for w in weights])
-        tasks.append({"id": f"{m.id}-z{i}", "title": _clean(t["title"]).strip(), "description": _clean(t["description"]).strip(),
-                      "topicIds": [x for x in t.get("topicIds", []) if x in topic_ids],
-                      **({"materials": " ".join(_clean(t["materials"]).split())} if str(t.get("materials") or "").strip() else {}),
-                      "outcomeIds": list(dict.fromkeys(t["outcomeIds"])),
-                      "criteria": [{"text": _clean(c["text"]).strip(), "points": p} for c, p in zip(t["criteria"], points)],
-                      **({"review": flags[f"z{i}"]} if f"z{i}" in flags else {})})
+    tasks = [_task_entry(f"{m.id}-z{i}", t, topic_ids, flags.get(f"z{i}")) for i, t in enumerate(well_formed_tasks, 1)]
     return {"moduleId": m.id, "questions": questions, "tasks": tasks}
 
 
@@ -191,14 +234,15 @@ def _top_up(client: LLMClient, m: Module, brief: str, outcome_ids: List[str], ne
     return ValidatedResult(merged, errors, res.attempts + 1, res.notes)
 
 
-def build_module_assessment(client: LLMClient, sk: Skeleton, m: Module, request: Request, max_attempts: int = 3) -> Dict[str, Any]:
+def build_module_assessment(client: LLMClient, sk: Skeleton, m: Module, request: Request, max_attempts: int = 3,
+                            comment: str = "") -> Dict[str, Any]:
     known = {o.id for o in sk.outcomes}
     outcome_ids = _module_outcomes(m, known)
     if not outcome_ids:
         return {"moduleId": m.id, "questions": [], "tasks": [], "errors": ["У тем модуля нет результатов обучения, материалы не созданы"]}
     needs_task = any(t.hours.pr + t.hours.lab > 0 for t in m.topics)
     max_tasks = max_tasks_for(m)
-    brief = _brief(sk, m, request, outcome_ids, max_tasks)
+    brief = _brief(sk, m, request, outcome_ids, max_tasks, comment)
     state = {"text": "", "seed": []}
 
     def generate(errors: List[str]) -> str:
@@ -404,6 +448,21 @@ def build_assessment(client: LLMClient, sk: Skeleton, request: Request) -> Dict[
         with ThreadPoolExecutor(max_workers=workers) as pool:
             modules = list(pool.map(one, sk.modules))
 
+    attestation = None
+    if not stop.is_set() and get_settings().attestation_enabled:
+        try:
+            attestation = build_attestation(client, sk, request)
+        except StepTimeout:
+            stop.set()
+            timed_out.set()
+        except StepStopped:
+            stop.set()
+    return assemble_kit(sk, request, modules, attestation, stop.is_set() and not timed_out.is_set(), timed_out.is_set())
+
+
+def assemble_kit(sk: Skeleton, request: Request, modules: List[Dict[str, Any]], attestation: Optional[Dict[str, Any]],
+                 budget_exceeded: bool = False, timed_out: bool = False) -> Dict[str, Any]:
+    """Сводные данные комплекта (покрытие, итоговый тест, предупреждения) по готовым модулям. Вызывается и после точечной правки части."""
     _quarantine_across_kit(modules)
     outcome_ids = [o.id for o in sk.outcomes]
     kit: Dict[str, Any] = {"modules": modules}
@@ -411,21 +470,12 @@ def build_assessment(client: LLMClient, sk: Skeleton, request: Request) -> Dict[
     kit["coverage"] = cover
     kit["uncovered"] = [o for o, n in cover.items() if n < 2]
     kit["flagged"] = sum(m.get("flagged", 0) for m in modules)
-
-    kit["attestation"] = None
-    if not stop.is_set() and get_settings().attestation_enabled:
-        try:
-            kit["attestation"] = build_attestation(client, sk, request)
-        except StepTimeout:
-            stop.set()
-            timed_out.set()
-        except StepStopped:
-            stop.set()
+    kit["attestation"] = attestation
     size = final_test_size(request)
     kit["finalTest"] = build_final_test(modules, size, outcome_ids) if size else None
     kit["warnings"] = _warnings(modules, outcome_ids)
-    kit["budgetExceeded"] = stop.is_set() and not timed_out.is_set()
-    kit["timedOut"] = timed_out.is_set()
+    kit["budgetExceeded"] = budget_exceeded
+    kit["timedOut"] = timed_out
     kit["summary"] = {
         "questions": sum(len(m["questions"]) for m in modules),
         "tasks": sum(len(m["tasks"]) for m in modules),

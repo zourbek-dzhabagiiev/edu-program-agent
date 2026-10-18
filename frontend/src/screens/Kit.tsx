@@ -3,6 +3,7 @@ import { api } from '../api';
 import type { ModuleLectures, Project, Provenance } from '../domain/types';
 import { saveBlob } from '../ui/download';
 import { AutoCheckBanner, Badge, Button, Note, TrustBadge } from '../ui/kit';
+import { EditPartsCard } from './EditParts';
 import { RunningPanel } from './Layout';
 
 function lecturesPart(project: Project): { title: string; note: string; done: boolean } {
@@ -206,6 +207,7 @@ export function KitScreen({ project, reload }: { project: Project; reload: () =>
           </ul>
         </div>
         <LecturesCard project={project} reload={reload} />
+        <EditPartsCard project={project} reload={reload} />
       </section>
     );
   }

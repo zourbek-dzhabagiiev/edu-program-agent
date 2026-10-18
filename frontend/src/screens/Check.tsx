@@ -322,7 +322,7 @@ export function CheckScreen({ project, readOnly, reload }: { project: Project; r
             <Button variant="primary" block disabled={busy} onClick={next}>
               Перейти к выгрузке
             </Button>
-            <Button block disabled title="Появится вместе с бэкендом">
+            <Button block disabled={api.demo} onClick={() => { go(`/p/${project.id}/kit`); setTimeout(() => document.getElementById('edit-parts')?.scrollIntoView({ behavior: 'smooth' }), 300); }}>
               Править часть комплекта
             </Button>
           </div>

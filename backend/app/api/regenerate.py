@@ -1,0 +1,179 @@
+"""Точечная перегенерация и откат одной части комплекта: тесты модуля, одно задание, лекции модуля.
+Остальные части не меняются. Прежняя версия лежит в history/<вид>_<id>_<n>.json."""
+from __future__ import annotations
+
+import threading
+import time
+from typing import Any, Dict, Optional
+
+from app.config import get_settings
+from app.llm import BudgetExceeded, LLMError, StepTimeout
+from app.models import Request, Skeleton
+from app.pipeline.assessment import assemble_kit, build_module_assessment, build_task
+from app.pipeline.comment import MAX_COMMENT
+from app.pipeline.lectures import build_lectures, lecture_topics
+from app.storage.files import atomic_write_json
+
+KINDS = ("module_tests", "task", "lectures")
+MODULE_TEST_KEYS = ("questions", "quarantined", "reviewed", "flagged", "errors", "attempts", "repaired")
+
+
+class RegenerateMixin:
+    """Подмешивается в ProjectService; использует его store, _update, claim, heavy_slot и т. д."""
+
+    # --- поиск и замена части ----------------------------------------------------------------
+
+    def _part(self, pid: str, kit: Optional[Dict[str, Any]], kind: str, tid: str) -> Dict[str, Any]:
+        from app.api.projects import ProjectError
+        if kind in ("module_tests", "task"):
+            if not kit:
+                raise ProjectError(404, "Тесты и задания ещё не созданы")
+            mid = tid.rsplit("-z", 1)[0] if kind == "task" else tid
+            m = next((x for x in kit["modules"] if x["moduleId"] == mid), None)
+            if m is None:
+                raise ProjectError(404, "Часть комплекта не найдена")
+            if kind == "module_tests":
+                return {k: m[k] for k in MODULE_TEST_KEYS if k in m}
+            t = next((x for x in m["tasks"] if x["id"] == tid), None)
+            if t is None:
+                raise ProjectError(404, "Задание не найдено")
+            return t
+        data = self.store.read(pid, f"lectures_{tid}.json")
+        if data is None:
+            raise ProjectError(404, "Лекции этого модуля ещё не созданы")
+        return data
+
+    def _history_dir(self, pid: str):
+        d = self.store.dir(pid) / "history"
+        d.mkdir(exist_ok=True)
+        return d
+
+    def _save_history(self, pid: str, kind: str, tid: str, part: Dict[str, Any]) -> int:
+        d = self._history_dir(pid)
+        n = len(list(d.glob(f"{kind}_{tid}_*.json"))) + 1
+        atomic_write_json(d / f"{kind}_{tid}_{n}.json", {"kind": kind, "id": tid, "part": part, "at": int(time.time() * 1000)})
+        return n
+
+    def _swap(self, pid: str, sk: Skeleton, req: Request, kind: str, tid: str, new: Dict[str, Any], op: str, comment: str = "",
+              usage_client=None) -> None:
+        old = self._part(pid, self.store.read(pid, "assessment.json"), kind, tid)
+        version = self._save_history(pid, kind, tid, old)
+        state: Optional[Dict[str, Any]] = None
+        if kind == "lectures":
+            self.store.write(pid, f"lectures_{tid}.json", new)
+            state = {"status": "done", "ok": new.get("ok", True), "topics": len(new["lectures"]),
+                     "slides": sum(len(l["slides"]) for l in new["lectures"]),
+                     "error": None if new.get("ok", True) else "; ".join(new.get("errors", [])[:3])}
+        else:
+            kit = self.store.read(pid, "assessment.json")
+            m = next(x for x in kit["modules"] if x["moduleId"] == (tid.rsplit("-z", 1)[0] if kind == "task" else tid))
+            if kind == "module_tests":
+                for k in MODULE_TEST_KEYS:
+                    m.pop(k, None)
+                m.update(new)
+            else:
+                m["tasks"] = [new if t["id"] == tid else t for t in m["tasks"]]
+            kit = assemble_kit(sk, req, kit["modules"], kit.get("attestation"))
+            self.store.write(pid, "assessment.json", kit)
+
+        def change(p: Dict[str, Any]) -> None:
+            if state is not None:
+                p.setdefault("lectures", {})[tid] = state
+            p.setdefault("edits", []).append({"op": op, "kind": kind, "id": tid, "comment": comment, "version": version,
+                                              "at": int(time.time() * 1000)})
+            p["regen"] = None
+            if usage_client is not None:
+                self._add_usage(p, usage_client)
+
+        self._update(pid, change)
+        self._refresh_report(pid, sk, req)
+
+    def _regen_state(self, pid: str, state: Optional[Dict[str, Any]]) -> None:
+        self._update(pid, lambda p: p.update({"regen": state}))
+
+    # --- публичные операции ------------------------------------------------------------------
+
+    def regenerate(self, pid: str, kind: str, tid: str, comment: str) -> Dict[str, Any]:
+        from app.api.projects import MODULE_RE, ProjectError
+        p = self.get(pid)
+        if kind not in KINDS:
+            raise ProjectError(422, "Эту часть переделать нельзя. Каркас после утверждения не меняется: для другого каркаса создайте новый проект.")
+        if len(comment or "") > MAX_COMMENT:
+            raise ProjectError(422, f"Замечание длиннее {MAX_COMMENT} знаков")
+        if not MODULE_RE.fullmatch(tid.rsplit("-z", 1)[0] if kind == "task" else tid or ""):
+            raise ProjectError(422, "Неверный идентификатор части")
+        if p["stage"] not in ("check", "export") or p["running"] or not p["skeleton"]:
+            raise ProjectError(409, "Часть можно переделать, когда комплект готов")
+        if (p.get("regen") or {}).get("status") == "running":
+            raise ProjectError(409, "Другая часть уже переделывается, дождитесь окончания")
+        sk = Skeleton.from_dict(p["skeleton"])
+        self._part(pid, self.store.read(pid, "assessment.json"), kind, tid)
+        if kind == "lectures" and not lecture_topics(sk, tid):
+            raise ProjectError(404, "У модуля нет лекционных часов")
+        key = f"{pid}#regen"
+        if not self.claim(key):
+            raise ProjectError(409, "Другая часть уже переделывается, дождитесь окончания")
+        req = Request.from_dict(self.store.read(pid, "request.json") or {})
+        timeout = get_settings().step_timeout_lectures if kind == "lectures" else get_settings().step_timeout_kit
+        self._regen_state(pid, {"kind": kind, "id": tid, "status": "running", "error": None,
+                                "deadline": int((time.time() + timeout) * 1000)})
+
+        def job() -> None:
+            try:
+                with self.heavy_slot():
+                    client = self.make_client(pid, f"usage_regen_{kind}_{tid}")
+                    self._armed(client, timeout, "Переделка части комплекта")
+                    new = self._generate(client, sk, req, kind, tid, comment, self._part(pid, self.store.read(pid, "assessment.json"), kind, tid))
+                    if new is None:
+                        self._update(pid, lambda q: (q.update({"regen": {"kind": kind, "id": tid, "status": "error",
+                                     "error": "Агент не смог составить годную замену. Прежняя версия сохранена."}}), self._add_usage(q, client)))
+                        return
+                    self._swap(pid, sk, req, kind, tid, new, "regenerate", comment, client)
+            except BudgetExceeded as e:
+                self._regen_state(pid, {"kind": kind, "id": tid, "status": "error", "error": f"Дневной лимит модели исчерпан: {e}"})
+            except StepTimeout as e:
+                self._regen_state(pid, {"kind": kind, "id": tid, "status": "error", "error": str(e)})
+            except LLMError as e:
+                self._regen_state(pid, {"kind": kind, "id": tid, "status": "error", "error": f"Ошибка обращения к модели: {e}"})
+            except Exception as e:  # noqa: BLE001
+                self._regen_state(pid, {"kind": kind, "id": tid, "status": "error", "error": f"Шаг не выполнен: {e!r}"})
+            finally:
+                self.release(key)
+
+        if self.background:
+            threading.Thread(target=job, daemon=True).start()
+        else:
+            job()
+        return self._load(pid)
+
+    def _generate(self, client, sk: Skeleton, req: Request, kind: str, tid: str, comment: str,
+                  old: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+        if kind == "lectures":
+            res = build_lectures(client, sk, req, tid, comment=comment)
+            if not res["lectures"]:
+                return None
+            res["usage"] = client.usage.summary()["total"]
+            return res
+        mid = tid.rsplit("-z", 1)[0] if kind == "task" else tid
+        m = next(x for x in sk.modules if x.id == mid)
+        if kind == "task":
+            return build_task(client, sk, m, req, old, comment)
+        res = build_module_assessment(client, sk, m, req, comment=comment)
+        if not res.get("questions"):
+            return None
+        return {k: res[k] for k in MODULE_TEST_KEYS if k in res}
+
+    def revert(self, pid: str, kind: str, tid: str, version: int) -> Dict[str, Any]:
+        from app.api.projects import ProjectError
+        p = self.get(pid)
+        if p["stage"] not in ("check", "export") or p["running"] or (p.get("regen") or {}).get("status") == "running":
+            raise ProjectError(409, "Сейчас вернуть прежнюю версию нельзя")
+        path = self.store.dir(pid) / "history" / f"{kind}_{tid}_{int(version)}.json"
+        if kind not in KINDS or not path.is_file():
+            raise ProjectError(404, "Прежняя версия не найдена")
+        import json
+        saved = json.loads(path.read_text(encoding="utf-8"))["part"]
+        sk = Skeleton.from_dict(p["skeleton"])
+        req = Request.from_dict(self.store.read(pid, "request.json") or {})
+        self._swap(pid, sk, req, kind, tid, saved, "revert")
+        return self._load(pid)

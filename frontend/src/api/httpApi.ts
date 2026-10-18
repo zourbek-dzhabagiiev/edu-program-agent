@@ -1,4 +1,4 @@
-import type { Checks, ModuleLectures, Params, Project, Skeleton, SourceDecision } from '../domain/types';
+import type { Checks, KitView, ModuleLectures, Params, Project, Skeleton, SourceDecision } from '../domain/types';
 import type { Api, ExportFormat } from './api';
 
 /** Ошибка с текстом, который бэкенд вернул в detail: его можно показать методисту. */
@@ -67,6 +67,9 @@ export const httpApi: Api = {
 
   createLectures: (id, moduleId) => json<Project>('POST', `/projects/${enc(id)}/lectures`, { moduleId }),
   getLectures: (id) => json<ModuleLectures[]>('GET', `/projects/${enc(id)}/lectures`),
+  getKit: (id) => json<KitView | null>('GET', `/projects/${enc(id)}/kit`),
+  regenerate: (id, target, comment) => json<Project>('POST', `/projects/${enc(id)}/regenerate`, { target, comment }),
+  revert: (id, target, version) => json<Project>('POST', `/projects/${enc(id)}/revert`, { target, version }),
 
   async exportFile(id, format: ExportFormat, module?: string) {
     const query = format === 'pptx' && module ? `?module=${enc(module)}` : '';
