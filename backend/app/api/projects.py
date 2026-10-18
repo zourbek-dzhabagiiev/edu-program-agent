@@ -9,6 +9,7 @@ import time
 from contextlib import contextmanager
 from typing import Any, Callable, Dict, Iterator, List, Optional
 
+from app.api.access import OWNER_FILE
 from app.ingest import MAX_FILES, Reference
 from app.config import get_settings
 from app.llm import BudgetExceeded, Deadline, LLMClient, LLMError, StepTimeout
@@ -260,12 +261,14 @@ class ProjectService:
                                   warnings=list(m.get("warnings", [])), standards=list(m.get("standards", []))))
         return refs
 
-    def create(self, text: str, references: List[Reference]) -> Dict[str, Any]:
+    def create(self, text: str, references: List[Reference], owner: Optional[str] = None) -> Dict[str, Any]:
         if not text.strip():
             raise ProjectError(422, "Пустой запрос")
         if len(references) > MAX_FILES:
             raise ProjectError(413, f"Можно приложить не больше {MAX_FILES} файлов.")
         pid = self.store.new_id()
+        if owner:
+            self.store.write(pid, OWNER_FILE, {"owner": owner})
         meta = self._save_references(pid, references)
         p = {"id": pid, "title": text.strip()[:60], "createdAt": int(time.time() * 1000), "scenario": "",
              "requestText": text, "references": meta, "paramSources": {}, "template": None, "templateReason": "",

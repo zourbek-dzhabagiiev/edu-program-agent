@@ -10,7 +10,7 @@ from contextlib import nullcontext
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
-from fastapi import Body, FastAPI, HTTPException
+from fastapi import Body, Depends, FastAPI, HTTPException
 from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, Response
@@ -23,7 +23,9 @@ from app.config import get_settings
 from app.ingest import MAX_FILES, Reference, ReferenceRejected, UnsupportedReference, extract_text, from_text
 from app.llm.catalog import ensure_allowed_base_url, gateway_settings
 from app.llm import BudgetExceeded, Deadline, ForbiddenProvider, LLMClient, LLMError, StepTimeout, UsageTracker, client_from_env
-from app.api.projects import ProjectError, ProjectService
+from app.api.access import (MUTATING, OWNER_COOKIE, OWNER_FILE, OWNER_MAX_AGE, RateLimiter, client_address, is_https,
+                            new_owner, token_ok, valid_owner)
+from app.api.projects import ID_RE, ProjectError, ProjectService
 from app.export.docx import build_from_run
 from app.export.lms import FORMATS
 from app.export.pptx import build_pptx
@@ -37,7 +39,7 @@ from app.validators.report import build_report
 log = logging.getLogger("uvicorn.error")
 ROOT = Path(__file__).resolve().parents[3]
 
-ERROR_CODES = {404: "not_found", 409: "conflict", 429: "rate_limited"}
+ERROR_CODES = {401: "unauthorized", 404: "not_found", 409: "conflict", 429: "rate_limited"}
 
 
 def error_body(code: str, message: str, **extra: Any) -> Dict[str, Any]:
@@ -165,13 +167,47 @@ def create_app(
         log.error("Internal error %s: %r", request_id, e, exc_info=e)
         return fail(500, "internal", "Внутренняя ошибка сервиса. Сообщите команде номер обращения.", requestId=request_id)
 
+    limiter = RateLimiter(get_settings().rate_limit_per_hour)
+
+    def check_rate(request: HttpRequest) -> None:
+        if not limiter.allow(client_address(request)):
+            raise HTTPException(status_code=429, detail="Слишком много запусков за час, попробуйте позже.")
+
+    def owner_of(request: HttpRequest) -> str:
+        return request.state.owner
+
+    def is_visible(pid: str, owner: str) -> bool:
+        """Проекты без записи о владельце (созданные до появления cookie) видны всем."""
+        rec = store.read(pid, OWNER_FILE) if ID_RE.fullmatch(pid) else None
+        return rec is None or rec.get("owner") == owner
+
+    def owned(project_id: str, request: HttpRequest) -> None:
+        if not is_visible(project_id, owner_of(request)):
+            raise HTTPException(status_code=404, detail="Проект не найден")
+
+    @app.middleware("http")
+    async def access(request: HttpRequest, call_next):
+        token = get_settings().api_token
+        if token and request.method in MUTATING and not token_ok(request, token):
+            return fail(401, "unauthorized", "Нужен токен доступа: заголовок Authorization: Bearer <токен>.")
+        cookie = request.cookies.get(OWNER_COOKIE)
+        fresh = not valid_owner(cookie)
+        request.state.owner = new_owner() if fresh else cookie
+        response = await call_next(request)
+        if fresh:
+            response.set_cookie(OWNER_COOKIE, request.state.owner, max_age=OWNER_MAX_AGE, httponly=True,
+                                samesite="lax", secure=is_https(request), path="/")
+        return response
+
     @app.get("/projects")
-    def list_projects():
-        return service.list()
+    def list_projects(request: HttpRequest):
+        owner = owner_of(request)
+        return [p for p in service.list() if is_visible(p["id"], owner)]
 
     @app.post("/projects")
     async def create_project(request: HttpRequest):
         """JSON {text, references} или multipart/form-data (text, files)."""
+        check_rate(request)
         if request.headers.get("content-type", "").startswith("multipart/form-data"):
             form = await request.form()
             uploads = form.getlist("files")
@@ -188,48 +224,48 @@ def create_app(
                 raise HTTPException(status_code=422, detail="Нужно поле text")
             text = body["text"]
             refs = await run_in_threadpool(parse_references, list(body.get("references") or []))
-        return await run_in_threadpool(service.create, text, refs)
+        return await run_in_threadpool(service.create, text, refs, owner_of(request))
 
-    @app.get("/projects/{project_id}")
+    @app.get("/projects/{project_id}", dependencies=[Depends(owned)])
     def get_project(project_id: str):
         return service.get(project_id)
 
-    @app.post("/projects/{project_id}/answers")
+    @app.post("/projects/{project_id}/answers", dependencies=[Depends(owned)])
     def submit_answers(project_id: str, body: AnswersBody):
         return service.submit_answers(project_id, body.params, body.answers, body.skip)
 
-    @app.patch("/projects/{project_id}/skeleton")
+    @app.patch("/projects/{project_id}/skeleton", dependencies=[Depends(owned)])
     def patch_skeleton(project_id: str, skeleton: Dict[str, Any] = Body(...)):
         return service.patch_skeleton(project_id, skeleton)
 
-    @app.get("/projects/{project_id}/checks")
+    @app.get("/projects/{project_id}/checks", dependencies=[Depends(owned)])
     def get_checks(project_id: str):
         return service.checks(project_id)
 
-    @app.post("/projects/{project_id}/approve")
+    @app.post("/projects/{project_id}/approve", dependencies=[Depends(owned)])
     def approve(project_id: str, body: ApproveBody):
         return service.approve(project_id, body.acceptIssues)
 
-    @app.post("/projects/{project_id}/lectures")
+    @app.post("/projects/{project_id}/lectures", dependencies=[Depends(owned)])
     def create_lectures(project_id: str, body: LecturesBody):
         return service.create_lectures(project_id, body.moduleId)
 
-    @app.get("/projects/{project_id}/lectures")
+    @app.get("/projects/{project_id}/lectures", dependencies=[Depends(owned)])
     def get_lectures(project_id: str):
         folder = store.root / project_id
         if not re.fullmatch(r"[0-9a-f]{8}", project_id) or not ((folder / "project.json").is_file() or (folder / "run.json").is_file()):
             raise HTTPException(status_code=404, detail="Проект не найден")
         return store.read_lectures(project_id)
 
-    @app.post("/projects/{project_id}/retry")
+    @app.post("/projects/{project_id}/retry", dependencies=[Depends(owned)])
     def retry(project_id: str):
         return service.retry(project_id)
 
-    @app.post("/projects/{project_id}/finish-check")
+    @app.post("/projects/{project_id}/finish-check", dependencies=[Depends(owned)])
     def finish_check(project_id: str):
         return service.finish_check(project_id)
 
-    @app.put("/projects/{project_id}/sources/{source_id}/decision")
+    @app.put("/projects/{project_id}/sources/{source_id}/decision", dependencies=[Depends(owned)])
     def source_decision(project_id: str, source_id: str, body: DecisionBody):
         return service.set_source_decision(project_id, source_id, body.decision)
 
@@ -238,15 +274,17 @@ def create_app(
         return {"status": "ok"}
 
     @app.post("/run")
-    def run(body: RunRequest):
+    def run(body: RunRequest, request: HttpRequest):
+        check_rate(request)
         if not body.text.strip():
             raise HTTPException(status_code=422, detail="Пустой запрос")
         refs = parse_references(body.references)
         with service.heavy_slot() if body.assessment else nullcontext():
-            return run_full(body, refs)
+            return run_full(body, refs, owner_of(request))
 
-    def run_full(body: RunRequest, refs: list):
+    def run_full(body: RunRequest, refs: list, owner: str):
         project_id = store.new_id()
+        store.write(project_id, OWNER_FILE, {"owner": owner})
         client = make_client(project_id)
         st = get_settings()
         limit = st.step_timeout_intake + st.step_timeout_skeleton + (st.step_timeout_kit if body.assessment else 0)
@@ -276,7 +314,7 @@ def create_app(
                 return fail(504, "step_timeout", client.deadline.message(), partial=result)
         return result
 
-    @app.get("/projects/{project_id}/export/docx")
+    @app.get("/projects/{project_id}/export/docx", dependencies=[Depends(owned)])
     def export_docx(project_id: str):
         run_path = store.root / project_id / "run.json"
         if not re.fullmatch(r"[0-9a-f]{8}", project_id) or not run_path.is_file():
@@ -292,7 +330,7 @@ def create_app(
             headers={"Content-Disposition": f'attachment; filename="program-{project_id}.docx"'},
         )
 
-    @app.get("/projects/{project_id}/report")
+    @app.get("/projects/{project_id}/report", dependencies=[Depends(owned)])
     def report(project_id: str):
         folder = store.root / project_id
         if not re.fullmatch(r"[0-9a-f]{8}", project_id) or not (folder / "run.json").is_file():
@@ -304,7 +342,7 @@ def create_app(
         kit = json.loads(kit_path.read_text(encoding="utf-8")) if kit_path.is_file() else None
         return build_report(run_data, kit, store.read_lectures(project_id), store.read_reference_texts(project_id))
 
-    @app.get("/projects/{project_id}/export/pptx")
+    @app.get("/projects/{project_id}/export/pptx", dependencies=[Depends(owned)])
     def export_pptx(project_id: str, module: Optional[str] = None):
         folder = store.root / project_id
         if not re.fullmatch(r"[0-9a-f]{8}", project_id) or not (folder / "run.json").is_file():
@@ -319,7 +357,7 @@ def create_app(
                         media_type="application/vnd.openxmlformats-officedocument.presentationml.presentation",
                         headers={"Content-Disposition": f'attachment; filename="{project_id}-{chosen["moduleId"]}.pptx"'})
 
-    @app.get("/projects/{project_id}/export/{fmt}")
+    @app.get("/projects/{project_id}/export/{fmt}", dependencies=[Depends(owned)])
     def export_tests(project_id: str, fmt: str):
         if fmt == "json":
             folder = store.root / project_id
@@ -365,7 +403,7 @@ def create_app(
         kit["usage"] = client.usage.summary()["total"]
         return kit
 
-    @app.post("/projects/{project_id}/assessment")
+    @app.post("/projects/{project_id}/assessment", dependencies=[Depends(owned)])
     def assessment(project_id: str):
         run_path = store.root / project_id / "run.json"
         if not re.fullmatch(r"[0-9a-f]{8}", project_id) or not run_path.is_file():
