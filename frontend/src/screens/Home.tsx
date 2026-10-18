@@ -16,6 +16,12 @@ const HOW: { icon: IconName; title: string; text: string }[] = [
   { icon: 'Code', title: 'Агент проверяет', text: 'Часы, покрытие и источники проверяет код.' },
 ];
 
+const MAX_FILES = 5;
+const MAX_MB = 10;
+const EXTENSIONS = ['.docx', '.pdf', '.txt', '.md'];
+
+const size = (bytes: number) => (bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} КБ` : `${(bytes / 1024 / 1024).toFixed(1)} МБ`);
+
 const CHIPS = [
   { label: 'Python для школьников, 16 ч', id: 'python-school' },
   { label: 'ИИ в работе учителя, 36 ч', id: 'ai-teacher' },
@@ -49,7 +55,8 @@ export function Home() {
     sessionStorage.removeItem('sunrise.prefill');
     return pre ?? '';
   });
-  const [files, setFiles] = useState<string[]>([]);
+  const [files, setFiles] = useState<File[]>([]);
+  const [fileError, setFileError] = useState<string | null>(null);
   const [projects, setProjects] = useState<Project[]>([]);
   const [busy, setBusy] = useState(false);
   const [empty, setEmpty] = useState(false);
@@ -70,7 +77,7 @@ export function Home() {
     setBusy(true);
     setFailure(null);
     try {
-      const p = await api.createProject({ text: text.trim(), references: files });
+      const p = await api.createProject({ text: text.trim(), files });
       go(`/p/${p.id}`);
     } catch (e) {
       setFailure(e instanceof Error ? e.message : 'Не удалось создать программу.');
@@ -107,6 +114,11 @@ export function Home() {
               }}
             />
             {empty && <p className="t-caption err-text">Опишите программу хотя бы одной фразой.</p>}
+            {fileError && (
+              <p className="t-caption err-text" role="alert">
+                {fileError}
+              </p>
+            )}
             {failure && (
               <p className="t-caption err-text" role="alert">
                 {failure}
@@ -115,10 +127,10 @@ export function Home() {
             {files.length > 0 && (
               <ul className="chips">
                 {files.map((f) => (
-                  <li key={f} className="fchip">
+                  <li key={f.name} className="fchip">
                     <Icon name="Clip" />
-                    {f}
-                    <button type="button" aria-label={`Убрать ${f}`} onClick={() => setFiles(files.filter((x) => x !== f))}>
+                    {f.name} <span className="t-muted">{size(f.size)}</span>
+                    <button type="button" aria-label={`Убрать ${f.name}`} onClick={() => setFiles(files.filter((x) => x !== f))}>
                       <Icon name="Close" />
                     </button>
                   </li>
@@ -132,23 +144,26 @@ export function Home() {
                   type="file"
                   hidden
                   multiple
-                  accept=".docx,.pdf,.txt"
+                  accept={EXTENSIONS.join(',')}
                   onChange={(e) => {
-                    const names = Array.from(e.target.files ?? []).map((f) => f.name);
-                    setFiles((cur) => [...cur, ...names.filter((n) => !cur.includes(n))]);
+                    const next = [...files];
+                    let problem: string | null = null;
+                    for (const f of Array.from(e.target.files ?? [])) {
+                      if (next.some((x) => x.name === f.name)) continue;
+                      if (!EXTENSIONS.some((ext) => f.name.toLowerCase().endsWith(ext))) problem = `Файл «${f.name}» не подходит: нужен .docx, .pdf, .txt или .md.`;
+                      else if (f.size > MAX_MB * 1024 * 1024) problem = `Файл «${f.name}» больше ${MAX_MB} МБ.`;
+                      else if (next.length >= MAX_FILES) problem = `Можно приложить не больше ${MAX_FILES} файлов.`;
+                      else next.push(f);
+                    }
+                    setFiles(next);
+                    setFileError(problem);
                     e.target.value = '';
                   }}
                 />
-                {api.demo ? (
-                  <>
-                    <Button icon="Clip" onClick={() => fileRef.current?.click()}>
-                      Прикрепить референсы
-                    </Button>
-                    <span className="t-caption t-muted">DOCX, PDF, TXT</span>
-                  </>
-                ) : (
-                  <span className="t-caption t-muted">Чтение файлов-образцов пока не поддерживается: опишите нужное текстом.</span>
-                )}
+                <Button icon="Clip" onClick={() => fileRef.current?.click()}>
+                  Прикрепить референсы
+                </Button>
+                <span className="t-caption t-muted">.docx, .pdf, .txt, до {MAX_FILES} файлов по {MAX_MB} МБ. Сканы не распознаются</span>
               </div>
               <Button variant="primary" onClick={start} disabled={busy}>
                 Начать

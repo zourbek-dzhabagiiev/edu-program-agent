@@ -16,8 +16,8 @@ async function request(method: string, path: string, body?: unknown): Promise<Re
   try {
     res = await fetch(path, {
       method,
-      headers: body === undefined ? undefined : { 'content-type': 'application/json' },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      headers: body === undefined || body instanceof FormData ? undefined : { 'content-type': 'application/json' },
+      body: body === undefined ? undefined : body instanceof FormData ? body : JSON.stringify(body),
     });
   } catch {
     throw new ApiError('Нет связи с сервером. Проверьте соединение и повторите.', 0);
@@ -47,7 +47,12 @@ export const httpApi: Api = {
 
   listProjects: () => json<Project[]>('GET', '/projects'),
   getProject: (id) => json<Project>('GET', `/projects/${enc(id)}`),
-  createProject: ({ text, references }) => json<Project>('POST', '/projects', { text, references }),
+  createProject: ({ text, files }) => {
+    const form = new FormData();
+    form.append('text', text);
+    files.forEach((f) => form.append('files', f, f.name));
+    return json<Project>('POST', '/projects', form);
+  },
   submitAnswers: (id, input: { params: Partial<Params>; answers: Record<string, string>; skip: boolean }) =>
     json<Project>('POST', `/projects/${enc(id)}/answers`, input),
   patchSkeleton: (id, skeleton: Skeleton) =>

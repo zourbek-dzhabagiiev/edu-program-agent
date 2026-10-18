@@ -191,13 +191,26 @@ export interface ProjectFile {
   format: 'docx' | 'pptx' | 'gift' | 'moodle-xml' | 'csv' | 'json';
 }
 
+/** Файл-референс после разбора на сервере (текст не передаётся). */
+export interface ReferenceInfo {
+  name: string;
+  kind: string;
+  chars: number;
+  pages: number | null;
+  warnings: string[];
+  standards: string[];
+  mismatches?: string[];
+}
+
 export interface Project {
   id: string;
   title: string;
   createdAt: number;
   scenario: string;
   requestText: string;
-  references: string[];
+  references: ReferenceInfo[];
+  /** Поле параметров -> имена файлов, из которых агент его взял. */
+  paramSources?: Record<string, string>;
   template: TemplateId | null;
   templateReason: string;
   params: Params;

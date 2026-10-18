@@ -8,7 +8,7 @@ export interface Api {
   readonly demo: boolean;
   listProjects(): Promise<Project[]>;
   getProject(id: string): Promise<Project>;
-  createProject(input: { text: string; references: string[] }): Promise<Project>;
+  createProject(input: { text: string; files: File[] }): Promise<Project>;
   submitAnswers(
     id: string,
     input: { params: Partial<Params>; answers: Record<string, string>; skip: boolean },

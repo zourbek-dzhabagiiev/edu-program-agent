@@ -44,6 +44,21 @@ def _lectures_item(sk: Skeleton, lectures: Optional[List[Dict[str, Any]]]) -> Di
     return _item(7, "Планы лекций и слайды", "ok", "Минуты лекций сходятся с часами каркаса, каждый результат темы раскрыт на слайдах.", details)
 
 
+def _references_item(meta: List[Dict[str, Any]]) -> Dict[str, Any]:
+    chars = sum(m.get("chars", 0) for m in meta)
+    warnings = [f"{m['name']}: {w}" for m in meta for w in m.get("warnings", [])]
+    mismatches = [x for m in meta for x in m.get("mismatches", [])]
+    details = {"files": [{"name": m["name"], "kind": m.get("kind", ""), "chars": m.get("chars", 0), "pages": m.get("pages")} for m in meta],
+               "warnings": warnings, "mismatches": mismatches, "notTransferred": bool(mismatches)}
+    base = f"Прочитано файлов: {len(meta)}, знаков: {chars}."
+    if mismatches:
+        return _item(8, "Материалы методиста", "warn",
+                     base + " В файлах найдены расхождения часов, в каркас они не перенесены: часы посчитаны заново. " + " ".join(mismatches), details)
+    if warnings:
+        return _item(8, "Материалы методиста", "warn", base + " " + " ".join(warnings), details)
+    return _item(8, "Материалы методиста", "ok", base + " Часы из файлов в каркас не переносились: их считает программа.", details)
+
+
 def build_report(run: Dict[str, Any], kit: Optional[Dict[str, Any]], lectures: Optional[List[Dict[str, Any]]] = None) -> Dict[str, Any]:
     sk = Skeleton.from_dict(run["skeleton"])
     req = Request.from_dict(run["request"])
@@ -102,6 +117,9 @@ def build_report(run: Dict[str, Any], kit: Optional[Dict[str, Any]], lectures: O
     refs = ([{"title": "Федеральный закон № 273-ФЗ «Об образовании в Российской Федерации»", "status": "unconfirmed"},
              {"title": "Профессиональный стандарт (код, трудовые функции)", "status": "unconfirmed"}]
             if template == "dpp_pk" else [])
+    for m in run.get("references") or []:
+        for code in m.get("standards", []):
+            refs.append({"title": f"Профстандарт {code} (назван в файле «{m['name']}»)", "status": "unconfirmed", "source": "reference"})
     sources_item = _item(
         4, "Источники, акты и профстандарты существуют, неподтверждённое помечено", "warn",
         ("Агент не подбирает литературу и не подтверждает акты: нормативные ссылки помечены «не подтверждён», раздел литературы пуст."
@@ -117,6 +135,8 @@ def build_report(run: Dict[str, Any], kit: Optional[Dict[str, Any]], lectures: O
                         {"formats": formats, "notDone": [] if cover["ready"] else ["pptx"]})
 
     checklist = [hours_item, sections_item, outcomes_item, sources_item, requisites_item, export_item, _lectures_item(sk, lectures)]
+    if run.get("references"):
+        checklist.append(_references_item(run["references"]))
     worst = max(checklist, key=lambda i: STATUS_ORDER[i["status"]])["status"]
     return {
         "verdict": worst,

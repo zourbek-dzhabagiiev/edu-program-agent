@@ -1,8 +1,9 @@
 """Весь доступный конвейер одним вызовом (для прогона без интерфейса): Приём, закрытие вопросов, Каркас, проверки."""
 from __future__ import annotations
 
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 
+from app.ingest import Reference, hours_mismatches
 from app.llm import LLMClient
 from app.models import Request
 
@@ -20,8 +21,14 @@ DEFAULTS: Dict[str, Any] = {
 }
 
 
-def run_pipeline(client: LLMClient, text: str, answers: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
-    request = parse_request(client, text)
+def references_meta(references: List[Reference]) -> List[Dict[str, Any]]:
+    """Описание файлов для проекта и отчёта: без текста, с найденными расхождениями часов в таблицах."""
+    return [{**r.to_meta(), "mismatches": hours_mismatches(r)} for r in references]
+
+
+def run_pipeline(client: LLMClient, text: str, answers: Optional[Dict[str, str]] = None,
+                 references: Optional[List[Reference]] = None) -> Dict[str, Any]:
+    request = parse_request(client, text, references)
     if answers:
         request = apply_answers(request, answers)
 
@@ -46,6 +53,7 @@ def run_pipeline(client: LLMClient, text: str, answers: Optional[Dict[str, str]]
         "errors": result.errors,
         "skeleton": None,
         "checks": None,
+        "references": references_meta(references or []),
     }
     if result.value is not None:
         out["skeleton"] = result.value.to_dict()

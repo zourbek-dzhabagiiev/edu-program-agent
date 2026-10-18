@@ -24,6 +24,8 @@ class Request:
     extra_requirements: List[str] = field(default_factory=list)
     template: Optional[str] = None
     template_reason: str = ""
+    param_sources: Dict[str, str] = field(default_factory=dict)  # поле -> "reference", если взято из файла методиста
+    reference_topics: List[str] = field(default_factory=list)  # заголовки тем из референсов, только ориентир
 
     def missing(self) -> list:
         """Поля, которых нет в запросе, в порядке вопросов."""
@@ -53,6 +55,8 @@ class Request:
             extra_requirements=list(d.get("extraRequirements", [])),
             template=d.get("template"),
             template_reason=d.get("templateReason", ""),
+            param_sources=dict(d.get("paramSources", {})),
+            reference_topics=list(d.get("referenceTopics", [])),
         )
 
     def to_dict(self) -> Dict[str, Any]:
@@ -70,4 +74,6 @@ class Request:
             "extraRequirements": self.extra_requirements,
             "template": self.template,
             "templateReason": self.template_reason,
+            "paramSources": self.param_sources,
+            "referenceTopics": self.reference_topics,
         }

@@ -35,7 +35,7 @@ def test_create_returns_questions_for_missing_fields(tmp_path):
     assert p["stage"] == "clarify" and not p["running"] and p["title"] == "Python"
     assert [q["id"] for q in p["questions"]] == ["volume", "entryLevel", "attestation", "form"]
     assert p["template"] == "dop" and p["templateReason"]
-    assert p["params"]["audience"] == "школьники" and p["references"] == ["образец.docx"]
+    assert p["params"]["audience"] == "школьники" and [r["name"] for r in p["references"]] == ["образец.docx"]
     assert c.get(f"/projects/{pid}").json()["id"] == pid
     assert [x["id"] for x in c.get("/projects").json()] == [pid]
 

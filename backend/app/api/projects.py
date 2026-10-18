@@ -8,12 +8,13 @@ import threading
 import time
 from typing import Any, Callable, Dict, List, Optional
 
+from app.ingest import MAX_FILES, Reference
 from app.llm import BudgetExceeded, LLMClient, LLMError
 from app.models import Request, Skeleton
 from app.pipeline.assessment import build_assessment
 from app.pipeline.lectures import build_lectures, lecture_topics
 from app.pipeline.intake import apply_answers, build_questions, parse_request
-from app.pipeline.run import DEFAULTS
+from app.pipeline.run import DEFAULTS, references_meta
 from app.pipeline.skeleton import build_skeleton
 from app.storage.projects import ProjectStore
 from app.validators import check_skeleton, errors_of
@@ -149,12 +150,36 @@ class ProjectService:
 
     # --- шаги -----------------------------------------------------------------------------------
 
-    def create(self, text: str, references: List[str]) -> Dict[str, Any]:
+    def _save_references(self, pid: str, refs: List[Reference]) -> List[Dict[str, Any]]:
+        """Исходные файлы не хранятся: только извлечённый текст references/<n>.txt и описание references.json."""
+        meta = references_meta(refs)
+        folder = self.store.dir(pid) / "references"
+        if refs:
+            folder.mkdir(exist_ok=True)
+        for n, r in enumerate(refs, 1):
+            (folder / f"{n}.txt").write_text(r.text, encoding="utf-8")
+        self.store.write(pid, "references.json", meta)
+        return meta
+
+    def _load_references(self, pid: str) -> List[Reference]:
+        meta = self.store.read(pid, "references.json") or []
+        refs: List[Reference] = []
+        for n, m in enumerate(meta, 1):
+            path = self.store.root / pid / "references" / f"{n}.txt"
+            text = path.read_text(encoding="utf-8") if path.is_file() else ""
+            refs.append(Reference(name=m["name"], kind=m.get("kind", ""), text=text, pages=m.get("pages"),
+                                  warnings=list(m.get("warnings", [])), standards=list(m.get("standards", []))))
+        return refs
+
+    def create(self, text: str, references: List[Reference]) -> Dict[str, Any]:
         if not text.strip():
             raise ProjectError(422, "Пустой запрос")
+        if len(references) > MAX_FILES:
+            raise ProjectError(413, f"Можно приложить не больше {MAX_FILES} файлов.")
         pid = self.store.new_id()
+        meta = self._save_references(pid, references)
         p = {"id": pid, "title": text.strip()[:60], "createdAt": int(time.time() * 1000), "scenario": "",
-             "requestText": text, "references": references, "template": None, "templateReason": "",
+             "requestText": text, "references": meta, "paramSources": {}, "template": None, "templateReason": "",
              "params": {"volume": 0, "form": "", "attestation": "", "audience": "", "entryLevel": ""},
              "constraints": {}, "questions": [], "answers": {}, "clarifySkipped": False, "skeleton": None,
              "knownIssues": [], "stage": "request", "running": False, "runningUntil": 0, "nextStage": None,
@@ -166,11 +191,13 @@ class ProjectService:
 
     def _do_intake(self, pid: str, text: str) -> None:
         client = self.make_client(pid, "usage_intake")
-        req = parse_request(client, text)
+        refs = self._load_references(pid)
+        req = parse_request(client, text, refs)
         self.store.write(pid, "request.json", {"text": text, **req.to_dict()})
 
         def change(p: Dict[str, Any]) -> None:
-            p.update({"title": _title(req, text), "template": req.template, "templateReason": req.template_reason,
+            names = ", ".join(r.name for r in refs)
+            p.update({"paramSources": {f: names for f in req.param_sources}, "title": _title(req, text), "template": req.template, "templateReason": req.template_reason,
                       "params": _params(req), "constraints": _constraints(req),
                       "questions": build_questions(req), "stage": "clarify", "running": False,
                       "nextStage": None, "runningUntil": 0})
@@ -222,7 +249,8 @@ class ProjectService:
         self.store.write(pid, "run.json", {
             "request": req.to_dict(), "assumptions": assumptions, "ok": result.ok, "attempts": result.attempts,
             "notes": result.notes, "errors": result.errors, "skeleton": sk.to_dict(),
-            "checks": check_skeleton(sk, req.volume, req.min_practice_hours).to_dict(), "projectId": pid})
+            "checks": check_skeleton(sk, req.volume, req.min_practice_hours).to_dict(), "projectId": pid,
+            "references": self.store.read(pid, "references.json") or []})
 
         def change(p: Dict[str, Any]) -> None:
             p.update({"skeleton": sk.to_dict(), "stage": "approve", "running": False, "nextStage": None, "runningUntil": 0})

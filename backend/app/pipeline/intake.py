@@ -4,6 +4,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
+from app.ingest import Reference, digest, topic_titles
 from app.llm import LLMClient, parse_json
 from app.models import Request
 
@@ -75,9 +76,14 @@ def _texts(v, limit: int = 12) -> List[str]:
     return [x.strip() for x in v if isinstance(x, str) and x.strip()][:limit] if isinstance(v, list) else []
 
 
-def parse_request(client: LLMClient, text: str) -> Request:
+REFERENCE_FIELDS = ("volume", "audience", "entryLevel", "form", "attestation")
+
+
+def parse_request(client: LLMClient, text: str, references: Optional[List[Reference]] = None) -> Request:
+    summary = digest(references or [])
+    user = text if not summary else f"{text}\n\nМатериалы методиста (выжимка):\n{summary}"
     reply = client.complete(
-        [{"role": "system", "content": PROMPT}, {"role": "user", "content": text}],
+        [{"role": "system", "content": PROMPT}, {"role": "user", "content": user}],
         step="intake",
         max_tokens=600,
         temperature=0,
@@ -85,7 +91,7 @@ def parse_request(client: LLMClient, text: str) -> Request:
     )
     data = parse_json(reply.text)
     template, reason = select_template(text, data.get("kindHint"))
-    return Request(
+    request = Request(
         topic=_text(data.get("topic")),
         volume=_num(data.get("volume")),
         audience=_text(data.get("audience")),
@@ -99,7 +105,14 @@ def parse_request(client: LLMClient, text: str) -> Request:
         extra_requirements=_texts(data.get("extraRequirements")),
         template=template,
         template_reason=reason,
+        reference_topics=topic_titles(references or []),
     )
+    if summary:
+        filled = {"volume": request.volume, "audience": request.audience, "entryLevel": request.entry_level,
+                  "form": request.form, "attestation": request.attestation}
+        request.param_sources = {f: "reference" for f in _texts(data.get("fromReference"))
+                                 if f in REFERENCE_FIELDS and filled[f]}
+    return request
 
 
 def build_questions(request: Request) -> List[Dict[str, object]]:

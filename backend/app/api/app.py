@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import base64
+import binascii
 import json
 import logging
 import os
@@ -9,10 +11,13 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
 from fastapi import Body, FastAPI, HTTPException
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
+from starlette.requests import Request as HttpRequest
 
+from app.ingest import MAX_FILES, Reference, ReferenceRejected, UnsupportedReference, extract_text, from_text
 from app.llm.catalog import ensure_allowed_base_url, gateway_settings
 from app.llm import BudgetExceeded, LLMClient, LLMError, UsageTracker, client_from_env
 from app.api.projects import ProjectError, ProjectService
@@ -30,9 +35,27 @@ log = logging.getLogger("uvicorn.error")
 ROOT = Path(__file__).resolve().parents[3]
 
 
-class CreateProject(BaseModel):
-    text: str
-    references: List[str] = []
+def parse_references(items: List[Any]) -> List[Reference]:
+    """Референсы из JSON: {"name", "text"} или {"name", "contentBase64"}. Голая строка это старое поле «только имя»."""
+    if len(items) > MAX_FILES:
+        raise ReferenceRejected(413, f"Можно приложить не больше {MAX_FILES} файлов.")
+    out: List[Reference] = []
+    for it in items:
+        if isinstance(it, str):
+            out.append(Reference(name=it, kind="", text="", warnings=["Передано только имя файла, содержимое не загружено."]))
+            continue
+        name = str(it.get("name") or "референс") if isinstance(it, dict) else "референс"
+        if isinstance(it, dict) and isinstance(it.get("contentBase64"), str):
+            try:
+                data = base64.b64decode(it["contentBase64"], validate=True)
+            except (binascii.Error, ValueError):
+                raise UnsupportedReference(f"Файл «{name}»: содержимое не в формате base64.")
+            out.append(extract_text(name, data))
+        elif isinstance(it, dict) and isinstance(it.get("text"), str):
+            out.append(from_text(name, it["text"]))
+        else:
+            raise UnsupportedReference(f"Референс «{name}»: нужен text или contentBase64.")
+    return out
 
 
 class AnswersBody(BaseModel):
@@ -56,6 +79,7 @@ class LecturesBody(BaseModel):
 class RunRequest(BaseModel):
     text: str
     answers: Optional[Dict[str, str]] = None
+    references: List[Any] = []  # [{"name", "text"}] или [{"name", "contentBase64"}]
     assessment: bool = False  # заодно собрать тесты и задания (дороже: около 2 ₽ на модуль)
     lectures: bool = False  # заодно планы лекций и слайды первого модуля (нужен assessment: true)
 
@@ -90,13 +114,34 @@ def create_app(
     def project_error(_, e: ProjectError):
         return JSONResponse(status_code=e.status, content={"detail": e.message})
 
+    @app.exception_handler(ReferenceRejected)
+    def reference_rejected(_, e: ReferenceRejected):
+        return JSONResponse(status_code=e.status, content={"detail": e.message})
+
     @app.get("/projects")
     def list_projects():
         return service.list()
 
     @app.post("/projects")
-    def create_project(body: CreateProject):
-        return service.create(body.text, body.references)
+    async def create_project(request: HttpRequest):
+        """JSON {text, references} или multipart/form-data (text, files)."""
+        if request.headers.get("content-type", "").startswith("multipart/form-data"):
+            form = await request.form()
+            uploads = form.getlist("files")
+            if len(uploads) > MAX_FILES:
+                raise ReferenceRejected(413, f"Можно приложить не больше {MAX_FILES} файлов.")
+            refs = [await run_in_threadpool(extract_text, u.filename or "файл", await u.read()) for u in uploads]
+            text = str(form.get("text") or "")
+        else:
+            try:
+                body = await request.json()
+            except ValueError:
+                raise HTTPException(status_code=422, detail="Тело запроса не JSON")
+            if not isinstance(body, dict) or not isinstance(body.get("text"), str):
+                raise HTTPException(status_code=422, detail="Нужно поле text")
+            text = body["text"]
+            refs = await run_in_threadpool(parse_references, list(body.get("references") or []))
+        return await run_in_threadpool(service.create, text, refs)
 
     @app.get("/projects/{project_id}")
     def get_project(project_id: str):
@@ -149,10 +194,11 @@ def create_app(
     def run(body: RunRequest):
         if not body.text.strip():
             raise HTTPException(status_code=422, detail="Пустой запрос")
+        refs = parse_references(body.references)
         project_id = store.new_id()
         client = make_client(project_id)
         try:
-            result = run_pipeline(client, body.text, body.answers)
+            result = run_pipeline(client, body.text, body.answers, refs)
         except BudgetExceeded as e:
             return JSONResponse(status_code=429, content={"error": "budget", "message": str(e)})
         except LLMError as e:

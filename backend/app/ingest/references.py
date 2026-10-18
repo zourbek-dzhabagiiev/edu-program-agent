@@ -1,0 +1,239 @@
+"""Приём референсов методиста: .docx, .pdf, .txt, .md. Сканы не распознаются, исходные файлы не сохраняются."""
+from __future__ import annotations
+
+import io
+import re
+from dataclasses import dataclass, field
+from typing import Any, Dict, List, Optional
+
+MAX_FILES = 5
+MAX_BYTES = 10 * 1024 * 1024
+MAX_PDF_PAGES = 200
+MIN_CHARS_PER_PAGE = 200
+KINDS = ("docx", "pdf", "txt", "md")
+KEYWORDS = ("час", "модул", "тема", "аттестац", "профстандарт", "трудов", "аудитор", "форма обучения")
+TOTAL_RE = re.compile(r"^\s*(итого|всего)\b", re.I)
+GROUP_RE = re.compile(r"^\s*(модуль|раздел)\b", re.I)
+STANDARD_RE = re.compile(r"(?<![\d.])\d{2}\.\d{3}(?![\d.])")
+CELL_SEP = " | "
+
+
+class ReferenceRejected(Exception):
+    def __init__(self, status: int, message: str):
+        super().__init__(message)
+        self.status = status
+        self.message = message
+
+
+class UnsupportedReference(ReferenceRejected):
+    def __init__(self, message: str):
+        super().__init__(415, message)
+
+
+class TooLargeReference(ReferenceRejected):
+    def __init__(self, message: str):
+        super().__init__(413, message)
+
+
+@dataclass
+class Reference:
+    name: str
+    kind: str
+    text: str
+    pages: Optional[int] = None
+    warnings: List[str] = field(default_factory=list)
+    standards: List[str] = field(default_factory=list)
+
+    @property
+    def chars(self) -> int:
+        return len(self.text)
+
+    def to_meta(self) -> Dict[str, Any]:
+        """Описание файла для проекта: без текста."""
+        return {"name": self.name, "kind": self.kind, "chars": self.chars, "pages": self.pages,
+                "warnings": list(self.warnings), "standards": list(self.standards)}
+
+
+def _kind(name: str) -> str:
+    ext = name.rsplit(".", 1)[-1].lower() if "." in name else ""
+    if ext == "doc":
+        raise UnsupportedReference(f"Файл «{name}»: старый формат .doc не поддерживается, сохраните его как .docx.")
+    if ext not in KINDS:
+        raise UnsupportedReference(f"Файл «{name}»: формат не поддерживается. Подходят .docx, .pdf, .txt и .md.")
+    return ext
+
+
+def _docx_text(data: bytes) -> str:
+    from docx import Document
+
+    doc = Document(io.BytesIO(data))
+    lines = [p.text.strip() for p in doc.paragraphs if p.text.strip()]
+    for table in doc.tables:
+        for row in table.rows:
+            cells: List[str] = []
+            for c in row.cells:
+                t = " ".join(c.text.split())
+                if not cells or cells[-1] != t:
+                    cells.append(t)
+            if any(cells):
+                lines.append(CELL_SEP.join(cells))
+    return "\n".join(lines)
+
+
+def _pdf_text(name: str, data: bytes):
+    from pypdf import PdfReader
+
+    reader = PdfReader(io.BytesIO(data))
+    n = len(reader.pages)
+    if n > MAX_PDF_PAGES:
+        raise TooLargeReference(f"Файл «{name}»: {n} страниц, можно не больше {MAX_PDF_PAGES}.")
+    pages = [(p.extract_text() or "").strip() for p in reader.pages]
+    return "\n".join(t for t in pages if t), n
+
+
+def _plain_text(data: bytes) -> str:
+    try:
+        return data.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return data.decode("cp1251", errors="replace")
+
+
+def extract_text(name: str, data: bytes) -> Reference:
+    if len(data) > MAX_BYTES:
+        raise TooLargeReference(f"Файл «{name}» больше {MAX_BYTES // (1024 * 1024)} МБ.")
+    kind = _kind(name)
+    pages: Optional[int] = None
+    warnings: List[str] = []
+    try:
+        if kind == "docx":
+            text = _docx_text(data)
+        elif kind == "pdf":
+            text, pages = _pdf_text(name, data)
+            if pages and len(text) < MIN_CHARS_PER_PAGE * pages:
+                warnings.append("Похоже на скан: текст не извлечён, распознавание не поддерживается.")
+        else:
+            text = _plain_text(data)
+    except ReferenceRejected:
+        raise
+    except Exception:
+        raise UnsupportedReference(f"Файл «{name}»: не удалось прочитать, возможно, он повреждён.")
+    if not text.strip() and not warnings:
+        warnings.append("В файле не нашлось текста.")
+    return Reference(name=name, kind=kind, text=text, pages=pages, warnings=warnings, standards=_standards(text))
+
+
+def _standards(text: str) -> List[str]:
+    found: List[str] = []
+    for line in text.splitlines():
+        low = line.lower()
+        if "профстандарт" in low or "профессиональн" in low:
+            for code in STANDARD_RE.findall(line):
+                if code not in found:
+                    found.append(code)
+    return found
+
+
+def _digest_one(ref: Reference, limit: int) -> str:
+    lines = [ln.strip() for ln in ref.text.splitlines() if ln.strip()]
+    picked: List[int] = list(range(min(3, len(lines))))
+    for i, ln in enumerate(lines):
+        if any(k in ln.lower() for k in KEYWORDS):
+            picked.extend(j for j in (i - 1, i, i + 1) if 0 <= j < len(lines))
+    out = [f"Файл «{ref.name}»:"]
+    seen = set()
+    for i in picked:
+        if i not in seen:
+            seen.add(i)
+            out.append(lines[i][:300])
+    return "\n".join(out)[:limit]
+
+
+def digest(refs: List[Reference], limit: int = 6000) -> str:
+    """Выжимка для модели: начало каждого файла и строки с ключевыми словами; всего не больше limit знаков."""
+    refs = [r for r in refs if r.text.strip()]
+    if not refs:
+        return ""
+    share = max(200, limit // len(refs))
+    return "\n\n".join(_digest_one(r, share) for r in refs)[:limit]
+
+
+def _num(cell: str) -> Optional[float]:
+    c = cell.strip().replace(",", ".")
+    return float(c) if re.fullmatch(r"\d+(\.\d+)?", c) else None
+
+
+def _rows(block: List[str]):
+    out = []
+    for ln in block:
+        cells = [c.strip() for c in ln.split(CELL_SEP.strip())]
+        out.append((cells[0], [_num(c) for c in cells[1:]]))
+    return out
+
+
+def _compare(items: List[List[Optional[float]]], total: List[Optional[float]], label: str, name: str) -> List[str]:
+    found: List[str] = []
+    for c, t in enumerate(total):
+        col = [row[c] if c < len(row) else None for row in items]
+        if t is None or not col or any(v is None for v in col):
+            continue
+        s = sum(col)  # type: ignore[arg-type]
+        if abs(s - t) > 0.01:
+            found.append(f"В файле {name}: сумма тем {s:g} ≠ итог {t:g} (строка «{label[:60]}», столбец {c + 2}).")
+    return found
+
+
+def hours_mismatches(ref: Reference) -> List[str]:
+    """Эвристика по таблицам: сумма строк модуля и общий итог сверяются с их строками «Итого». Нераспознанное молчит."""
+    blocks: List[List[str]] = []
+    cur: List[str] = []
+    for ln in ref.text.splitlines():
+        if CELL_SEP in ln:
+            cur.append(ln)
+        elif cur:
+            blocks.append(cur)
+            cur = []
+    if cur:
+        blocks.append(cur)
+
+    found: List[str] = []
+    for block in blocks:
+        rows = [r for r in _rows(block) if any(v is not None for v in r[1]) or TOTAL_RE.match(r[0])]
+        total_ids = [i for i, (lab, _) in enumerate(rows) if TOTAL_RE.match(lab)]
+        group_ids = [i for i, (lab, _) in enumerate(rows) if GROUP_RE.match(lab)]
+        for gi in group_ids:
+            end = next((j for j in sorted(group_ids + total_ids) if j > gi), len(rows))
+            kids = [r[1] for r in rows[gi + 1:end]]
+            if kids:
+                found += _compare(kids, rows[gi][1], rows[gi][0], ref.name)
+        for ti in total_ids:
+            before = [k for k in range(ti) if k not in total_ids]
+            groups = [k for k in before if k in group_ids]
+            chosen = groups or before
+            if chosen:
+                found += _compare([rows[k][1] for k in chosen], rows[ti][1], rows[ti][0], ref.name)
+    return found
+
+
+def from_text(name: str, text: str) -> Reference:
+    """Референс, переданный готовым текстом (например, в теле /run)."""
+    if len(text.encode("utf-8")) > MAX_BYTES:
+        raise TooLargeReference(f"Текст «{name}» больше {MAX_BYTES // (1024 * 1024)} МБ.")
+    return Reference(name=name, kind="txt", text=text, warnings=[] if text.strip() else ["В файле не нашлось текста."],
+                     standards=_standards(text))
+
+
+TOPIC_RE = re.compile(r"^\s*(тема|модуль|раздел)\s*[\d.]+[.:)]?\s*", re.I)
+
+
+def topic_titles(refs: List[Reference], limit: int = 30) -> List[str]:
+    """Заголовки тем и модулей из референсов без часов и номеров: ориентир для каркаса, не источник часов."""
+    out: List[str] = []
+    for r in refs:
+        for ln in r.text.splitlines():
+            if not TOPIC_RE.match(ln):
+                continue
+            cells = [c.strip() for c in ln.split("|")]
+            title = TOPIC_RE.sub("", cells[0]).strip(" .:;")
+            if len(title) >= 4 and title not in out:
+                out.append(title[:150])
+    return out[:limit]

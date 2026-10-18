@@ -108,6 +108,9 @@ export function ClarifyScreen({ project, readOnly, reload }: { project: Project;
     />
   );
 
+  const fromFile = (key: string, hint: string) =>
+    project.paramSources?.[key] ? `Из файла ${project.paramSources[key]}. Проверьте. ${hint}` : hint;
+
   const left = known.filter((f) => f.key !== 'audience' && f.key !== 'entryLevel');
   const right = known.filter((f) => f.key === 'audience' || f.key === 'entryLevel');
 
@@ -135,12 +138,21 @@ export function ClarifyScreen({ project, readOnly, reload }: { project: Project;
           <div className="refs">
             <span className="t-caption t-muted">Референсы:</span>
             {project.references.map((r) => (
-              <span key={r} className="fchip">
+              <span key={r.name} className="fchip">
                 <Icon name="Done" />
-                {r}
+                {r.name}
+                <span className="t-muted">{r.chars > 0 ? `${r.chars} знаков` : 'не прочитан'}</span>
               </span>
             ))}
           </div>
+        )}
+        {project.references.some((r) => r.warnings.length > 0 || (r.mismatches?.length ?? 0) > 0) && (
+          <Note kind="warn" title="Что агент заметил в файлах">
+            {project.references.flatMap((r) => [
+              ...r.warnings.map((w) => `${r.name}: ${w}`),
+              ...(r.mismatches ?? []).map((m) => `${m} В каркас эти часы не переносятся.`),
+            ]).join(' ')}
+          </Note>
         )}
       </div>
 
@@ -158,7 +170,7 @@ export function ClarifyScreen({ project, readOnly, reload }: { project: Project;
             <Field
               key={f.key}
               label={f.label}
-              hint={errors[f.key] ?? f.hint}
+              hint={errors[f.key] ?? fromFile(f.key, f.hint)}
               required
               error={!!errors[f.key]}
               disabled={readOnly}
@@ -174,7 +186,7 @@ export function ClarifyScreen({ project, readOnly, reload }: { project: Project;
             <Field
               key={f.key}
               label={f.label}
-              hint={errors[f.key] ?? f.hint}
+              hint={errors[f.key] ?? fromFile(f.key, f.hint)}
               required
               error={!!errors[f.key]}
               disabled={readOnly}

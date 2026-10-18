@@ -1,5 +1,5 @@
 import { checkSkeleton, errorsOf } from '../domain/validators';
-import type { Params, Project, Report, StepId, Usage } from '../domain/types';
+import type { Params, Project, ReferenceInfo, Report, StepId, Usage } from '../domain/types';
 import type { Api, ExportFormat } from './api';
 import { dataAnalysisSkeleton, pickScenario, scenarioById } from './scenarios';
 
@@ -28,7 +28,7 @@ function buildReport(p: Project): Report {
   };
 }
 
-function blank(scenarioId: string, text: string, references: string[]): Project {
+function blank(scenarioId: string, text: string, references: ReferenceInfo[]): Project {
   const sc = scenarioById(scenarioId);
   return {
     id: `p-${uid()}`,
@@ -122,7 +122,7 @@ function find(id: string): Project {
 
 function seed(): Project[] {
   const now = Date.now();
-  const da = blank('data-analysis', scenarioById('data-analysis').example, ['Образец_программы.docx']);
+  const da = blank('data-analysis', scenarioById('data-analysis').example, [{ name: 'Образец_программы.docx', kind: 'docx', chars: 5200, pages: null, warnings: [], standards: [] }]);
   da.id = 'p-demo-data';
   da.createdAt = now - 3_600_000;
   da.template = 'dpp_pk';
@@ -174,10 +174,18 @@ export const mockApi: Api = {
     return structuredClone(find(id));
   },
 
-  async createProject({ text, references }) {
+  async createProject({ text, files }) {
     await delay(200);
     const sc = pickScenario(text);
-    const p = blank(sc.id, text, references);
+    const refs: ReferenceInfo[] = files.map((f) => ({
+      name: f.name,
+      kind: f.name.split('.').pop() ?? '',
+      chars: f.size,
+      pages: null,
+      warnings: [],
+      standards: [],
+    }));
+    const p = blank(sc.id, text, refs);
     p.requestText = text;
     startRunning(p, 'clarify', 1400);
     all().unshift(p);
