@@ -180,3 +180,11 @@ def test_report_lists_references_and_unconfirmed_standards(tmp_path):
     assert item["status"] == "warn" and "не перенесены" in item["message"] and item["details"]["mismatches"]
     sources = next(i for i in report["checklist"] if i["number"] == 4)["details"]["items"]
     assert any("06.015" in s["title"] and s["status"] == "unconfirmed" and s["source"] == "reference" for s in sources)
+
+
+def test_attestation_row_is_not_a_topic_of_the_last_module():
+    rows = [["Раздел", "Часы"], ["Модуль 1", 8], ["Тема 1.1", 3], ["Тема 1.2", 5], ["Итоговая аттестация", 2], ["Итого", 10]]
+    assert hours_mismatches(extract_text("ok.docx", make_docx(rows))) == []
+    rows[-1][1] = 12
+    found = hours_mismatches(extract_text("bad.docx", make_docx(rows)))
+    assert len(found) == 1 and "сумма тем 10 ≠ итог 12" in found[0]

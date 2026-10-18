@@ -14,6 +14,7 @@ KINDS = ("docx", "pdf", "txt", "md")
 KEYWORDS = ("час", "модул", "тема", "аттестац", "профстандарт", "трудов", "аудитор", "форма обучения")
 TOTAL_RE = re.compile(r"^\s*(итого|всего)\b", re.I)
 GROUP_RE = re.compile(r"^\s*(модуль|раздел)\b", re.I)
+ATTEST_RE = re.compile(r"^\s*(итоговая\s+)?аттестац|^\s*(зачёт|зачет|экзамен|защита)\b", re.I)
 STANDARD_RE = re.compile(r"(?<![\d.])\d{2}\.\d{3}(?![\d.])")
 CELL_SEP = " | "
 
@@ -182,6 +183,34 @@ def _compare(items: List[List[Optional[float]]], total: List[Optional[float]], l
     return found
 
 
+def _block_mismatches(rows, name: str) -> List[str]:
+    found: List[str] = []
+    top: List[int] = []
+    kids: Dict[int, List[int]] = {}
+    group: Optional[int] = None
+    for i, (lab, _) in enumerate(rows):
+        if TOTAL_RE.match(lab):
+            group = None
+        elif GROUP_RE.match(lab):
+            group = i
+            top.append(i)
+            kids[i] = []
+        elif ATTEST_RE.match(lab) or group is None:
+            group = None
+            top.append(i)
+        else:
+            kids[group].append(i)
+    for g, ids in kids.items():
+        if ids:
+            found += _compare([rows[k][1] for k in ids], rows[g][1], rows[g][0], name)
+    for i, (lab, nums) in enumerate(rows):
+        if TOTAL_RE.match(lab):
+            before = [k for k in top if k < i]
+            if before:
+                found += _compare([rows[k][1] for k in before], nums, lab, name)
+    return found
+
+
 def hours_mismatches(ref: Reference) -> List[str]:
     """Эвристика по таблицам: сумма строк модуля и общий итог сверяются с их строками «Итого». Нераспознанное молчит."""
     blocks: List[List[str]] = []
@@ -198,19 +227,7 @@ def hours_mismatches(ref: Reference) -> List[str]:
     found: List[str] = []
     for block in blocks:
         rows = [r for r in _rows(block) if any(v is not None for v in r[1]) or TOTAL_RE.match(r[0])]
-        total_ids = [i for i, (lab, _) in enumerate(rows) if TOTAL_RE.match(lab)]
-        group_ids = [i for i, (lab, _) in enumerate(rows) if GROUP_RE.match(lab)]
-        for gi in group_ids:
-            end = next((j for j in sorted(group_ids + total_ids) if j > gi), len(rows))
-            kids = [r[1] for r in rows[gi + 1:end]]
-            if kids:
-                found += _compare(kids, rows[gi][1], rows[gi][0], ref.name)
-        for ti in total_ids:
-            before = [k for k in range(ti) if k not in total_ids]
-            groups = [k for k in before if k in group_ids]
-            chosen = groups or before
-            if chosen:
-                found += _compare([rows[k][1] for k in chosen], rows[ti][1], rows[ti][0], ref.name)
+        found += _block_mismatches(rows, ref.name)
     return found
 
 
