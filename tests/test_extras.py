@@ -122,3 +122,20 @@ def test_report_lists_requirements_and_marks_calendar_partial():
     assert r["requirements"][0]["status"] == "todo"
     sections = {s["title"]: s["status"] for s in r["checklist"][1]["details"]["sections"]}
     assert sections["Календарный учебный график"] == "partial"
+
+
+def test_literature_requirement_follows_the_kit():
+    req = req_with("список литературы")
+    assert requirement_status(req, {})[0]["status"] == "todo"
+    kit = {"literature": {"web": [{"title": "Док", "url": "https://x", "status": "confirmed"}], "books": []}}
+    assert requirement_status(req, kit)[0]["status"] == "done"
+
+
+def test_plan_table_has_zeros_and_column_sums_in_attestation_and_total_rows():
+    from app.export.docx import _plan_rows
+
+    sk, _ = skeleton()
+    rows = _plan_rows(sk, False)
+    assert rows[-2][2:6] == ["0", "0", "0", "0"]
+    topics = [t.hours for m in sk.modules for t in m.topics]
+    assert rows[-1][2:6] == [str(int(sum(getattr(h, k) for h in topics))) for k in ("lec", "pr", "lab", "srs")]

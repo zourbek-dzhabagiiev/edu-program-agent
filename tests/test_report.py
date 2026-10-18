@@ -73,3 +73,12 @@ def test_report_endpoint(tmp_path):
     c.post(f"/projects/{pid}/assessment")
     assert by_number(c.get(f"/projects/{pid}/report").json())[3]["status"] == "ok"
     assert c.get("/projects/zzzzzzzz/report").status_code == 404
+
+
+def test_report_tells_the_screen_whether_workprograms_and_literature_exist():
+    run, sk, req = run_data()
+    kit = build_assessment(LLMClient(FakeBackend([reply(M1), OK, reply(M2), OK])), sk, req)
+    assert by_number(build_report(run, kit))[3]["details"]["extras"] == {"workprograms": 0, "literature": False}
+    kit["workprograms"] = {"modules": [{}, {}], "ok": True}
+    kit["literature"] = {"web": [{"title": "Док", "url": "https://x", "status": "confirmed"}], "books": []}
+    assert by_number(build_report(run, kit))[3]["details"]["extras"] == {"workprograms": 2, "literature": True}

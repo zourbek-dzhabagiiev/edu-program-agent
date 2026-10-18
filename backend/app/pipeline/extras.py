@@ -69,7 +69,11 @@ def requirement_status(request: Request, kit: Optional[Dict[str, Any]], lectures
             else:
                 status, note = "todo", "Слайды создаются вместе с комплектом, для остальных модулей по кнопке."
         elif re.search(r"литератур|источник", low):
-            status, note = "not_done", "Литература в этой версии не подбирается."
+            lit = (kit or {}).get("literature") or {}
+            if lit.get("web") or lit.get("books"):
+                status, note = "done", "Литература подобрана: ссылки проверены на открытие, книги помечены «не подтверждён»."
+            else:
+                status, note = "todo", "Литература подбирается вместе с комплектом."
         else:
             status, note = "manual", "Учтено при составлении каркаса и результатов. Проверьте вручную."
         out.append({"text": text, "status": status, "note": note})

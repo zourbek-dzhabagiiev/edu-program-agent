@@ -162,6 +162,7 @@ export function KitScreen({ project, reload }: { project: Project; reload: () =>
   const summary = (checklist.find((i) => i.number === 3)?.details.summary ?? null) as
     | { questions: number; tasks: number; quarantined: number; keyDoubts: number; attestationCriteria?: boolean; finalTest?: { size: number; requested: number } | null }
     | null;
+  const extras = (checklist.find((i) => i.number === 3)?.details.extras ?? { workprograms: 0, literature: false }) as { workprograms: number; literature: boolean };
   const auto = project.report?.fullReport?.summary;
   if (summary) {
     const real = [
@@ -171,9 +172,13 @@ export function KitScreen({ project, reload }: { project: Project; reload: () =>
         ? [{ title: 'Итоговый тест', note: `${summary.finalTest.size} вопросов из ${summary.finalTest.requested} запрошенных, собраны из проверенных`, done: summary.finalTest.size > 0, trust: 'code' as Provenance }]
         : []),
       { title: 'Критерии итоговой аттестации', note: summary.attestationCriteria ? 'Баллы критериев в сумме 100, порог зачёта задаёт методист' : 'Не сформированы, составьте их сами', done: !!summary.attestationCriteria, trust: summary.attestationCriteria ? ('model' as Provenance) : undefined },
-      { title: 'Рабочие программы модулей', note: 'В этой версии не создаются', done: false, trust: undefined },
+      extras.workprograms > 0
+        ? { title: 'Рабочие программы модулей', note: `Составлены для модулей: ${extras.workprograms}. Часы и оценочные средства подставлены кодом`, done: true, trust: 'model' as Provenance }
+        : { title: 'Рабочие программы модулей', note: 'Не составлены: повторите шаг или заполните сами', done: false, trust: undefined },
       { ...lecturesPart(project), trust: 'model' as Provenance },
-      { title: 'Литература', note: 'Агент её не подбирает, раздел помечен для методиста', done: false, trust: undefined },
+      extras.literature
+        ? { title: 'Литература', note: 'Ссылки проверены на открытие, книги «не подтверждён»: проверьте издания', done: true, trust: 'model' as Provenance }
+        : { title: 'Литература', note: 'Не подобрана, раздел помечен для методиста', done: false, trust: undefined },
     ];
     return (
       <section className="col col--narrow">

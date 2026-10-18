@@ -57,9 +57,10 @@ def _plan_rows(sk: Skeleton, detailed: bool) -> List[List[str]]:
                 th = t.hours
                 rows.append([f"    {t.title}", _num(th.total), _num(th.lec), _num(th.pr), _num(th.lab), _num(th.srs), ""])
     a = sk.attestation
-    rows.append([f"Итоговая аттестация: {a.form}", _num(a.hours), "", "", "", "", a.form])
+    rows.append([f"Итоговая аттестация: {a.form}", _num(a.hours), "0", "0", "0", "0", a.form])
     total = sum(t.hours.total for m in sk.modules for t in m.topics) + a.hours
-    rows.append(["Итого", _num(total), "", "", "", "", ""])
+    parts = [sum(getattr(t.hours, k) for m in sk.modules for t in m.topics) for k in ("lec", "pr", "lab", "srs")]
+    rows.append(["Итого", _num(total), *[_num(x) for x in parts], ""])
     return rows
 
 
