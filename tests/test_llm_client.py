@@ -70,7 +70,7 @@ def test_budget_blocks_calls_over_threshold(tmp_path):
 def test_budget_resets_next_day(tmp_path):
     day = {"d": "2026-10-20"}
     budget = DailyBudget(tmp_path / "b.json", limit_rub=10, today=lambda: day["d"])
-    budget.add(9)
+    budget.add(9.6)
     with pytest.raises(BudgetExceeded):
         budget.check()
     day["d"] = "2026-10-21"

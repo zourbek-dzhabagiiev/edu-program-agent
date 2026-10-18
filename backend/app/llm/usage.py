@@ -101,7 +101,7 @@ class DailyBudget:
         self,
         path: Path,
         limit_rub: float = 100.0,
-        stop_ratio: float = 0.8,
+        stop_ratio: float = 0.95,
         today: Callable[[], str] = _today_msk,
     ):
         self.path = path
