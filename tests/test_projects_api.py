@@ -151,3 +151,35 @@ def test_patch_skeleton_rejects_oversized_input(tmp_path):
     sk["modules"][0]["topics"][0]["title"] = "Тема"
     sk["modules"][0]["topics"][0]["hours"]["lec"] = -1
     assert c.patch(f"/projects/{pid}/skeleton", json=sk).status_code == 422
+
+
+def test_skeleton_reset_returns_agent_version(tmp_path):
+    c, _ = make(tmp_path, intake_reply(audience="школьники"), draft(), reply(M1), OK, reply(M2), OK)
+    pid, p = to_approve(c)
+    original = copy.deepcopy(p["skeleton"])
+    sk = copy.deepcopy(original)
+    sk["goal"] = "Другая цель"
+    sk["modules"] = sk["modules"][:1]
+    assert c.patch(f"/projects/{pid}/skeleton", json=sk).json()["project"]["skeleton"]["goal"] == "Другая цель"
+    r = c.post(f"/projects/{pid}/skeleton/reset")
+    assert r.status_code == 200
+    body = r.json()
+    assert body["project"]["skeleton"]["goal"] == original["goal"]
+    assert len(body["project"]["skeleton"]["modules"]) == len(original["modules"])
+    assert body["checks"]["totals"]["requested"] == 16
+    assert c.get(f"/projects/{pid}").json()["skeleton"]["goal"] == original["goal"]
+
+
+def test_skeleton_reset_conflicts_after_approval(tmp_path):
+    c, _ = make(tmp_path, intake_reply(audience="школьники"), draft(), reply(M1), OK, reply(M2), OK)
+    pid, _ = to_approve(c)
+    c.post(f"/projects/{pid}/approve", json={"acceptIssues": True})
+    assert c.post(f"/projects/{pid}/skeleton/reset").status_code == 409
+
+
+def test_skeleton_reset_without_saved_copy_is_404(tmp_path):
+    c, _ = make(tmp_path, intake_reply(audience="школьники"), draft(), reply(M1), OK, reply(M2), OK)
+    pid, _ = to_approve(c)
+    (tmp_path / "projects" / pid / "skeleton_agent.json").unlink()
+    r = c.post(f"/projects/{pid}/skeleton/reset")
+    assert r.status_code == 404 and "Вариант агента не сохранён" in r.json()["message"]

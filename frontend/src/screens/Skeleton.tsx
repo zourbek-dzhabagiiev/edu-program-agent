@@ -3,6 +3,9 @@ import type { ReactNode } from 'react';
 import { api } from '../api';
 import type { Checks, Competency, Hours, HoursField, Issue, Module, Outcome, OutcomeKind, ProfStandardView, Project, Skeleton } from '../domain/types';
 import { checkSkeleton, errorsOf, rowTotal } from '../domain/validators';
+import { createSaveQueue } from '../domain/saveQueue';
+import type { SaveQueue, SaveState } from '../domain/saveQueue';
+import { addModule, addOutcome, removeModule, removeOutcome, renameModule, topicsWithOutcome } from '../domain/skeletonEdit';
 import { STEPS } from '../domain/types';
 import { AutoCheckBanner, Badge, Button, Dialog, Field, Note, TrustBadge } from '../ui/kit';
 import { Icon } from '../ui/Icon';
@@ -150,7 +153,28 @@ function FunctionBlock({ c, standards, readOnly, onNote }: { c: Competency; stan
   );
 }
 
-function CompetenciesCard({ skel, readOnly, withFunction, standards, change }: { skel: Skeleton; readOnly: boolean; withFunction: boolean; standards: ProfStandardView[]; change: (s: Skeleton) => void }) {
+const KIND_LABEL: Record<OutcomeKind, string> = { knowledge: 'Знание', ability: 'Умение', skill: 'Навык' };
+
+function AddOutcome({ onAdd }: { onAdd: (kind: OutcomeKind) => void }) {
+  const [kind, setKind] = useState<OutcomeKind>('knowledge');
+  return (
+    <div className="addoutcome">
+      <select className="comp__move" aria-label="Вид нового результата" value={kind} onChange={(e) => setKind(e.target.value as OutcomeKind)}>
+        {(Object.keys(KIND_LABEL) as OutcomeKind[]).map((k) => (
+          <option key={k} value={k}>
+            {KIND_LABEL[k]}
+          </option>
+        ))}
+      </select>
+      <button type="button" className="textbtn" onClick={() => onAdd(kind)}>
+        <Icon name="Plus" />
+        Добавить результат
+      </button>
+    </div>
+  );
+}
+
+function CompetenciesCard({ skel, readOnly, withFunction, standards, change, onAdd }: { skel: Skeleton; readOnly: boolean; withFunction: boolean; standards: ProfStandardView[]; change: (s: Skeleton) => void; onAdd: (competencyId: string, kind: OutcomeKind) => void }) {
   const comps = skel.competencies ?? [];
   if (comps.length === 0) return null;
   const setComp = (id: string, patch: Partial<Competency>) =>
@@ -177,7 +201,7 @@ function CompetenciesCard({ skel, readOnly, withFunction, standards, change }: {
               return (
                 <div key={oid} className="outcome">
                   <span className="code">{oid}</span>
-                  <span className="comp__text">{o?.text}</span>
+                  <span className="comp__text">{o?.text || <span className="t-muted">формулировка не заполнена</span>}</span>
                   {!readOnly && (
                     <select className="comp__move" aria-label={`Компетенция для ${oid}`} value={c.id} onChange={(e) => move(oid, e.target.value)}>
                       {comps.map((x) => (
@@ -190,6 +214,7 @@ function CompetenciesCard({ skel, readOnly, withFunction, standards, change }: {
                 </div>
               );
             })}
+            {!readOnly && <AddOutcome onAdd={(kind) => onAdd(c.id, kind)} />}
           </div>
         ))}
       </div>
@@ -207,7 +232,27 @@ export function SkeletonScreen({ project, readOnly, reload }: { project: Project
   const [editGoal, setEditGoal] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [saveState, setSaveState] = useState<SaveState>('idle');
+  const [saveError, setSaveError] = useState('');
+  const [undoCount, setUndoCount] = useState(0);
+  const [removing, setRemoving] = useState<{ id: string; topics: string[] } | null>(null);
+  const [removingModule, setRemovingModule] = useState<Module | null>(null);
+  const [confirmReset, setConfirmReset] = useState(false);
+  const [focusId, setFocusId] = useState<string | null>(null);
   const planRef = useRef<HTMLDivElement>(null);
+  const history = useRef<Skeleton[]>([]);
+  const lastSnap = useRef(0);
+  const queueRef = useRef<SaveQueue<Skeleton, { project: Project; checks: Checks }> | null>(null);
+  if (!queueRef.current) queueRef.current = createSaveQueue((s: Skeleton) => api.patchSkeleton(project.id, s));
+  const queue = queueRef.current;
+  queue.onChange = () => {
+    setSaveState(queue.state);
+    setSaveError(queue.error);
+  };
+  queue.onResult = (r) => {
+    setChecks(r.checks);
+    if (r.project.skeleton) setSkel((cur) => (cur ? withProvenance(cur, r.project.skeleton!) : cur));
+  };
 
   useEffect(() => {
     if (project.skeleton && !skel) {
@@ -216,17 +261,65 @@ export function SkeletonScreen({ project, readOnly, reload }: { project: Project
     }
   }, [project, skel]);
 
+  useEffect(() => () => void queue.flush(), [queue]);
+
+  useEffect(() => {
+    if (!focusId) return;
+    document.querySelector<HTMLElement>(`[aria-label="Формулировка ${focusId}"]`)?.focus();
+    setFocusId(null);
+  }, [focusId, skel]);
+
   if (project.stage === 'skeleton' || !skel || !checks) {
     return <RunningPanel title="Каркас программы" lines={['Формулируем цель и результаты обучения', 'Раскладываем часы по модулям и темам', 'Код проверяет суммы и покрытие']} />;
   }
 
-  const change = (next: Skeleton) => {
-    setSkel(next);
-    void api.patchSkeleton(project.id, next).then((r) => {
-      setChecks(r.checks);
-      if (r.project.skeleton) setSkel((cur) => (cur ? withProvenance(cur, r.project.skeleton!) : cur));
-    });
+  const snapshot = (force: boolean) => {
+    const now = Date.now();
+    if (!force && now - lastSnap.current < 1000) return;
+    lastSnap.current = now;
+    history.current = [...history.current.slice(-29), skel];
+    setUndoCount(history.current.length);
   };
+  const apply = (next: Skeleton) => {
+    setSkel(next);
+    setChecks(checkSkeleton(next, project.params.volume, project.constraints));
+    queue.push(next);
+  };
+  const change = (next: Skeleton, structural = false) => {
+    snapshot(structural);
+    apply(next);
+  };
+  const undo = () => {
+    const prev = history.current.pop();
+    if (!prev) return;
+    lastSnap.current = 0;
+    setUndoCount(history.current.length);
+    apply(prev);
+  };
+  const resetToAgent = async () => {
+    setConfirmReset(false);
+    await queue.flush();
+    try {
+      const r = await api.resetSkeleton(project.id);
+      snapshot(true);
+      if (r.project.skeleton) setSkel(r.project.skeleton);
+      setChecks(r.checks);
+    } catch (e) {
+      setSaveError(e instanceof Error ? e.message : 'Не удалось вернуть вариант агента');
+      setSaveState('error');
+    }
+  };
+  const addOutcomeTo = (competencyId: string | undefined, kind: OutcomeKind) => {
+    const next = addOutcome(skel, kind, competencyId);
+    change(next, true);
+    setFocusId(next.outcomes[next.outcomes.length - 1].id);
+  };
+  const askRemoveOutcome = (id: string) => {
+    const topics = topicsWithOutcome(skel, id).map((t) => t.title);
+    if (topics.length === 0) change(removeOutcome(skel, id), true);
+    else setRemoving({ id, topics });
+  };
+
   const setTopic = (mid: string, tid: string, patch: Partial<{ title: string; hours: Hours; outcomeIds: string[] }>) =>
     change({
       ...skel,
@@ -253,9 +346,9 @@ export function SkeletonScreen({ project, readOnly, reload }: { project: Project
           ],
         };
       }),
-    });
+    }, true);
   const removeTopic = (mid: string, tid: string) =>
-    change({ ...skel, modules: skel.modules.map((m) => (m.id !== mid ? m : { ...m, topics: m.topics.filter((t) => t.id !== tid) })) });
+    change({ ...skel, modules: skel.modules.map((m) => (m.id !== mid ? m : { ...m, topics: m.topics.filter((t) => t.id !== tid) })) }, true);
 
   const errs = errorsOf(checks);
   const hoursIssues = checks.issues.filter((i) => i.code.startsWith('hours.'));
@@ -269,6 +362,12 @@ export function SkeletonScreen({ project, readOnly, reload }: { project: Project
 
   const approve = async (accept: boolean) => {
     setBusy(true);
+    await queue.flush();
+    if (queue.state === 'error') {
+      setBusy(false);
+      setConfirm(false);
+      return;
+    }
     await api.approve(project.id, { acceptIssues: accept });
     setConfirm(false);
     reload();
@@ -356,6 +455,23 @@ export function SkeletonScreen({ project, readOnly, reload }: { project: Project
             ? 'Каркас утверждён. Правки закрыты: содержание уже создано по этому каркасу.'
             : 'Проверьте цель, результаты обучения и часы. Правки пересчитываются сразу. Содержание программы создаётся только после утверждения.'}
         </p>
+        {!readOnly && (
+          <div className="editbar">
+            <span className={`save-state save-state--${saveState}`} role="status" aria-live="polite">
+              {saveState === 'pending' || saveState === 'saving'
+                ? 'Сохраняется…'
+                : saveState === 'error'
+                  ? `Правка не сохранена: ${saveError}`
+                  : 'Все правки сохранены'}
+            </span>
+            {saveState === 'error' && <Button onClick={() => void queue.retry()}>Сохранить ещё раз</Button>}
+            <span className="editbar__gap" />
+            <Button disabled={undoCount === 0} onClick={undo}>
+              Отменить правку
+            </Button>
+            <Button onClick={() => setConfirmReset(true)}>Вернуть вариант агента</Button>
+          </div>
+        )}
         {assumptions}
 
         <div className="card">
@@ -390,19 +506,31 @@ export function SkeletonScreen({ project, readOnly, reload }: { project: Project
                         className="ghost ghost--area"
                         rows={2}
                         aria-label={`Формулировка ${o.id}`}
+                        placeholder="Сформулируйте результат"
                         maxLength={600}
                         disabled={readOnly}
                         value={o.text}
                         onChange={(e) => change({ ...skel, outcomes: skel.outcomes.map((x) => (x.id === o.id ? { ...x, text: e.target.value } : x)) })}
                       />
+                      {!readOnly && (
+                        <button type="button" className="iconbtn" aria-label={`Удалить результат ${o.id}`} onClick={() => askRemoveOutcome(o.id)}>
+                          <Icon name="TrashOutline" />
+                        </button>
+                      )}
                     </div>
                   ))}
+                {!readOnly && !(skel.competencies ?? []).length && (
+                  <button type="button" className="textbtn" onClick={() => addOutcomeTo(undefined, k)}>
+                    <Icon name="Plus" />
+                    Добавить
+                  </button>
+                )}
               </div>
             ))}
           </div>
         </div>
 
-        <CompetenciesCard skel={skel} readOnly={readOnly} withFunction={project.template === 'dpp_pk'} standards={project.profstandards ?? []} change={change} />
+        <CompetenciesCard skel={skel} readOnly={readOnly} withFunction={project.template === 'dpp_pk'} standards={project.profstandards ?? []} change={change} onAdd={addOutcomeTo} />
 
         <div className={`card${hasErrors && !readOnly ? ' card--error' : ''}`} ref={planRef}>
           <div className="card__head">
@@ -426,7 +554,18 @@ export function SkeletonScreen({ project, readOnly, reload }: { project: Project
             {skel.modules.map((m) => (
               <Fragment key={m.id}>
                 <div className="plan__row plan__row--module" role="row">
-                  <span className="plan__title t-strong">{m.title}</span>
+                  {readOnly ? (
+                    <span className="plan__title t-strong">{m.title}</span>
+                  ) : (
+                    <textarea
+                      rows={1}
+                      className="ghost ghost--area plan__title t-strong"
+                      aria-label="Название модуля"
+                      maxLength={300}
+                      value={m.title}
+                      onChange={(e) => change(renameModule(skel, m.id, e.target.value))}
+                    />
+                  )}
                   {HOURS_FIELDS.map((f) => (
                     <span key={f.key} className="cell cell--sum" data-label={f.short}>
                       {sum(m, f.key)}
@@ -446,7 +585,13 @@ export function SkeletonScreen({ project, readOnly, reload }: { project: Project
                     />
                     <span className="t-caption t-muted">ч</span>
                   </span>
-                  <span />
+                  {readOnly ? (
+                    <span />
+                  ) : (
+                    <button type="button" className="iconbtn" aria-label={`Удалить модуль «${m.title}»`} onClick={() => setRemovingModule(m)}>
+                      <Icon name="TrashOutline" />
+                    </button>
+                  )}
                 </div>
                 {m.topics.map((t) => (
                   <div key={t.id} className="plan__row" role="row">
@@ -499,6 +644,14 @@ export function SkeletonScreen({ project, readOnly, reload }: { project: Project
                 )}
               </Fragment>
             ))}
+            {!readOnly && (
+              <div className="plan__add">
+                <button type="button" className="textbtn" onClick={() => change(addModule(skel), true)}>
+                  <Icon name="Plus" />
+                  Добавить модуль
+                </button>
+              </div>
+            )}
 
             <div className="plan__row" role="row">
               <span className="plan__title">Итоговая аттестация: {skel.attestation.form}</span>
@@ -568,6 +721,70 @@ export function SkeletonScreen({ project, readOnly, reload }: { project: Project
         )}
         {readOnly && <p className="t-caption t-muted">Шаг «{STEPS.find((s) => s.id === 'approve')!.title}» пройден.</p>}
       </aside>
+
+      <Dialog
+        open={removing !== null}
+        title="Удалить результат?"
+        onClose={() => setRemoving(null)}
+        actions={
+          <>
+            <Button
+              variant="primary"
+              onClick={() => {
+                if (removing) change(removeOutcome(skel, removing.id), true);
+                setRemoving(null);
+              }}
+            >
+              Удалить
+            </Button>
+            <Button onClick={() => setRemoving(null)}>Оставить</Button>
+          </>
+        }
+      >
+        <p>
+          Результат {removing?.id} раскрыт в темах: {removing?.topics.join('; ')}. Удалить его и убрать из этих тем?
+        </p>
+      </Dialog>
+
+      <Dialog
+        open={removingModule !== null}
+        title="Удалить модуль?"
+        onClose={() => setRemovingModule(null)}
+        actions={
+          <>
+            <Button
+              variant="primary"
+              onClick={() => {
+                if (removingModule) change(removeModule(skel, removingModule.id), true);
+                setRemovingModule(null);
+              }}
+            >
+              Удалить модуль
+            </Button>
+            <Button onClick={() => setRemovingModule(null)}>Оставить</Button>
+          </>
+        }
+      >
+        <p>
+          Модуль «{removingModule?.title}» и его темы ({removingModule?.topics.length}) будут удалены. Часы пересчитаются, проверьте сумму.
+        </p>
+      </Dialog>
+
+      <Dialog
+        open={confirmReset}
+        title="Вернуть вариант агента?"
+        onClose={() => setConfirmReset(false)}
+        actions={
+          <>
+            <Button variant="primary" onClick={() => void resetToAgent()}>
+              Вернуть вариант агента
+            </Button>
+            <Button onClick={() => setConfirmReset(false)}>Оставить мои правки</Button>
+          </>
+        }
+      >
+        <p>Все ваши правки каркаса пропадут.</p>
+      </Dialog>
 
       <Dialog
         open={confirm}

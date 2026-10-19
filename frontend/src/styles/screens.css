@@ -237,3 +237,9 @@
 .cmap__comp { font-weight: 500; grid-template-columns: 1fr; }
 .cmap__problems { grid-column: 1 / -1; }
 @media (max-width: 767px) { .cmap__row { grid-template-columns: minmax(0, 1fr) 40px 40px 40px; } .cmap__row > :nth-child(5) { grid-column: 1 / -1; } }
+
+.editbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm); }
+.editbar__gap { flex: 1; }
+.save-state { font-size: 13px; line-height: 18px; color: var(--color-text-secondary); }
+.save-state--error { color: var(--color-text-error, var(--color-text-primary)); font-weight: 500; }
+.addoutcome { display: flex; align-items: center; gap: var(--space-sm); padding-top: 4px; }

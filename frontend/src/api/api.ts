@@ -12,6 +12,8 @@ export interface Api {
     input: { params: Partial<Params>; answers: Record<string, string>; skip: boolean },
   ): Promise<Project>;
   patchSkeleton(id: string, skeleton: Skeleton): Promise<{ project: Project; checks: Checks }>;
+  /** Вернуть каркас, который предложил агент (только до утверждения). */
+  resetSkeleton(id: string): Promise<{ project: Project; checks: Checks }>;
   getChecks(id: string): Promise<Checks | null>;
   approve(id: string, input: { acceptIssues: boolean }): Promise<Project>;
   finishCheck(id: string): Promise<Project>;

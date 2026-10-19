@@ -57,6 +57,7 @@ export const httpApi: Api = {
     json<Project>('POST', `/projects/${enc(id)}/answers`, input),
   patchSkeleton: (id, skeleton: Skeleton) =>
     json<{ project: Project; checks: Checks }>('PATCH', `/projects/${enc(id)}/skeleton`, skeleton),
+  resetSkeleton: (id) => json<{ project: Project; checks: Checks }>('POST', `/projects/${enc(id)}/skeleton/reset`),
   getChecks: (id) => json<Checks | null>('GET', `/projects/${enc(id)}/checks`),
   approve: (id, input) => json<Project>('POST', `/projects/${enc(id)}/approve`, input),
   finishCheck: (id) => json<Project>('POST', `/projects/${enc(id)}/finish-check`),

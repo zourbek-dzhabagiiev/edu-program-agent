@@ -261,6 +261,10 @@ def create_app(
     def patch_skeleton(project_id: str, skeleton: Dict[str, Any] = Body(...)):
         return service.patch_skeleton(project_id, skeleton)
 
+    @app.post("/projects/{project_id}/skeleton/reset", dependencies=[Depends(owned)])
+    def reset_skeleton(project_id: str):
+        return service.reset_skeleton(project_id)
+
     @app.get("/projects/{project_id}/checks", dependencies=[Depends(owned)])
     def get_checks(project_id: str):
         return service.checks(project_id)

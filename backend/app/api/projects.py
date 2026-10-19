@@ -367,6 +367,7 @@ class ProjectService(RegenerateMixin):
             raise ProjectError(500, "Агент не смог составить каркас: ответ не удалось разобрать. Повторите шаг.")
         sk = result.value
         self.store.write(pid, "skeleton.json", sk.to_dict())
+        self.store.write(pid, "skeleton_agent.json", sk.to_dict())
         self.store.write(pid, "run.json", {
             "request": req.to_dict(), "assumptions": assumptions, "ok": result.ok, "attempts": result.attempts,
             "notes": result.notes, "errors": result.errors, "skeleton": sk.to_dict(),
@@ -401,6 +402,21 @@ class ProjectService(RegenerateMixin):
             run["skeleton"] = sk.to_dict()
             self.store.write(pid, "run.json", run)
             project = self._update(pid, lambda q: q.update({"skeleton": sk.to_dict()}))
+        return {"project": project, "checks": self.checks(pid)}
+
+    def reset_skeleton(self, pid: str) -> Dict[str, Any]:
+        p = self.get(pid)
+        if p["stage"] != "approve" or p["running"]:
+            raise ProjectError(409, "Каркас сейчас нельзя вернуть к варианту агента")
+        original = self.store.read(pid, "skeleton_agent.json")
+        if not original:
+            raise ProjectError(404, "Вариант агента не сохранён")
+        with self._lock(pid):
+            self.store.write(pid, "skeleton.json", original)
+            run = self.store.read(pid, "run.json") or {}
+            run["skeleton"] = original
+            self.store.write(pid, "run.json", run)
+            project = self._update(pid, lambda q: q.update({"skeleton": original}))
         return {"project": project, "checks": self.checks(pid)}
 
     def approve(self, pid: str, accept_issues: bool) -> Dict[str, Any]:
