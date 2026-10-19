@@ -65,7 +65,7 @@ class Settings:
     step_timeout_kit: int = 1200
     step_timeout_lectures: int = 300
     api_token: str = ""
-    rate_limit_per_hour: int = 10
+    rate_limit_per_hour: int = 0
     max_topics: int = 30
     max_questions: int = 5
     min_items_per_outcome: int = 2
@@ -98,7 +98,7 @@ def get_settings() -> Settings:
         step_timeout_kit=max(1, int(os.environ.get("STEP_TIMEOUT_KIT", "1200"))),
         step_timeout_lectures=max(1, int(os.environ.get("STEP_TIMEOUT_LECTURES", "300"))),
         api_token=os.environ.get("API_TOKEN", "").strip(),
-        rate_limit_per_hour=max(1, int(os.environ.get("RATE_LIMIT_PER_HOUR", "10"))),
+        rate_limit_per_hour=max(0, int(os.environ.get("RATE_LIMIT_PER_HOUR", "0"))),
         baseline_weeks_min=max(1, int(os.environ.get("BASELINE_WEEKS_MIN", "2"))),
         baseline_weeks_max=max(1, int(os.environ.get("BASELINE_WEEKS_MAX", "8"))),
         work_hours_per_week=max(1, int(os.environ.get("WORK_HOURS_PER_WEEK", "40"))),

@@ -49,6 +49,8 @@ class RateLimiter:
         self._lock = threading.Lock()
 
     def allow(self, key: str) -> bool:
+        if self.limit <= 0:
+            return True
         now = self._clock()
         with self._lock:
             for k in [k for k, v in self._hits.items() if not v or v[-1] <= now - self.window]:

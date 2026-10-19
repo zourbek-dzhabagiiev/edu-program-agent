@@ -100,7 +100,15 @@ def test_no_token_means_open(tmp_path):
     assert c.post("/projects", json={"text": TEXT}).status_code == 200
 
 
-def test_rate_limit_on_eleventh_project(tmp_path):
+def test_rate_limit_is_off_by_default(tmp_path):
+    c = client(make(tmp_path))
+    for _ in range(15):
+        assert c.post("/projects", json={"text": TEXT}).status_code == 200
+
+
+def test_rate_limit_on_eleventh_project(tmp_path, monkeypatch):
+    monkeypatch.setenv("RATE_LIMIT_PER_HOUR", "10")
+    get_settings.cache_clear()
     c = client(make(tmp_path))
     for _ in range(10):
         assert c.post("/projects", json={"text": TEXT}).status_code == 200
