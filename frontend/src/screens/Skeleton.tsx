@@ -168,7 +168,7 @@ function CompetenciesCard({ skel, readOnly, withFunction, standards, change }: {
           <div key={c.id} className="comp">
             <div className="comp__head">
               <span className="code">{c.id}</span>
-              <input className="ghost" aria-label={`Название компетенции ${c.id}`} disabled={readOnly} value={c.title} onChange={(e) => setComp(c.id, { title: e.target.value })} />
+              <input className="ghost" maxLength={300} aria-label={`Название компетенции ${c.id}`} disabled={readOnly} value={c.title} onChange={(e) => setComp(c.id, { title: e.target.value })} />
               <TrustBadge provenance={c.provenance} />
             </div>
             {withFunction && <FunctionBlock c={c} standards={standards} readOnly={readOnly} onNote={(v) => setComp(c.id, { laborFunctionNote: v })} />}
@@ -365,7 +365,7 @@ export function SkeletonScreen({ project, readOnly, reload }: { project: Project
             {!readOnly && <Button onClick={() => setEditGoal(!editGoal)}>{editGoal ? 'Готово' : 'Изменить'}</Button>}
           </div>
           {editGoal ? (
-            <Field label="Цель программы" multiline value={skel.goal} onChange={(e) => change({ ...skel, goal: e.target.value })} />
+            <Field label="Цель программы" multiline maxLength={2000} value={skel.goal} onChange={(e) => change({ ...skel, goal: e.target.value })} />
           ) : (
             <p>{skel.goal}</p>
           )}
@@ -390,6 +390,7 @@ export function SkeletonScreen({ project, readOnly, reload }: { project: Project
                         className="ghost ghost--area"
                         rows={2}
                         aria-label={`Формулировка ${o.id}`}
+                        maxLength={600}
                         disabled={readOnly}
                         value={o.text}
                         onChange={(e) => change({ ...skel, outcomes: skel.outcomes.map((x) => (x.id === o.id ? { ...x, text: e.target.value } : x)) })}
@@ -453,6 +454,7 @@ export function SkeletonScreen({ project, readOnly, reload }: { project: Project
                       rows={1}
                       className="ghost ghost--area plan__title"
                       aria-label="Название темы"
+                      maxLength={300}
                       disabled={readOnly}
                       value={t.title}
                       onChange={(e) => setTopic(m.id, t.id, { title: e.target.value })}

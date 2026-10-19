@@ -116,6 +116,10 @@ export interface Params {
 export interface Constraints {
   /** Практики и лабораторные вместе не меньше N часов (из запроса методиста). */
   minPracticeHours?: number;
+  /** Аттестация занимает ровно N часов (из запроса методиста). */
+  attestationHours?: number;
+  /** По запросу вся работа самостоятельная. */
+  selfStudyOnly?: boolean;
 }
 
 export interface Question {
@@ -133,6 +137,14 @@ export type IssueCode =
   | 'constraint.practice'
   | 'coverage.outcome'
   | 'coverage.topic'
+  | 'text.goal-empty'
+  | 'text.outcome-empty'
+  | 'text.topic-empty'
+  | 'structure.module-empty'
+  | 'structure.too-many-topics'
+  | 'outcomes.kind-missing'
+  | 'attestation.hours'
+  | 'constraint.self-study'
   | 'competency.none'
   | 'competency.title-empty'
   | 'competency.empty'

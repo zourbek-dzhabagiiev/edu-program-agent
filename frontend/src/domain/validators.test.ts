@@ -22,6 +22,27 @@ const base = (): Skeleton => ({
   attestation: { form: 'Зачёт', hours: 2 },
 });
 
+describe('checkSkeleton: текст и запрос', () => {
+  it('находит пустые тексты и модуль без тем', () => {
+    const s = base();
+    s.goal = ' ';
+    s.outcomes[0].text = '';
+    s.modules[0].topics[0].title = '';
+    s.modules.push({ id: 'm2', title: 'Модуль 2. Пустой', plannedHours: 0, topics: [] });
+    const codes = checkSkeleton(s, 14).issues.map((i) => i.code);
+    for (const c of ['text.goal-empty', 'text.outcome-empty', 'text.topic-empty', 'structure.module-empty', 'outcomes.kind-missing']) {
+      expect(codes).toContain(c);
+    }
+  });
+
+  it('проверяет часы аттестации и только самостоятельную работу', () => {
+    const codes = checkSkeleton(base(), 14, { attestationHours: 4, selfStudyOnly: true }).issues.map((i) => i.code);
+    expect(codes).toContain('attestation.hours');
+    expect(codes).toContain('constraint.self-study');
+    expect(checkSkeleton(base(), 14, { attestationHours: 2 }).issues.map((i) => i.code)).not.toContain('attestation.hours');
+  });
+});
+
 describe('checkSkeleton', () => {
   it('принимает сходящийся каркас', () => {
     const c = checkSkeleton(base(), 14);

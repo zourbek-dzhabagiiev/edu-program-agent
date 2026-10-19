@@ -139,3 +139,15 @@ def test_retry_skeleton_step(tmp_path):
     backend._responses.append(draft())
     ok = c.post(f"/projects/{pid}/retry").json()
     assert ok["stage"] == "approve" and ok["skeleton"] and not ok["error"]
+
+
+def test_patch_skeleton_rejects_oversized_input(tmp_path):
+    c, _ = make(tmp_path, intake_reply(audience="школьники"), draft())
+    pid, p = to_approve(c)
+    sk = copy.deepcopy(p["skeleton"])
+    sk["modules"][0]["topics"][0]["title"] = "я" * 301
+    r = c.patch(f"/projects/{pid}/skeleton", json=sk)
+    assert r.status_code == 422 and "модуль 1, тема 1" in r.json()["message"]
+    sk["modules"][0]["topics"][0]["title"] = "Тема"
+    sk["modules"][0]["topics"][0]["hours"]["lec"] = -1
+    assert c.patch(f"/projects/{pid}/skeleton", json=sk).status_code == 422

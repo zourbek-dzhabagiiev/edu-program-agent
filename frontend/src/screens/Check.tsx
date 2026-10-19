@@ -45,6 +45,10 @@ export function CheckScreen({ project, readOnly, reload }: { project: Project; r
   const requirements = report.fullReport?.requirements ?? [];
   const originality = checklist.find((i) => i.number === 9);
   const copied = (originality?.details.flagged ?? []) as { id: string; share: number; status: string; fragments: string[] }[];
+  const mentions = (checklist.find((i) => i.number === 4)?.details.mentions ?? []) as { id: string; fragment: string }[];
+  const people = (checklist.find((i) => i.number === 5)?.details.found ?? []) as { id: string; fragment: string }[];
+  const foreign = ((checklist.find((i) => i.number === 6)?.details.language as { flagged?: unknown[] } | undefined)?.flagged ?? []) as { id: string; sample: string }[];
+  const textProblems = people.length + foreign.length;
   const testsSummary = (checklist.find((i) => i.number === 3)?.details.summary ?? null) as
     | { keyDoubts: number; quarantined: number; taskRemarks: number; unreviewedModules: string[] }
     | null;
@@ -219,6 +223,27 @@ export function CheckScreen({ project, readOnly, reload }: { project: Project; r
           </div>
         )}
 
+        {textProblems > 0 && (
+          <div className="card">
+            <div className="card__head">
+              <h2 className="t-title">Проверка текста комплекта</h2>
+              <Badge state="decision">Проверьте</Badge>
+            </div>
+            <ul className="rows">
+              {people.map((m, k) => (
+                <li key={`p${k}`} className="rows__item">
+                  <p className="t-secondary">{m.id}: похоже на ФИО или подпись «{m.fragment}». Проверьте, не попал ли в текст реальный человек.</p>
+                </li>
+              ))}
+              {foreign.map((m, k) => (
+                <li key={`f${k}`} className="rows__item">
+                  <p className="t-secondary">{m.id}: текст не на русском: «{m.sample}».</p>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
         <div className="card">
           <div className="card__head">
             <h2 className="t-title">Полнота разделов шаблона «{TEMPLATE_NAMES[tpl]}»</h2>
@@ -319,6 +344,24 @@ export function CheckScreen({ project, readOnly, reload }: { project: Project; r
               );
             })}
           </ul>
+          {mentions.length > 0 && (
+            <>
+              <p className="t-secondary">
+                В тексте комплекта упомянуты акты, стандарты или ссылки, которых нет в подтверждённом списке. Проверьте их или уберите.
+              </p>
+              <ul className="rows">
+                {mentions.map((m, k) => (
+                  <li key={k} className="rows__item rows__item--soft">
+                    <span className="rows__text">
+                      <span className="t-strong">{m.fragment}</span>
+                      <span className="t-caption t-secondary">{m.id}</span>
+                    </span>
+                    <Badge state="source-unconfirmed">Не подтверждён</Badge>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
         </div>
 
         <div className="card">

@@ -28,7 +28,8 @@ from app.pipeline.skeleton import build_skeleton
 from app.provenance import apply_methodist_edits
 from app.storage.files import atomic_write_text
 from app.storage.projects import ProjectStore
-from app.validators import check_skeleton, errors_of
+from app.validators import check_for_constraints, check_for_request, errors_of
+from app.validators.patch import validate_skeleton_payload
 from app.validators.report import build_report
 
 ID_RE = re.compile(r"[0-9a-f]{8}")
@@ -55,7 +56,14 @@ def _params(req: Request) -> Dict[str, Any]:
 
 
 def _constraints(req: Request) -> Dict[str, Any]:
-    return {"minPracticeHours": req.min_practice_hours} if req.min_practice_hours else {}
+    out: Dict[str, Any] = {}
+    if req.min_practice_hours:
+        out["minPracticeHours"] = req.min_practice_hours
+    if req.attestation_hours:
+        out["attestationHours"] = req.attestation_hours
+    if req.self_study_only:
+        out["selfStudyOnly"] = True
+    return out
 
 
 def frontend_report(full: Dict[str, Any], kit: Dict[str, Any], sk: Skeleton, template: str) -> Dict[str, Any]:
@@ -254,8 +262,7 @@ class ProjectService(RegenerateMixin):
         p = self.get(pid)
         if not p["skeleton"]:
             return None
-        return check_skeleton(Skeleton.from_dict(p["skeleton"]), p["params"]["volume"],
-                              p["constraints"].get("minPracticeHours")).to_dict()
+        return check_for_constraints(Skeleton.from_dict(p["skeleton"]), p["params"]["volume"], p["constraints"]).to_dict()
 
     # --- шаги -----------------------------------------------------------------------------------
 
@@ -363,7 +370,7 @@ class ProjectService(RegenerateMixin):
         self.store.write(pid, "run.json", {
             "request": req.to_dict(), "assumptions": assumptions, "ok": result.ok, "attempts": result.attempts,
             "notes": result.notes, "errors": result.errors, "skeleton": sk.to_dict(),
-            "checks": check_skeleton(sk, req.volume, req.min_practice_hours).to_dict(), "projectId": pid,
+            "checks": check_for_request(sk, req).to_dict(), "projectId": pid,
             "references": self.store.read(pid, "references.json") or []})
 
         def change(p: Dict[str, Any]) -> None:
@@ -377,6 +384,9 @@ class ProjectService(RegenerateMixin):
         p = self.get(pid)
         if p["stage"] not in ("approve",) or p["running"]:
             raise ProjectError(409, "Каркас сейчас нельзя править")
+        problem = validate_skeleton_payload(skeleton)
+        if problem:
+            raise ProjectError(422, problem)
         try:
             sk = Skeleton.from_dict(skeleton)
         except KeyError as e:
@@ -398,7 +408,7 @@ class ProjectService(RegenerateMixin):
         if p["stage"] != "approve" or p["running"] or not p["skeleton"]:
             raise ProjectError(409, "Каркас сейчас нельзя утвердить")
         sk = Skeleton.from_dict(p["skeleton"])
-        errors = errors_of(check_skeleton(sk, p["params"]["volume"], p["constraints"].get("minPracticeHours")))
+        errors = errors_of(check_for_constraints(sk, p["params"]["volume"], p["constraints"]))
         if errors and not accept_issues:
             raise ProjectError(409, "Есть ошибки: подтвердите, что принимаете их")
 

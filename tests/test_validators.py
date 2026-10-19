@@ -40,7 +40,7 @@ def test_module_and_total_mismatch():
     d["modules"][0]["topics"][1]["hours"]["pr"] = 4
     c = check_skeleton(Skeleton.from_dict(d), 14)
     assert "hours.module" in codes(c) and "hours.total" in codes(c)
-    assert "дают 14 ч вместо 12 ч" in c.issues[0].message
+    assert "дают 14 ч вместо 12 ч" in next(i for i in c.issues if i.code == "hours.module").message
 
 
 def test_uncovered_outcome_and_topic_without_outcomes():
@@ -88,3 +88,28 @@ def test_error_messages_for_retry():
     assert error_messages(check_skeleton(Skeleton.from_dict(d), 14)) == [
         "Модули и аттестация вместе дают 16 ч при запрошенных 14 ч."
     ]
+
+
+def test_text_and_structure_checks():
+    d = base()
+    d["goal"] = " "
+    d["outcomes"][0]["text"] = ""
+    d["modules"][0]["topics"][0]["title"] = ""
+    d["modules"].append({"id": "m2", "title": "Модуль 2. Пустой", "plannedHours": 0, "topics": []})
+    got = codes(check_skeleton(Skeleton.from_dict(d), 14))
+    for code in ("text.goal-empty", "text.outcome-empty", "text.topic-empty", "structure.module-empty", "outcomes.kind-missing"):
+        assert code in got
+
+
+def test_attestation_hours_and_self_study_constraints():
+    c = check_skeleton(Skeleton.from_dict(base()), 14, attestation_hours=4, self_study_only=True)
+    assert {"attestation.hours", "constraint.self-study"} <= set(codes(c))
+    ok = check_skeleton(Skeleton.from_dict(base()), 14, attestation_hours=2)
+    assert "attestation.hours" not in codes(ok)
+
+
+def test_too_many_topics_warns(monkeypatch):
+    from types import SimpleNamespace
+    monkeypatch.setattr("app.validators.skeleton.get_settings", lambda: SimpleNamespace(max_topics=1))
+    issue = next(i for i in check_skeleton(Skeleton.from_dict(base()), 14).issues if i.code == "structure.too-many-topics")
+    assert issue.severity == "warn"

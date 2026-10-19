@@ -13,6 +13,7 @@ export function topicsSum(skeleton: Skeleton, moduleId: string): number {
  */
 export function checkSkeleton(skeleton: Skeleton, requested: number, constraints: Constraints = {}): Checks {
   const issues: Issue[] = [];
+  checkText(skeleton, issues);
   const modules: Record<string, number> = {};
   let sum = 0;
   let contact = 0;
@@ -63,6 +64,33 @@ export function checkSkeleton(skeleton: Skeleton, requested: number, constraints
     });
   }
 
+  if (constraints.attestationHours && Math.abs(skeleton.attestation.hours - constraints.attestationHours) > 0.5) {
+    issues.push({
+      code: 'attestation.hours',
+      severity: 'error',
+      message: `Аттестация занимает ${skeleton.attestation.hours} ч, в запросе ${constraints.attestationHours} ч.`,
+      where: { field: 'total' },
+    });
+  }
+  const taught = contact;
+  if (constraints.selfStudyOnly && taught > 0) {
+    issues.push({
+      code: 'constraint.self-study',
+      severity: 'error',
+      message: `По запросу вся работа самостоятельная, а в темах есть лекции или практики: ${taught} ч.`,
+      where: { field: 'total' },
+    });
+  }
+  const topicsCount = skeleton.modules.reduce((s, m) => s + m.topics.length, 0);
+  if (topicsCount > MAX_TOPICS) {
+    issues.push({
+      code: 'structure.too-many-topics',
+      severity: 'warn',
+      message: `Тем больше ${MAX_TOPICS}: проверьте, не слишком ли дробный план.`,
+      where: {},
+    });
+  }
+
   const used = new Set(skeleton.modules.flatMap((m) => m.topics.flatMap((t) => t.outcomeIds)));
   let covered = 0;
   for (const o of skeleton.outcomes) {
@@ -96,6 +124,28 @@ export function checkSkeleton(skeleton: Skeleton, requested: number, constraints
     totals: { modules, sum, requested, contact, practice },
     coverage: { covered, total: skeleton.outcomes.length },
   };
+}
+
+export const MAX_TOPICS = 30;
+
+function checkText(skeleton: Skeleton, issues: Issue[]): void {
+  const add = (code: IssueCode, severity: 'error' | 'warn', message: string, where: Issue['where'] = {}) =>
+    issues.push({ code, severity, message, where });
+  if (!skeleton.goal.trim()) add('text.goal-empty', 'error', 'Цель программы не заполнена.');
+  for (const o of skeleton.outcomes) {
+    if (!o.text.trim()) add('text.outcome-empty', 'error', `Формулировка результата ${o.id} пустая.`);
+  }
+  const kinds = new Set(skeleton.outcomes.map((o) => o.kind));
+  const labels: Array<['knowledge' | 'ability' | 'skill', string]> = [['knowledge', 'знаний'], ['ability', 'умений'], ['skill', 'навыков']];
+  for (const [kind, label] of labels) {
+    if (skeleton.outcomes.length > 0 && !kinds.has(kind)) add('outcomes.kind-missing', 'warn', `В результатах нет ${label}.`);
+  }
+  skeleton.modules.forEach((m, i) => {
+    if (m.topics.length === 0) add('structure.module-empty', 'error', `В модуле «${shortTitle(m.title) || m.id}» нет тем.`, { moduleId: m.id });
+    m.topics.forEach((t, k) => {
+      if (!t.title.trim()) add('text.topic-empty', 'error', `У темы ${k + 1} модуля ${i + 1} нет названия.`, { moduleId: m.id, topicId: t.id });
+    });
+  });
 }
 
 function checkCompetencies(skeleton: Skeleton, issues: Issue[]): void {

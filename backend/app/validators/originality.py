@@ -125,7 +125,8 @@ def check_originality(items: List[Tuple[str, str]], references: List[str]) -> Di
             "fragments": [f for r in flagged for f in r["fragments"]][:5]}
 
 
-def collect_items(sk: Skeleton, kit: Optional[Dict[str, Any]], lectures: Optional[List[Dict[str, Any]]]) -> List[Tuple[str, str]]:
+def collect_items(sk: Skeleton, kit: Optional[Dict[str, Any]], lectures: Optional[List[Dict[str, Any]]],
+                  include_code: bool = True) -> List[Tuple[str, str]]:
     items: List[Tuple[str, str]] = []
     if sk.goal:
         items.append(("Цель программы", sk.goal))
@@ -136,10 +137,15 @@ def collect_items(sk: Skeleton, kit: Optional[Dict[str, Any]], lectures: Optiona
             items.append((f"Тема {t.id}", t.title))
     for mod in (kit or {}).get("modules", []):
         for q in mod.get("questions", []):
-            items.append((f"Вопрос {q['id']}", " ".join([q["text"]] + list(q.get("options", [])))))
+            items.append((f"Вопрос {q['id']}", " ".join([q["text"]] + (list(q.get("options", [])) if include_code else []))))
         for t in mod.get("tasks", []):
             parts = [t["title"], t["description"], t.get("materials", "")] + [c["text"] for c in t.get("criteria", [])]
             items.append((f"Задание {t['id']}", " ".join(p for p in parts if p)))
+    titles = {t.id: t.title for m in sk.modules for t in m.topics}
+    for wm in ((kit or {}).get("workprograms") or {}).get("modules", []):
+        for t in wm.get("topics", []):
+            if t.get("summary"):
+                items.append((f"Рабочая программа {titles.get(t.get('topicId'), t.get('topicId', ''))}", t["summary"]))
     for c in ((kit or {}).get("attestation") or {}).get("criteria", []):
         items.append(("Критерий аттестации", c["text"]))
     for rec in lectures or []:
@@ -148,7 +154,7 @@ def collect_items(sk: Skeleton, kit: Optional[Dict[str, Any]], lectures: Optiona
             for k, p in enumerate(lec.get("plan", []), 1):
                 items.append((f"План лекции {tid}, этап {k}", f"{p.get('stage', '')}. {p.get('content', '')}"))
             for k, s in enumerate(lec.get("slides", []), 1):
-                parts = [s.get("title", "")] + list(s.get("bullets", [])) + [s.get("code", ""), s.get("notes", "")]
+                parts = [s.get("title", "")] + list(s.get("bullets", [])) + ([s.get("code", "")] if include_code else []) + [s.get("notes", "")]
                 items.append((f"Слайд {tid}-{k}", " ".join(p for p in parts if p)))
             for k, q in enumerate(lec.get("checkQuestions", []), 1):
                 items.append((f"Вопрос к лекции {tid}-{k}", q))

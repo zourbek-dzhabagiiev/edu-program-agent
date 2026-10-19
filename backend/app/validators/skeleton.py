@@ -6,6 +6,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 
+from app.config import get_settings
 from app.models import Skeleton
 
 
@@ -57,10 +58,12 @@ def _num(x: float) -> str:
 
 
 def check_skeleton(
-    skeleton: Skeleton, requested: float, min_practice_hours: Optional[float] = None
+    skeleton: Skeleton, requested: float, min_practice_hours: Optional[float] = None, *,
+    attestation_hours: Optional[float] = None, self_study_only: bool = False,
 ) -> Checks:
     c = Checks(requested=requested, total_outcomes=len(skeleton.outcomes))
     add = c.issues.append
+    _check_text(skeleton, add)
 
     seen: set = set()
     for o in skeleton.outcomes:
@@ -110,6 +113,19 @@ def check_skeleton(
             )
         )
 
+    if attestation_hours and abs(skeleton.attestation.hours - attestation_hours) > 0.5:
+        add(Issue("attestation.hours", "error",
+                  f"Аттестация занимает {_num(skeleton.attestation.hours)} ч, в запросе {_num(attestation_hours)} ч.", field="total"))
+    if self_study_only:
+        taught = sum(t.hours.lec + t.hours.pr + t.hours.lab for m in skeleton.modules for t in m.topics)
+        if taught > 0:
+            add(Issue("constraint.self-study", "error",
+                      f"По запросу вся работа самостоятельная, а в темах есть лекции или практики: {_num(taught)} ч.", field="total"))
+    topics_count = sum(len(m.topics) for m in skeleton.modules)
+    if topics_count > get_settings().max_topics:
+        add(Issue("structure.too-many-topics", "warn",
+                  f"Тем больше {get_settings().max_topics}: проверьте, не слишком ли дробный план."))
+
     used = {oid for m in skeleton.modules for t in m.topics for oid in t.outcome_ids}
     for o in skeleton.outcomes:
         if o.id in used:
@@ -122,6 +138,24 @@ def check_skeleton(
                 add(Issue("coverage.topic", "warn", f"Тема «{t.title or 'без названия'}» не связана ни с одним результатом.", m.id, t.id))
     _check_competencies(skeleton, add)
     return c
+
+
+def _check_text(skeleton: Skeleton, add) -> None:
+    if not skeleton.goal.strip():
+        add(Issue("text.goal-empty", "error", "Цель программы не заполнена."))
+    for o in skeleton.outcomes:
+        if not o.text.strip():
+            add(Issue("text.outcome-empty", "error", f"Формулировка результата {o.id} пустая."))
+    kinds = {o.kind for o in skeleton.outcomes}
+    for kind, label in (("knowledge", "знаний"), ("ability", "умений"), ("skill", "навыков")):
+        if skeleton.outcomes and kind not in kinds:
+            add(Issue("outcomes.kind-missing", "warn", f"В результатах нет {label}."))
+    for number, m in enumerate(skeleton.modules, 1):
+        if not m.topics:
+            add(Issue("structure.module-empty", "error", f"В модуле «{_short(m.title) or m.id}» нет тем.", m.id))
+        for k, t in enumerate(m.topics, 1):
+            if not t.title.strip():
+                add(Issue("text.topic-empty", "error", f"У темы {k} модуля {number} нет названия.", m.id, t.id))
 
 
 def _check_competencies(skeleton: Skeleton, add) -> None:
@@ -149,6 +183,17 @@ def _check_competencies(skeleton: Skeleton, add) -> None:
     for o in skeleton.outcomes:
         if o.id not in seen:
             add(Issue("competency.unassigned", "error", f"Результат {o.id} не входит ни в одну компетенцию."))
+
+
+def check_for_request(skeleton: Skeleton, request) -> Checks:
+    return check_skeleton(skeleton, request.volume or 0, request.min_practice_hours,
+                          attestation_hours=request.attestation_hours, self_study_only=request.self_study_only)
+
+
+def check_for_constraints(skeleton: Skeleton, volume: float, constraints: Dict[str, Any]) -> Checks:
+    return check_skeleton(skeleton, volume, constraints.get("minPracticeHours"),
+                          attestation_hours=constraints.get("attestationHours"),
+                          self_study_only=bool(constraints.get("selfStudyOnly")))
 
 
 def errors_of(checks: Checks) -> List[Issue]:

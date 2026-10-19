@@ -14,8 +14,10 @@ from app.templates.sections import section_status
 
 from .competency_map import build_competency_map
 from .lectures import check_lectures
+from .language import check_language
 from .originality import check_originality, collect_items
-from .skeleton import check_skeleton
+from .requisites import check_requisites, find_unverified_mentions
+from .skeleton import check_for_request
 
 STATUS_ORDER = {"ok": 0, "todo": 1, "warn": 2, "error": 3}
 
@@ -78,7 +80,8 @@ def _summary(checklist: List[Dict[str, Any]]) -> Dict[str, int]:
     return {"total": len(checklist), **counts}
 
 
-def _to_confirm(kit: Optional[Dict[str, Any]], refs: List[Dict[str, Any]], has_literature: bool = False) -> List[Dict[str, Any]]:
+def _to_confirm(kit: Optional[Dict[str, Any]], refs: List[Dict[str, Any]], has_literature: bool = False,
+                mentions: Optional[List[Dict[str, str]]] = None) -> List[Dict[str, Any]]:
     """Что методист должен подтвердить сам: сомнения в ключах, акты и профстандарты, реквизиты, литература."""
     out: List[Dict[str, Any]] = []
     if kit:
@@ -99,6 +102,9 @@ def _to_confirm(kit: Optional[Dict[str, Any]], refs: List[Dict[str, Any]], has_l
     if pending:
         out.append({"kind": "sources", "text": f"Проверьте по первоисточнику акты и профстандарты, помеченные «не подтверждён»: {len(pending)}.",
                     "items": [r["title"] for r in pending]})
+    if mentions:
+        out.append({"kind": "mentions", "text": f"Проверьте упоминания актов, стандартов и ссылок в тексте комплекта: {len(mentions)}.",
+                    "items": sorted({m["id"] for m in mentions})})
     chosen = [r for r in refs if r.get("kind") == "profstandard" and r.get("origin") == "registry"]
     if chosen:
         out.append({"kind": "profstandard", "text": "Проверьте, что выбранный профстандарт подходит программе и действует на дату утверждения.",
@@ -116,7 +122,7 @@ def build_report(run: Dict[str, Any], kit: Optional[Dict[str, Any]], lectures: O
     req = Request.from_dict(run["request"])
     template = req.template or "dpp_pk"
 
-    checks = check_skeleton(sk, req.volume or 0, req.min_practice_hours)
+    checks = check_for_request(sk, req)
     errors = [i for i in checks.issues if i.severity == "error"]
     warns = [i for i in checks.issues if i.severity == "warn"]
     hours_item = _item(
@@ -181,6 +187,8 @@ def build_report(run: Dict[str, Any], kit: Optional[Dict[str, Any]], lectures: O
     items += [{"title": f"{w['title']} ({w['url']})", "status": w["status"], "note": w.get("note", ""), "kind": "web"} for w in web]
     items += [{"title": ", ".join(x for x in (b["author"], b["title"], b.get("year", ""), b.get("publisher", "")) if x),
                "status": "unconfirmed", "note": b.get("note", ""), "kind": "book"} for b in books]
+    text_items = collect_items(sk, kit, lectures, include_code=False)
+    mentions = find_unverified_mentions(text_items, [w["url"] for w in web if w["status"] == "confirmed"])
     confirmed = sum(1 for i in items if i["status"] == "confirmed")
     acts = refs
     acts_ok = sum(1 for r in acts if r["status"] == CONFIRMED)
@@ -193,17 +201,35 @@ def build_report(run: Dict[str, Any], kit: Optional[Dict[str, Any]], lectures: O
         parts.append(f"Ссылок на документацию: {len(web)}, открываются при проверке: {links_ok}. Книг: {len(books)}, все «не подтверждён»: проверьте наличие изданий.")
     else:
         parts.append("Агент не подбирает литературу: раздел литературы пуст и помечен для методиста.")
+    if mentions:
+        parts.append(f"В тексте комплекта упомянуты акты, стандарты или ссылки, которых нет в подтверждённом списке: {len(mentions)}. "
+                     "Проверьте или уберите.")
     message = " ".join(parts)
-    sources_ok = has_lit and len(items) == confirmed
+    sources_ok = has_lit and len(items) == confirmed and not mentions
     sources_item = _item(4, "Источники, акты и профстандарты существуют, неподтверждённое помечено", "ok" if sources_ok else "warn", message,
-                         {"confirmed": confirmed, "unconfirmed": len(items) - confirmed, "items": items})
+                         {"confirmed": confirmed, "unconfirmed": len(items) - confirmed, "items": items, "mentions": mentions})
 
-    requisites_item = _item(5, "Реквизиты, ФИО и подписи пустые", "ok",
-                            "Реквизиты приказа, ФИО преподавателей и подписи не заполняются агентом.")
+    people = check_requisites(text_items)
+    if people["status"] == "ok":
+        requisites_item = _item(5, "Реквизиты, ФИО и подписи пустые", "ok",
+                                f"Проверено {people['checked']} элементов: ФИО и подписи не найдены. "
+                                "Реквизиты приказа, ФИО преподавателей и подписи в документе оставлены пустыми.", people)
+    else:
+        sample = "; ".join(f"{f['fragment']} ({f['id']})" for f in people["found"][:3])
+        requisites_item = _item(5, "Реквизиты, ФИО и подписи пустые", "warn",
+                                f"Похоже на ФИО или подпись: {sample}. Проверьте, не попали ли в текст реальные люди.", people)
+    language = check_language(text_items)
 
     formats = ["docx", "json"] + (["gift", "moodle-xml", "csv"] if kit is not None else []) + (["pptx"] if cover["ready"] else [])
-    export_item = _item(6, "Выгрузка в .docx и JSON, всё на русском", "ok", "Доступные форматы: " + ", ".join(formats) + ".",
-                        {"formats": formats, "notDone": [] if cover["ready"] else ["pptx"]})
+    if language["flagged"]:
+        names = ", ".join(f["id"] for f in language["flagged"][:3])
+        export_item = _item(6, "Выгрузка в .docx и JSON, всё на русском", "warn",
+                            f"Не на русском: {len(language['flagged'])} элементов ({names}). Доступные форматы: " + ", ".join(formats) + ".",
+                            {"formats": formats, "notDone": [] if cover["ready"] else ["pptx"], "language": language})
+    else:
+        export_item = _item(6, "Выгрузка в .docx и JSON, всё на русском", "ok",
+                            "Доступные форматы: " + ", ".join(formats) + f". Тексты на русском: проверено {language['checked']} элементов.",
+                            {"formats": formats, "notDone": [] if cover["ready"] else ["pptx"], "language": language})
 
     checklist = [hours_item, sections_item, outcomes_item, sources_item, requisites_item, export_item, _lectures_item(sk, lectures)]
     if run.get("references"):
@@ -213,7 +239,7 @@ def build_report(run: Dict[str, Any], kit: Optional[Dict[str, Any]], lectures: O
     return {
         "verdict": worst,
         "summary": _summary(checklist),
-        "toConfirm": _to_confirm(kit, refs, has_lit),
+        "toConfirm": _to_confirm(kit, refs, has_lit, mentions),
         "checklist": checklist,
         "requirements": requirement_status(req, kit, cover),
         "assumptions": run.get("assumptions", []),

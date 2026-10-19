@@ -26,7 +26,8 @@ def test_report_without_assessment_marks_outcome_check_as_todo():
     run, _, _ = run_data()
     r = build_report(run, None)
     items = by_number(r)
-    assert items[1]["status"] == "ok" and items[1]["details"]["sum"] == 16
+    assert items[1]["details"]["sum"] == 16
+    assert [i["code"] for i in items[1]["details"]["issues"]] == ["outcomes.kind-missing"]
     assert items[3]["status"] == "todo" and "gift" not in items[6]["details"]["formats"]
     assert items[5]["status"] == "ok" and r["verdict"] == "warn"
 
@@ -82,3 +83,16 @@ def test_report_tells_the_screen_whether_workprograms_and_literature_exist():
     kit["workprograms"] = {"modules": [{}, {}], "ok": True}
     kit["literature"] = {"web": [{"title": "Док", "url": "https://x", "status": "confirmed"}], "books": []}
     assert by_number(build_report(run, kit))[3]["details"]["extras"] == {"workprograms": 2, "literature": True, "errors": []}
+
+
+def test_report_flags_names_foreign_language_and_unconfirmed_mentions():
+    run, sk, req = run_data()
+    kit = {"modules": [{"moduleId": "M1", "questions": [],
+                        "tasks": [{"id": "M1-z1", "title": "Задание", "description": "Принять у Иванова И. И. отчёт по 273-ФЗ",
+                                   "materials": "", "criteria": []},
+                                  {"id": "M1-z2", "title": "Task", "criteria": [], "materials": "",
+                                   "description": "This assignment asks students to build a complete report with tables and charts"}]}]}
+    items = by_number(build_report(run, kit))
+    assert items[5]["status"] == "warn" and "Иванов" in items[5]["message"]
+    assert items[6]["status"] == "warn" and "Не на русском" in items[6]["message"]
+    assert items[4]["status"] == "warn" and items[4]["details"]["mentions"]

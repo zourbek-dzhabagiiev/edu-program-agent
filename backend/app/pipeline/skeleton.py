@@ -9,7 +9,7 @@ from app.llm import LLMClient, parse_json
 from app.models import Request, Skeleton
 from app.provenance import stamp_skeleton
 from app.skills.loader import load_skill
-from app.validators import Checks, check_skeleton, error_messages
+from app.validators import Checks, check_for_request, error_messages
 
 from .competencies import normalize_competencies
 from .profstandards import candidates_block, verify_competencies
@@ -233,7 +233,7 @@ def build_skeleton(client: LLMClient, request: Request, max_attempts: int = 3) -
         return sk
 
     def validate(sk: Skeleton) -> List[str]:
-        return error_messages(check_skeleton(sk, request.volume, request.min_practice_hours))
+        return error_messages(check_for_request(sk, request))
 
     res = generate_validated(generate, parse, validate, max_attempts)
     if not res.ok and res.value is not None:
@@ -247,4 +247,4 @@ def build_skeleton(client: LLMClient, request: Request, max_attempts: int = 3) -
 
 
 def final_checks(sk: Skeleton, request: Request) -> Checks:
-    return check_skeleton(sk, request.volume, request.min_practice_hours)
+    return check_for_request(sk, request)
