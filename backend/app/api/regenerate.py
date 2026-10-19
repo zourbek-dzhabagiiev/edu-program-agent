@@ -2,6 +2,8 @@
 Остальные части не меняются. Прежняя версия лежит в history/<вид>_<id>_<n>.json."""
 from __future__ import annotations
 
+import json
+import re
 import threading
 import time
 from typing import Any, Dict, Optional
@@ -10,13 +12,16 @@ from app.api.messages import internal_failure
 from app.config import get_settings
 from app.llm import BudgetExceeded, LLMError, StepTimeout
 from app.models import Request, Skeleton
-from app.pipeline.assessment import assemble_kit, build_module_assessment, build_task
+from app.pipeline.assessment import _module_outcomes, _task_entry, assemble_kit, build_module_assessment, build_task
 from app.pipeline.comment import MAX_COMMENT
 from app.pipeline.lectures import build_lectures, lecture_topics
 from app.pipeline.workprogram import refresh_workprogram
 from app.storage.files import atomic_write_json
+from app.validators.assessment import question_edit_errors, task_edit_errors
 
 KINDS = ("module_tests", "task", "lectures")
+REVERT_KINDS = KINDS + ("question",)
+QUESTION_FIELDS = ("text", "options", "answer", "outcomeId", "difficulty")
 MODULE_TEST_KEYS = ("questions", "quarantined", "reviewed", "flagged", "errors", "attempts", "repaired")
 
 
@@ -25,17 +30,38 @@ class RegenerateMixin:
 
     # --- поиск и замена части ----------------------------------------------------------------
 
+    @staticmethod
+    def _module_id(kind: str, tid: str) -> str:
+        if kind == "task":
+            return tid.rsplit("-z", 1)[0]
+        if kind == "question":
+            return tid.rsplit("-q", 1)[0]
+        return tid
+
+    @staticmethod
+    def _find_question(m: Dict[str, Any], tid: str):
+        for where in ("questions", "quarantined"):
+            for x in m.get(where, []):
+                if x["id"] == tid:
+                    return where, x
+        return None, None
+
     def _part(self, pid: str, kit: Optional[Dict[str, Any]], kind: str, tid: str) -> Dict[str, Any]:
         from app.api.projects import ProjectError
-        if kind in ("module_tests", "task"):
+        if kind in ("module_tests", "task", "question"):
             if not kit:
                 raise ProjectError(404, "Тесты и задания ещё не созданы")
-            mid = tid.rsplit("-z", 1)[0] if kind == "task" else tid
+            mid = self._module_id(kind, tid)
             m = next((x for x in kit["modules"] if x["moduleId"] == mid), None)
             if m is None:
                 raise ProjectError(404, "Часть комплекта не найдена")
             if kind == "module_tests":
                 return {k: m[k] for k in MODULE_TEST_KEYS if k in m}
+            if kind == "question":
+                _, found = self._find_question(m, tid)
+                if found is None:
+                    raise ProjectError(404, "Вопрос не найден")
+                return found
             t = next((x for x in m["tasks"] if x["id"] == tid), None)
             if t is None:
                 raise ProjectError(404, "Задание не найдено")
@@ -76,11 +102,17 @@ class RegenerateMixin:
                          "error": None if new.get("ok", True) else "; ".join(new.get("errors", [])[:3])}
             else:
                 kit = self.store.read(pid, "assessment.json")
-                m = next(x for x in kit["modules"] if x["moduleId"] == (tid.rsplit("-z", 1)[0] if kind == "task" else tid))
+                m = next(x for x in kit["modules"] if x["moduleId"] == self._module_id(kind, tid))
                 if kind == "module_tests":
                     for k in MODULE_TEST_KEYS:
                         m.pop(k, None)
                     m.update(new)
+                elif kind == "question":
+                    for where in ("questions", "quarantined"):
+                        m[where] = [x for x in m.get(where, []) if x["id"] != tid]
+                    dest = "quarantined" if new.get("excludedBy") else "questions"
+                    m.setdefault(dest, []).append(new)
+                    m[dest].sort(key=lambda x: int(re.search(r"(\d+)$", x["id"]).group(1)))
                 else:
                     m["tasks"] = [new if t["id"] == tid else t for t in m["tasks"]]
                 extras = {k: kit[k] for k in ("workprograms", "literature", "extrasErrors") if k in kit}
@@ -118,6 +150,72 @@ class RegenerateMixin:
         self._update(pid, lambda p: p.update({"regen": state}))
 
     # --- публичные операции ------------------------------------------------------------------
+
+    def edit_item(self, pid: str, kind: str, tid: str, action: str, value: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+        """Ручная правка вопроса или задания без обращения к модели."""
+        from app.api.projects import MODULE_RE, ProjectError
+        p = self.get(pid)
+        if kind not in ("question", "task"):
+            raise ProjectError(422, "Эту часть вручную править нельзя")
+        if action not in ("edit", "exclude", "restore") or (kind == "task" and action != "edit"):
+            raise ProjectError(422, "Такого действия нет")
+        if not MODULE_RE.fullmatch(self._module_id(kind, tid) or ""):
+            raise ProjectError(422, "Неверный идентификатор части")
+        if p["stage"] not in ("check", "export") or p["running"] or not p["skeleton"]:
+            raise ProjectError(409, "Часть можно править, когда комплект готов")
+        sk = Skeleton.from_dict(p["skeleton"])
+        key = f"{pid}#regen"
+        if not self.claim(key):
+            raise ProjectError(409, "Сейчас идёт другая правка, дождитесь окончания")
+        try:
+            kit = self.store.read(pid, "assessment.json")
+            old = self._part(pid, kit, kind, tid)
+            m = next(x for x in sk.modules if x.id == self._module_id(kind, tid))
+            valid = set(_module_outcomes(m, {o.id for o in sk.outcomes}))
+            if kind == "task":
+                new = self._manual_task(old, value, valid, m)
+            else:
+                where, _ = self._find_question(next(x for x in kit["modules"] if x["moduleId"] == m.id), tid)
+                new = self._manual_question(old, where == "quarantined", action, value, valid)
+            req = Request.from_dict(self.store.read(pid, "request.json") or {})
+            self._swap(pid, sk, req, kind, tid, new, "manual")
+        finally:
+            self.release(key)
+        return self._load(pid)
+
+    @staticmethod
+    def _manual_question(old: Dict[str, Any], removed: bool, action: str, value: Optional[Dict[str, Any]], valid: set) -> Dict[str, Any]:
+        from app.api.projects import ProjectError
+        if action == "exclude":
+            if removed:
+                raise ProjectError(422, "Вопрос уже исключён из комплекта")
+            return {**old, "excludedBy": "methodist"}
+        if action == "restore":
+            if not removed:
+                raise ProjectError(422, "Вопрос уже в комплекте")
+            fields = {k: old.get(k) for k in QUESTION_FIELDS}
+            errors = question_edit_errors(fields, valid)
+            if errors:
+                raise ProjectError(422, "Вопрос нельзя вернуть: " + "; ".join(errors) + ". Сначала исправьте его.")
+            return {k: v for k, v in old.items() if k not in ("review", "excludedBy")} | {"provenance": "methodist"}
+        if removed:
+            raise ProjectError(422, "Вопрос исключён из комплекта. Сначала верните его.")
+        errors = question_edit_errors(value, valid)
+        if errors:
+            raise ProjectError(422, "; ".join(errors))
+        text = value["text"].strip()
+        return {"id": old["id"], "text": text, "options": [o.strip() for o in value["options"]], "answer": value["answer"],
+                "outcomeId": value["outcomeId"], "difficulty": value["difficulty"], "provenance": "methodist"}
+
+    @staticmethod
+    def _manual_task(old: Dict[str, Any], value: Optional[Dict[str, Any]], valid: set, m) -> Dict[str, Any]:
+        from app.api.projects import ProjectError
+        errors = task_edit_errors(value, valid)
+        if errors:
+            raise ProjectError(422, "; ".join(errors))
+        new = _task_entry(old["id"], {**value, "topicIds": old.get("topicIds", [])}, {t.id for t in m.topics})
+        new["provenance"] = "methodist"
+        return new
 
     def regenerate(self, pid: str, kind: str, tid: str, comment: str) -> Dict[str, Any]:
         from app.api.projects import MODULE_RE, ProjectError
@@ -196,9 +294,8 @@ class RegenerateMixin:
         if p["stage"] not in ("check", "export") or p["running"] or (p.get("regen") or {}).get("status") == "running":
             raise ProjectError(409, "Сейчас вернуть прежнюю версию нельзя")
         path = self.store.dir(pid) / "history" / f"{kind}_{tid}_{int(version)}.json"
-        if kind not in KINDS or not MODULE_RE.fullmatch(tid.rsplit("-z", 1)[0] if kind == "task" else tid or "") or not path.is_file():
+        if kind not in REVERT_KINDS or not MODULE_RE.fullmatch(self._module_id(kind, tid) or "") or not path.is_file():
             raise ProjectError(404, "Прежняя версия не найдена")
-        import json
         saved = json.loads(path.read_text(encoding="utf-8"))["part"]
         sk = Skeleton.from_dict(p["skeleton"])
         req = Request.from_dict(self.store.read(pid, "request.json") or {})

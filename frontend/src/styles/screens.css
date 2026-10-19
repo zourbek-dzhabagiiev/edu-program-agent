@@ -243,3 +243,28 @@
 .save-state { font-size: 13px; line-height: 18px; color: var(--color-text-secondary); }
 .save-state--error { color: var(--color-text-error, var(--color-text-primary)); font-weight: 500; }
 .addoutcome { display: flex; align-items: center; gap: var(--space-sm); padding-top: 4px; }
+
+/* Просмотр и ручная правка частей комплекта */
+.kitpart { display: flex; flex-direction: column; gap: var(--space-md); width: 100%; }
+.kitq__items { display: flex; flex-direction: column; gap: var(--space-md); list-style: none; margin: 0; padding: 0; }
+.kitq { display: flex; flex-direction: column; gap: var(--space-sm); padding: var(--space-md); border-radius: var(--radius-lg); background: var(--color-bg-surface); border: 1px solid var(--color-border-soft); }
+.kitq__head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm); }
+.kitq__text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
+.kitq__text--code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; line-height: 20px; padding: var(--space-sm); border-radius: var(--radius-sm); background: var(--color-bg-subtle); overflow-x: auto; }
+.kitq__plain { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.kitq__list { margin: 0; padding-left: var(--space-lg); display: flex; flex-direction: column; gap: 4px; }
+.kitq__list li { overflow-wrap: anywhere; }
+.kitq__right { font-weight: 600; }
+.kitq__mark { display: inline-flex; align-items: center; gap: 4px; margin-left: var(--space-sm); font-size: 12px; font-weight: 500; }
+.kitq__opts { display: flex; flex-direction: column; gap: var(--space-sm); border: 0; margin: 0; padding: 0; min-width: 0; }
+.kitq__optrow { display: flex; align-items: center; gap: var(--space-sm); }
+.kitq__optrow .input { flex: 1; min-width: 0; }
+.kitq__pair { display: flex; flex-wrap: wrap; gap: var(--space-md); }
+.kitq__pair .field__label { display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 200px; }
+.kitq__check { display: flex; gap: var(--space-sm); align-items: flex-start; }
+.kitq__pts { white-space: nowrap; min-width: 40px; }
+.kitq__removed summary { cursor: pointer; font-weight: 500; padding: var(--space-xs) 0; }
+.kitt { width: 100%; border-collapse: collapse; font-size: 14px; }
+.kitt th, .kitt td { text-align: left; padding: var(--space-xs) var(--space-sm); border-bottom: 1px solid var(--color-border-soft); vertical-align: top; }
+.kitl { display: flex; flex-direction: column; gap: var(--space-xs); }
+.kitl__plan, .kitl__slides { margin: 0; padding-left: var(--space-lg); display: flex; flex-direction: column; gap: 4px; }

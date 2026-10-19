@@ -69,6 +69,7 @@ export const httpApi: Api = {
   getLectures: (id) => json<ModuleLectures[]>('GET', `/projects/${enc(id)}/lectures`),
   getKit: (id) => json<KitView | null>('GET', `/projects/${enc(id)}/kit`),
   regenerate: (id, target, comment) => json<Project>('POST', `/projects/${enc(id)}/regenerate`, { target, comment }),
+  editItem: (id, target, action, value) => json<Project>('PATCH', `/projects/${enc(id)}/kit/item`, { target, action, value }),
   revert: (id, target, version) => json<Project>('POST', `/projects/${enc(id)}/revert`, { target, version }),
 
   async exportFile(id, format: ExportFormat, module?: string) {

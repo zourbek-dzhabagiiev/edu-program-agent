@@ -33,6 +33,56 @@ def well_formed_question(q: Any, valid: set) -> bool:
     )
 
 
+def question_edit_errors(q: Any, valid: set) -> List[str]:
+    """Проверка вопроса, который методист правит вручную; тексты для интерфейса."""
+    if not isinstance(q, dict):
+        return ["Нет данных вопроса"]
+    errors: List[str] = []
+    if not str(q.get("text") or "").strip():
+        errors.append("Напишите условие вопроса")
+    opts = q.get("options")
+    if not isinstance(opts, list) or len(opts) != 4 or not all(isinstance(o, str) and o.strip() for o in opts):
+        errors.append("Нужно ровно четыре непустых варианта ответа")
+    elif len({o.strip() for o in opts}) != 4:
+        errors.append("Варианты ответа не должны повторяться")
+    ans = q.get("answer")
+    if not isinstance(ans, int) or isinstance(ans, bool) or not 0 <= ans < 4:
+        errors.append("Отметьте верный вариант")
+    if q.get("outcomeId") not in valid:
+        errors.append("Выберите результат обучения из результатов модуля")
+    if q.get("difficulty") not in DIFFICULTIES:
+        errors.append("Выберите сложность: базовый, средний или повышенный")
+    return errors
+
+
+def task_edit_errors(t: Any, valid: set) -> List[str]:
+    """Проверка задания, которое методист правит вручную."""
+    if not isinstance(t, dict):
+        return ["Нет данных задания"]
+    errors: List[str] = []
+    if not str(t.get("title") or "").strip():
+        errors.append("Напишите название задания")
+    if not str(t.get("description") or "").strip():
+        errors.append("Напишите условие задания")
+    crit = t.get("criteria")
+    if not isinstance(crit, list) or not 3 <= len(crit) <= 5:
+        errors.append("Нужно от трёх до пяти критериев")
+    else:
+        for c in crit:
+            if not isinstance(c, dict) or not str(c.get("text") or "").strip():
+                errors.append("Каждый критерий должен быть заполнен")
+                break
+        for c in crit:
+            w = c.get("weight") if isinstance(c, dict) else None
+            if not isinstance(w, int) or isinstance(w, bool) or not 1 <= w <= 5:
+                errors.append("Вес критерия: целое число от 1 до 5")
+                break
+    oids = t.get("outcomeIds")
+    if not isinstance(oids, list) or not oids or any(o not in valid for o in oids):
+        errors.append("Выберите хотя бы один результат обучения из результатов модуля")
+    return errors
+
+
 WORD = re.compile(r"[\w']+", re.UNICODE)
 
 

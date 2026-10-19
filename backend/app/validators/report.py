@@ -86,13 +86,18 @@ def _to_confirm(kit: Optional[Dict[str, Any]], refs: List[Dict[str, Any]], has_l
     out: List[Dict[str, Any]] = []
     if kit:
         doubts = [q["id"] for m in kit.get("modules", []) for q in m.get("questions", []) if q.get("review")]
-        quarantined = [q["id"] for m in kit.get("modules", []) for q in m.get("quarantined", [])]
+        removed = [q for m in kit.get("modules", []) for q in m.get("quarantined", [])]
+        quarantined = [q["id"] for q in removed if q.get("excludedBy") != "methodist"]
+        excluded = [q["id"] for q in removed if q.get("excludedBy") == "methodist"]
         unreviewed = [m["moduleId"] for m in kit.get("modules", []) if m.get("questions") and not m.get("reviewed", False)]
         if doubts:
             out.append({"kind": "keys", "text": f"Проверьте ключи вопросов с сомнением: {len(doubts)}.", "items": doubts})
         if quarantined:
             out.append({"kind": "quarantined", "text": f"Вопросы, исключённые из комплекта из-за сомнения в ключе: {len(quarantined)}. "
                         "Верните их, только проверив сами.", "items": quarantined})
+        if excluded:
+            out.append({"kind": "excluded", "text": f"Вы исключили вопросов: {len(excluded)}. Проверьте, что результаты по-прежнему проверяются двумя средствами.",
+                        "items": excluded})
         if unreviewed:
             out.append({"kind": "unreviewed", "text": "Ключи модулей без второй проверки подтвердите сами: " + ", ".join(unreviewed) + ".",
                         "items": unreviewed})

@@ -82,9 +82,11 @@ def stamp_kit(kit: Dict[str, Any]) -> None:
     for m in kit.get("modules", []):
         reviewed = bool(m.get("reviewed"))
         for q in m.get("questions", []) + m.get("quarantined", []):
-            q["provenance"] = MODEL_REVIEWED if reviewed and not q.get("review") else MODEL
+            if q.get("provenance") != METHODIST:
+                q["provenance"] = MODEL_REVIEWED if reviewed and not q.get("review") else MODEL
         for t in m.get("tasks", []):
-            t["provenance"] = MODEL
+            if t.get("provenance") != METHODIST:
+                t["provenance"] = MODEL
     if kit.get("attestation"):
         kit["attestation"]["provenance"] = MODEL
     if kit.get("finalTest"):

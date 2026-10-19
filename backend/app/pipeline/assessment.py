@@ -83,7 +83,7 @@ def _task_entry(task_id: str, t: Dict[str, Any], topic_ids: set, review: Optiona
             "topicIds": [x for x in t.get("topicIds", []) if x in topic_ids],
             **({"materials": " ".join(_clean(t["materials"]).split())} if str(t.get("materials") or "").strip() else {}),
             "outcomeIds": list(dict.fromkeys(t["outcomeIds"])),
-            "criteria": [{"text": _clean(c["text"]).strip(), "points": p} for c, p in zip(t["criteria"], points)],
+            "criteria": [{"text": _clean(c["text"]).strip(), "weight": w, "points": p} for c, w, p in zip(t["criteria"], weights, points)],
             **({"review": review} if review else {})}
 
 

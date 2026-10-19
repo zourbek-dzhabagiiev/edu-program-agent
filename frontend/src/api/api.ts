@@ -1,4 +1,4 @@
-import type { Checks, KitView, ModuleLectures, Params, PartTarget, Project, Skeleton, SourceDecision } from '../domain/types';
+import type { Checks, KitItemAction, KitItemValue, KitView, ModuleLectures, Params, PartTarget, Project, Skeleton, SourceDecision } from '../domain/types';
 
 export type ExportFormat = 'docx' | 'pptx' | 'gift' | 'moodle-xml' | 'csv' | 'json' | 'zip';
 
@@ -26,6 +26,8 @@ export interface Api {
   getKit(id: string): Promise<KitView | null>;
   /** Переделать одну часть комплекта по замечанию методиста (фоновый шаг, состояние в project.regen). */
   regenerate(id: string, target: PartTarget, comment: string): Promise<Project>;
+  /** Ручная правка вопроса или задания без обращения к модели. */
+  editItem(id: string, target: PartTarget, action: KitItemAction, value?: KitItemValue): Promise<Project>;
   /** Вернуть прежнюю версию части (номер из журнала project.edits). */
   revert(id: string, target: PartTarget, version: number): Promise<Project>;
   /** module нужен только для pptx: слайды выгружаются по одному модулю. */

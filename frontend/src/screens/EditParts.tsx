@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api';
-import type { KitView, PartTarget, Project } from '../domain/types';
+import { moduleOutcomes } from '../domain/kitEdit';
+import type { KitItemAction, KitItemValue, KitView, ModuleLectures, PartTarget, Project } from '../domain/types';
 import { Badge, Button, Field, Note } from '../ui/kit';
+import { LecturesView, ModuleTestsView, TaskView } from './KitPartView';
 
 interface Row {
   target: PartTarget;
@@ -10,6 +12,8 @@ interface Row {
 }
 
 const same = (a: PartTarget, b?: PartTarget | null) => !!b && a.kind === b.kind && a.id === b.id;
+const moduleOf = (t: PartTarget) => (t.kind === 'task' ? t.id.split('-z')[0] : t.id);
+const message = (e: unknown, fallback: string) => (e instanceof Error ? e.message : fallback);
 
 function rowsOf(project: Project, kit: KitView | null): Row[] {
   const rows: Row[] = [];
@@ -28,6 +32,8 @@ export function EditPartsCard({ project, reload }: { project: Project; reload: (
   const [comment, setComment] = useState('');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
+  const [shown, setShown] = useState<PartTarget | null>(null);
+  const [lectures, setLectures] = useState<ModuleLectures[] | null>(null);
   const regen = project.regen;
   const running = regen?.status === 'running';
   const canEdit = (project.stage === 'check' || project.stage === 'export') && !project.running && !running && !busy;
@@ -47,6 +53,47 @@ export function EditPartsCard({ project, reload }: { project: Project; reload: (
   const rows = rowsOf(project, kit);
   if (rows.length === 0) return null;
   const lastEdit = (t: PartTarget) => [...(project.edits ?? [])].reverse().find((e) => same(t, e));
+
+  const toggle = (t: PartTarget) => {
+    if (same(t, shown)) {
+      setShown(null);
+      return;
+    }
+    setShown(t);
+    if (t.kind === 'lectures' && !lectures) api.getLectures(project.id).then(setLectures).catch(() => setLectures([]));
+  };
+
+  const save = async (t: PartTarget, action: KitItemAction, value?: KitItemValue) => {
+    setBusy(true);
+    try {
+      await api.editItem(project.id, t, action, value);
+      reload();
+      return null;
+    } catch (e) {
+      return message(e, 'Не удалось сохранить правку.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const undo = async (t: PartTarget, version: number) => {
+    setBusy(true);
+    try {
+      await api.revert(project.id, t, version);
+      reload();
+      return null;
+    } catch (e) {
+      return message(e, 'Не удалось вернуть прежнюю версию.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const ownEdits = (t: PartTarget) => {
+    if (t.kind !== 'module_tests') return false;
+    const m = kit?.modules.find((x) => x.moduleId === t.id);
+    return !!m && [...m.questions, ...(m.quarantined ?? [])].some((q) => q.provenance === 'methodist' || q.excludedBy === 'methodist');
+  };
 
   const send = async () => {
     if (!open) return;
@@ -79,7 +126,7 @@ export function EditPartsCard({ project, reload }: { project: Project; reload: (
     <div className="card" id="edit-parts">
       <h2 className="t-title">Править часть комплекта</h2>
       <p className="t-caption t-secondary">
-        Можно переделать одну часть, остальные не изменятся. Напишите, что исправить, и агент составит замену; прежняя версия сохранится.
+        Откройте часть кнопкой «Посмотреть». Вопрос или задание можно поправить самому, а можно написать, что исправить, и агент составит замену. Остальные части не изменятся, прежняя версия сохранится.
         Каркас после утверждения не меняется: если нужен другой каркас, создайте новый проект.
       </p>
       <ul className="rows">
@@ -94,7 +141,7 @@ export function EditPartsCard({ project, reload }: { project: Project; reload: (
                   <span className="t-caption t-secondary">
                     {mine && regen?.status === 'running' && 'Агент переделывает эту часть, остальной комплект доступен'}
                     {mine && regen?.status === 'error' && `Не получилось: ${regen.error}`}
-                    {!mine && edit && (edit.op === 'revert' ? 'Возвращена прежняя версия' : `Переделано по вашему замечанию${edit.comment ? `: ${edit.comment}` : ''}`)}
+                    {!mine && edit && (edit.op === 'revert' ? 'Возвращена прежняя версия' : edit.op === 'manual' ? 'Изменено вами' : `Переделано по вашему замечанию${edit.comment ? `: ${edit.comment}` : ''}`)}
                     {!mine && !edit && (r.sub ?? '')}
                   </span>
                 </span>
@@ -103,6 +150,11 @@ export function EditPartsCard({ project, reload }: { project: Project; reload: (
               </div>
               {open && same(r.target, open) ? (
                 <div className="rows__form">
+                  {ownEdits(open) && (
+                    <Note kind="warn" title="В этом модуле есть ваши правки">
+                      Новые вопросы заменят их, в том числе исключённые вами вопросы вернутся к выбору агента. Прежнюю версию можно вернуть кнопкой «Вернуть прежнюю версию».
+                    </Note>
+                  )}
                   <Field
                     label="Что исправить"
                     multiline
@@ -120,6 +172,9 @@ export function EditPartsCard({ project, reload }: { project: Project; reload: (
                 </div>
               ) : (
                 <div className="rows__actions">
+                  <Button onClick={() => toggle(r.target)} aria-expanded={same(r.target, shown)} aria-label={`${same(r.target, shown) ? 'Скрыть' : 'Посмотреть'}: ${r.title}`}>
+                    {same(r.target, shown) ? 'Скрыть' : 'Посмотреть'}
+                  </Button>
                   <Button
                     disabled={!canEdit}
                     onClick={() => {
@@ -137,6 +192,10 @@ export function EditPartsCard({ project, reload }: { project: Project; reload: (
                   )}
                 </div>
               )}
+              {same(r.target, shown) && (
+                <PartBody target={r.target} kit={kit} lectures={lectures} project={project} view={{ outcomes: moduleOutcomes(project.skeleton, moduleOf(r.target)), canEdit,
+                  save, revert: undo, lastVersion: (t) => lastEdit(t)?.version ?? null }} />
+              )}
             </li>
           );
         })}
@@ -144,4 +203,16 @@ export function EditPartsCard({ project, reload }: { project: Project; reload: (
       <div aria-live="polite">{msg && <Note kind="err" title="Не получилось">{msg}</Note>}</div>
     </div>
   );
+}
+
+function PartBody({ target, kit, lectures, view }: { target: PartTarget; kit: KitView | null; lectures: ModuleLectures[] | null; project: Project;
+  view: Parameters<typeof ModuleTestsView>[0]['view'] }) {
+  const module = kit?.modules.find((m) => m.moduleId === moduleOf(target));
+  if (target.kind === 'lectures') return <LecturesView data={lectures?.find((l) => l.moduleId === target.id)} />;
+  if (!module) return null;
+  if (target.kind === 'task') {
+    const task = module.tasks.find((t) => t.id === target.id);
+    return task ? <TaskView task={task} view={view} /> : null;
+  }
+  return <ModuleTestsView kit={module} view={view} />;
 }

@@ -105,6 +105,12 @@ class RevertBody(BaseModel):
     version: int
 
 
+class KitItemBody(BaseModel):
+    target: PartTarget
+    action: str
+    value: Optional[Dict[str, Any]] = None
+
+
 class LecturesBody(BaseModel):
     moduleId: str
 
@@ -145,6 +151,7 @@ def create_app(
         return client_from_env(data_dir, usage_path, tag)
 
     service = ProjectService(store, make_client, background)
+    app.state.service = service
 
     def fail(status: int, code: str, message: str, **extra: Any) -> JSONResponse:
         return JSONResponse(status_code=status, content=error_body(code, message, **extra))
@@ -298,6 +305,10 @@ def create_app(
     @app.post("/projects/{project_id}/regenerate", dependencies=[Depends(owned)])
     def regenerate(project_id: str, body: RegenerateBody):
         return service.regenerate(project_id, body.target.kind, body.target.id, body.comment)
+
+    @app.patch("/projects/{project_id}/kit/item", dependencies=[Depends(owned)])
+    def edit_kit_item(project_id: str, body: KitItemBody):
+        return service.edit_item(project_id, body.target.kind, body.target.id, body.action, body.value)
 
     @app.post("/projects/{project_id}/revert", dependencies=[Depends(owned)])
     def revert(project_id: str, body: RevertBody):

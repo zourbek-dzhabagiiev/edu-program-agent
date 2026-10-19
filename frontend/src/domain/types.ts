@@ -282,18 +282,58 @@ export interface ModuleLectures {
 }
 
 /** Часть комплекта, которую можно переделать отдельно. */
-export type PartKind = 'module_tests' | 'task' | 'lectures';
+export type PartKind = 'module_tests' | 'task' | 'lectures' | 'question';
 export interface PartTarget {
   kind: PartKind;
   id: string;
 }
 
-export interface KitView {
-  modules: { moduleId: string; questions: { id: string }[]; tasks: { id: string; title: string }[] }[];
+export type Difficulty = 'basic' | 'medium' | 'advanced';
+
+export interface KitQuestion {
+  id: string;
+  text: string;
+  options: string[];
+  answer: number;
+  outcomeId: string;
+  difficulty: Difficulty;
+  explanation?: string;
+  /** Замечание второй проверки: ключ вызывает сомнение. */
+  review?: string;
+  excludedBy?: 'methodist';
+  provenance?: Provenance;
 }
 
+export interface KitTask {
+  id: string;
+  title: string;
+  description: string;
+  materials?: string;
+  topicIds?: string[];
+  outcomeIds: string[];
+  /** У заданий старых проектов веса нет. */
+  criteria: { text: string; weight?: number; points: number }[];
+  review?: string;
+  provenance?: Provenance;
+}
+
+export interface KitModule {
+  moduleId: string;
+  questions: KitQuestion[];
+  /** Вопросы, исключённые из комплекта (агентом из-за сомнения в ключе или методистом). */
+  quarantined?: KitQuestion[];
+  tasks: KitTask[];
+}
+
+export interface KitView {
+  modules: KitModule[];
+}
+
+export type KitItemAction = 'edit' | 'exclude' | 'restore';
+export type KitItemValue = Record<string, unknown>;
+
 export interface PartEdit {
-  op: 'regenerate' | 'revert';
+  op: 'regenerate' | 'revert' | 'manual';
   kind: PartKind;
   id: string;
   comment: string;
