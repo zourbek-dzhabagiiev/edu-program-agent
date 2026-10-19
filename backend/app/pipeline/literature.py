@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, Optional
 
+from app.config import get_settings
 from app.llm import PRO, LLMClient, parse_json
 from app.models import Request, Skeleton
 from app.skills.loader import load_skill
@@ -30,7 +31,7 @@ def build_literature(client: LLMClient, sk: Skeleton, request: Request, fetch: O
         if errors:
             user += "\n\nПрошлый ответ:\n" + state["text"] + "\n\nИсправь ошибки и верни JSON целиком:\n- " + "\n- ".join(errors)
         reply = client.complete([{"role": "system", "content": load_skill("literature").body}, {"role": "user", "content": user}],
-                                step="literature", model=PRO, max_tokens=2500, temperature=0.2, json_mode=True)
+                                step="literature", model=PRO, max_tokens=get_settings().max_tokens_literature, temperature=0.2, json_mode=True)
         state["text"] = reply.text
         return reply.text
 

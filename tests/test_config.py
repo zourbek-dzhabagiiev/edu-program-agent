@@ -57,3 +57,13 @@ def test_env_file_warning_by_mode(tmp_path):
     env.chmod(0o600)
     assert env_file_warning(env) is None
     assert env_file_warning(tmp_path / "missing") is None
+
+
+def test_token_limits_have_defaults_and_can_be_overridden(monkeypatch):
+    monkeypatch.delenv("MAX_TOKENS_SKELETON", raising=False)
+    get_settings.cache_clear()
+    assert get_settings().max_tokens_skeleton == 16000 and get_settings().max_tokens_module == 6000
+    monkeypatch.setenv("MAX_TOKENS_SKELETON", "20000")
+    get_settings.cache_clear()
+    assert get_settings().max_tokens_skeleton == 20000
+    get_settings.cache_clear()

@@ -104,7 +104,7 @@ def build_task(client: LLMClient, sk: Skeleton, m: Module, request: Request, old
         if errors:
             user += "\n\nПрошлый ответ:\n" + state["text"] + "\n\nИсправь ошибки и верни JSON целиком:\n- " + "\n- ".join(errors)
         reply = client.complete([{"role": "system", "content": load_skill("assessment").body}, {"role": "user", "content": user}],
-                                step=f"task:{old['id']}", max_tokens=2500, temperature=0.3, json_mode=True)
+                                step=f"task:{old['id']}", max_tokens=get_settings().max_tokens_task, temperature=0.3, json_mode=True)
         state["text"] = reply.text
         return reply.text
 
@@ -174,7 +174,7 @@ def review_module(client: LLMClient, m: Module, data: Dict[str, Any]) -> Optiona
     try:
         reply = client.complete([{"role": "system", "content": load_skill("review").body}, {"role": "user", "content": "\n".join(lines)}],
                                 step=f"review:{m.id}", model=REASONING if reasoning else PRO,
-                                max_tokens=9000 if reasoning else 5000, temperature=0.0, json_mode=not reasoning)
+                                max_tokens=get_settings().max_tokens_review_reasoning if reasoning else get_settings().max_tokens_review, temperature=0.0, json_mode=not reasoning)
     except StepStopped:
         raise
     except LLMError:
@@ -219,7 +219,7 @@ def _top_up(client: LLMClient, m: Module, brief: str, outcome_ids: List[str], ne
             + ". Верни JSON в том же формате, tasks пустой список.")
     try:
         reply = client.complete([{"role": "system", "content": load_skill("assessment").body}, {"role": "user", "content": user}],
-                                step=f"assessment-topup:{m.id}", max_tokens=3000, temperature=0.3, json_mode=True)
+                                step=f"assessment-topup:{m.id}", max_tokens=get_settings().max_tokens_topup, temperature=0.3, json_mode=True)
         extra = parse_json(reply.text)
         valid = set(outcome_ids)
         good = [q for q in (extra.get("questions") or []) if well_formed_question(q, valid)]
@@ -254,7 +254,7 @@ def build_module_assessment(client: LLMClient, sk: Skeleton, m: Module, request:
             user += ("\n\nПрошлый ответ:\n" + state["text"]
                      + "\n\nПроверка нашла ошибки, исправь их и верни JSON целиком:\n- " + "\n- ".join(errors))
         reply = client.complete([{"role": "system", "content": load_skill("assessment").body}, {"role": "user", "content": user}],
-                                step=f"assessment:{m.id}", max_tokens=6000, temperature=0.3, json_mode=True)
+                                step=f"assessment:{m.id}", max_tokens=get_settings().max_tokens_module, temperature=0.3, json_mode=True)
         state["text"] = reply.text
         return reply.text
 
@@ -364,7 +364,7 @@ def build_attestation(client: LLMClient, sk: Skeleton, request: Request) -> Opti
         if errors:
             user += "\n\nПрошлый ответ:\n" + state["text"] + "\n\nИсправь ошибки и верни JSON целиком:\n- " + "\n- ".join(errors)
         reply = client.complete([{"role": "system", "content": load_skill("attestation").body}, {"role": "user", "content": user}],
-                                step="attestation", max_tokens=2000, temperature=0.2, json_mode=True)
+                                step="attestation", max_tokens=get_settings().max_tokens_attestation, temperature=0.2, json_mode=True)
         state["text"] = reply.text
         return reply.text
 

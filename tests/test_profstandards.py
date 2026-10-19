@@ -184,13 +184,25 @@ def draft_with(standard, functions):
     return json.dumps(d, ensure_ascii=False)
 
 
-def test_competency_keeps_at_most_four_functions_with_note():
+def test_competency_keeps_at_most_four_functions_closest_by_title():
     req = request_with_candidates()
     cand = req.profstandard_candidates[0]
-    codes = [f["code"] for f in cand["functions"]][:8]
-    res = build_skeleton(LLMClient(FakeBackend([draft_with(cand["code"], codes)])), req)
-    assert res.value.competencies[0].labor_functions == codes[:4]
-    assert any("оставлены первые 4" in n for n in res.notes)
+    funcs = cand["functions"][:10]
+    d = json.loads(draft_with(cand["code"], [f["code"] for f in funcs]))
+    d["competencies"][0]["title"] = funcs[6]["title"] + " " + funcs[8]["title"]
+    res = build_skeleton(LLMClient(FakeBackend([json.dumps(d, ensure_ascii=False)])), req)
+    kept = res.value.competencies[0].labor_functions
+    assert len(kept) <= 4 and funcs[6]["code"] in kept and funcs[8]["code"] in kept
+    assert any("самые близкие по названию" in n for n in res.notes)
+
+
+def test_too_many_functions_without_title_match_are_cleared():
+    req = request_with_candidates()
+    cand = req.profstandard_candidates[0]
+    d = json.loads(draft_with(cand["code"], [f["code"] for f in cand["functions"][:8]]))
+    d["competencies"][0]["title"] = "Кулинарное искусство"
+    res = build_skeleton(LLMClient(FakeBackend([json.dumps(d, ensure_ascii=False)])), req)
+    assert res.value.competencies[0].labor_functions == [] and res.value.competencies[0].standard == ""
 
 
 def request_with_candidates(topic="Большие данные и машинное обучение", references=None):
@@ -411,3 +423,12 @@ def test_uncovered_outcome_is_attached_by_code_when_model_fails_three_times():
     res = build_skeleton(LLMClient(FakeBackend([bad, bad, bad])), dpp("Кулинарное искусство"))
     assert res.ok and res.attempts == 3
     assert any("не был раскрыт" in n and d["outcomes"][0]["id"] in n for n in res.notes)
+
+
+def test_truncated_skeleton_reply_is_retried_once_with_shorter_hint():
+    from app.llm.backends import RawResponse
+
+    backend = FakeBackend([RawResponse("{", 10, 8000, finish_reason="length"), draft()])
+    res = build_skeleton(LLMClient(backend), dpp("Кулинарное искусство"))
+    assert res.ok and len(backend.calls) == 2
+    assert "оборвался из-за длины" in backend.calls[1]["messages"][-1]["content"]

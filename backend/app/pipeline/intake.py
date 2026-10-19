@@ -89,7 +89,7 @@ def parse_request(client: LLMClient, text: str, references: Optional[List[Refere
     reply = client.complete(
         [{"role": "system", "content": load_skill("intake").body}, {"role": "user", "content": user}],
         step="intake",
-        max_tokens=600,
+        max_tokens=get_settings().max_tokens_intake,
         temperature=0,
         json_mode=True,
     )

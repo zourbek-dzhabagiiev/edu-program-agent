@@ -3,19 +3,22 @@
 from __future__ import annotations
 
 import math
-import re
 from typing import List, Optional
 
 from app.config import get_settings
-from app.llm import LLMClient, parse_json
+from app.llm import LLMClient, TruncatedResponse, parse_json
 from app.models import Request, Skeleton
 from app.provenance import stamp_skeleton
 from app.skills.loader import load_skill
 from app.validators import Checks, check_for_request, error_messages
 
 from .competencies import normalize_competencies
-from .profstandards import candidates_block, verify_competencies
+from .profstandards import candidates_block, stems, verify_competencies
 from .retry import ValidatedResult, generate_validated
+
+
+SHORTER = ("\n\nПрошлый ответ оборвался из-за длины. Отвечай короче: у каждой компетенции не больше четырёх "
+           "laborFunctions, формулировки результатов и тем короткие, без пояснений вне JSON.")
 
 
 def _n(x: float) -> str:
@@ -206,10 +209,6 @@ def rebalance(sk: Skeleton, request: Request) -> List[str]:
     return notes
 
 
-def _stems(text: str) -> set:
-    return {w[:5] for w in re.findall(r"[а-яa-z0-9+#]{4,}", text.lower().replace("ё", "е"))}
-
-
 def attach_uncovered(sk: Skeleton) -> List[str]:
     """Запасной ход, когда модель за все попытки не раскрыла результат: код привязывает его к теме с наибольшим
     совпадением слов (при равенстве к первой). Методисту сообщается, какую тему программа выбрала."""
@@ -221,8 +220,8 @@ def attach_uncovered(sk: Skeleton) -> List[str]:
     for o in sk.outcomes:
         if o.id in used:
             continue
-        want = _stems(o.text)
-        best = max(topics, key=lambda t: len(want & _stems(t.title)))
+        want = stems(o.text)
+        best = max(topics, key=lambda t: len(want & stems(t.title)))
         best.outcome_ids.append(o.id)
         notes.append(f"Результат {o.id} не был раскрыт ни в одной теме, программа привязала его к теме «{best.title}». Проверьте.")
     return notes
@@ -242,13 +241,12 @@ def build_skeleton(client: LLMClient, request: Request, max_attempts: int = 3) -
                 "\n\nПрошлый ответ:\n" + state["text"]
                 + "\n\nПроверка нашла ошибки, исправь их и верни JSON целиком:\n- " + "\n- ".join(errors)
             )
-        reply = client.complete(
-            [{"role": "system", "content": load_skill("skeleton").body}, {"role": "user", "content": user}],
-            step="skeleton",
-            max_tokens=8000,
-            temperature=0.2,
-            json_mode=True,
-        )
+        messages = [{"role": "system", "content": load_skill("skeleton").body}, {"role": "user", "content": user}]
+        try:
+            reply = client.complete(messages, step="skeleton", max_tokens=get_settings().max_tokens_skeleton, temperature=0.2, json_mode=True)
+        except TruncatedResponse:
+            messages[-1] = {"role": "user", "content": user + SHORTER}
+            reply = client.complete(messages, step="skeleton", max_tokens=get_settings().max_tokens_skeleton, temperature=0.2, json_mode=True)
         state["text"] = reply.text
         return reply.text
 

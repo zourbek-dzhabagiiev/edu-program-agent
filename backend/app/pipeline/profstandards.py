@@ -26,6 +26,10 @@ def _tokens(text: str) -> List[str]:
     return re.findall(r"[\w+#]+", text.lower().replace("ё", "е"))
 
 
+def stems(text: str) -> set:
+    return {w[:5] for w in re.findall(r"[а-яa-z0-9+#]{4,}", text.lower().replace("ё", "е"))}
+
+
 def _stem_ok(token: str, stem: str, loose: bool) -> bool:
     """Основа слова: от четырёх букв подходит любое слово с таким началом, короткая только слово целиком
     (в многословной фразе короткая основа тоже работает как начало слова)."""
@@ -122,7 +126,7 @@ def candidates_block(candidates: Sequence[Dict[str, Any]]) -> str:
     if not candidates:
         return ""
     lines = ["Профстандарты и трудовые функции (выбирай только из списка, коды не придумывай; "
-             "для каждой компетенции укажи standard и laborFunctions или оставь поля пустыми):"]
+             "для каждой компетенции укажи standard и не больше четырёх самых близких laborFunctions или оставь поля пустыми):"]
     for c in candidates:
         lines.append(f"Стандарт {c['code']} «{c['title']}» ({c['order']})")
         lines += [f"  {f['code']} {f['title']}" for f in c["functions"]]
@@ -161,8 +165,12 @@ def verify_competencies(sk: Skeleton, request: Request) -> List[str]:
             elif code not in seen:
                 notes.append(f"Код {code} отсутствует в справочнике и удалён (компетенция {c.id}).")
         if len(kept) > MAX_FUNCTIONS_PER_COMPETENCY:
-            notes.append(f"У компетенции {c.id} было указано {len(kept)} трудовых функций, оставлены первые {MAX_FUNCTIONS_PER_COMPETENCY}. Выберите нужные.")
-            kept = kept[:MAX_FUNCTIONS_PER_COMPETENCY]
+            titles = {f["code"]: f["title"] for f in cand["functions"]}
+            want = stems(c.title)
+            scored = sorted(((len(want & stems(titles[k])), -i, k) for i, k in enumerate(kept)), reverse=True)
+            top = [k for s, _, k in scored[:MAX_FUNCTIONS_PER_COMPETENCY] if s > 0]
+            notes.append(f"У компетенции {c.id} было указано {len(kept)} трудовых функций, оставлены самые близкие по названию: {len(top)}. Выберите нужные.")
+            kept = [k for k in kept if k in top]
         c.labor_functions = kept
         if kept:
             c.labor_functions_source = cand["source"]
