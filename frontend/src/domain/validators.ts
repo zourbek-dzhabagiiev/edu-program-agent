@@ -91,6 +91,22 @@ export function checkSkeleton(skeleton: Skeleton, requested: number, constraints
     });
   }
 
+  const knownOutcomes = new Set(skeleton.outcomes.map((o) => o.id));
+  for (const m of skeleton.modules) {
+    for (const t of m.topics) {
+      for (const oid of t.outcomeIds) {
+        if (!knownOutcomes.has(oid)) {
+          issues.push({
+            code: 'ref.unknown-outcome',
+            severity: 'error',
+            message: `Тема «${t.title || 'без названия'}» ссылается на несуществующий результат ${oid}.`,
+            where: { moduleId: m.id, topicId: t.id },
+          });
+        }
+      }
+    }
+  }
+
   const used = new Set(skeleton.modules.flatMap((m) => m.topics.flatMap((t) => t.outcomeIds)));
   let covered = 0;
   for (const o of skeleton.outcomes) {

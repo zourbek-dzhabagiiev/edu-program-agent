@@ -94,6 +94,15 @@ def test_skeleton_step_notes_when_grouped_by_code():
     assert all(c.provenance == "code" for c in res.value.competencies)
 
 
+def test_skeleton_step_drops_competency_ids_from_topics():
+    d = json.loads(draft())
+    d["modules"][0]["topics"][0]["outcomeIds"] = ["Зн1", "К4"]
+    res = build_skeleton(LLMClient(FakeBackend([json.dumps(d, ensure_ascii=False)])), Request(topic="Python", volume=16))
+    assert res.ok and res.attempts == 1
+    assert "К4" not in res.value.modules[0].topics[0].outcome_ids
+    assert any("К4" in n for n in res.notes)
+
+
 def kit_for(sk, req):
     from app.pipeline.assessment import build_assessment
     return build_assessment(LLMClient(FakeBackend([reply(M1), OK, reply(M2), OK])), sk, req)

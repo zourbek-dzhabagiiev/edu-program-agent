@@ -141,6 +141,7 @@ export type IssueCode =
   | 'constraint.practice'
   | 'coverage.outcome'
   | 'coverage.topic'
+  | 'ref.unknown-outcome'
   | 'text.goal-empty'
   | 'text.outcome-empty'
   | 'text.topic-empty'

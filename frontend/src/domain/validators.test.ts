@@ -90,3 +90,12 @@ describe('checkSkeleton', () => {
     expect(checkSkeleton(s, 14).issues.filter((i) => i.code.startsWith('competency') && i.severity === 'error')).toEqual([]);
   });
 });
+
+describe('checkSkeleton: ссылки на результаты', () => {
+  it('находит тему со ссылкой на несуществующий результат', () => {
+    const s = base();
+    s.modules[0].topics[0].outcomeIds = ['Зн1', 'К4'];
+    const codes = errorsOf(checkSkeleton(s, 12, {})).map((i) => i.code);
+    expect(codes).toContain('ref.unknown-outcome');
+  });
+});
