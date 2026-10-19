@@ -2,6 +2,7 @@
 Итог всегда равен объёму; если проверка всё же не сошлась, код подправляет часы и помечает это."""
 from __future__ import annotations
 
+import math
 from typing import List, Optional
 
 from app.config import get_settings
@@ -40,6 +41,11 @@ def _brief(request: Request) -> str:
                      + "; ".join(request.reference_topics))
     if request.self_study_only:
         lines.append("Вся работа самостоятельная, аудиторных занятий нет: часы всех тем идут в srs (split: srs 100)")
+    if request.session_hours and request.sessions_per_week:
+        weeks = request.duration_weeks or math.ceil(request.volume / (request.session_hours * request.sessions_per_week))
+        lines.append(f"Занятия по {_n(request.session_hours)} ч, {request.sessions_per_week} раз в неделю, {weeks} недель: аудиторные часы "
+                     f"(лекции, практики, лабораторные) вместе с аттестацией примерно {_n(request.session_hours * request.sessions_per_week * weeks)} ч, "
+                     "остальное самостоятельная работа")
     if request.attestation_hours:
         lines.append(f"Итоговая аттестация занимает ровно {_n(request.attestation_hours)} ч")
     if request.min_practice_hours and not request.self_study_only:

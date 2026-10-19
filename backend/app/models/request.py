@@ -20,6 +20,9 @@ class Request:
     min_practice_hours: Optional[float] = None
     attestation_hours: Optional[float] = None
     self_study_only: bool = False
+    duration_weeks: Optional[int] = None
+    sessions_per_week: Optional[int] = None
+    session_hours: Optional[float] = None
     required_topics: List[str] = field(default_factory=list)
     extra_requirements: List[str] = field(default_factory=list)
     template: Optional[str] = None
@@ -27,6 +30,10 @@ class Request:
     param_sources: Dict[str, str] = field(default_factory=dict)  # поле -> "reference", если взято из файла методиста
     reference_topics: List[str] = field(default_factory=list)  # заголовки тем из референсов, только ориентир
     profstandard_candidates: List[Dict[str, Any]] = field(default_factory=list)  # стандарты с функциями, из которых выбирает модель
+
+    @property
+    def has_schedule(self) -> bool:
+        return bool(self.duration_weeks or (self.session_hours and self.sessions_per_week))
 
     def missing(self) -> list:
         """Поля, которых нет в запросе, в порядке вопросов."""
@@ -52,6 +59,9 @@ class Request:
             min_practice_hours=d.get("minPracticeHours"),
             attestation_hours=d.get("attestationHours"),
             self_study_only=bool(d.get("selfStudyOnly", False)),
+            duration_weeks=d.get("durationWeeks"),
+            sessions_per_week=d.get("sessionsPerWeek"),
+            session_hours=d.get("sessionHours"),
             required_topics=list(d.get("requiredTopics", [])),
             extra_requirements=list(d.get("extraRequirements", [])),
             template=d.get("template"),
@@ -72,6 +82,9 @@ class Request:
             "minPracticeHours": self.min_practice_hours,
             "attestationHours": self.attestation_hours,
             "selfStudyOnly": self.self_study_only,
+            "durationWeeks": self.duration_weeks,
+            "sessionsPerWeek": self.sessions_per_week,
+            "sessionHours": self.session_hours,
             "requiredTopics": self.required_topics,
             "extraRequirements": self.extra_requirements,
             "template": self.template,

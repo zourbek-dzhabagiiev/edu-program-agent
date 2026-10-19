@@ -4,7 +4,7 @@ from __future__ import annotations
 from typing import Any, Callable, Dict, List, Optional
 
 from app.normative import CONFIRMED, normative_items
-from app.pipeline.extras import calendar_rows
+from app.pipeline.extras import calendar_plan, calendar_rows
 from app.pipeline.lectures import lectures_coverage
 from app.templates.registry import get_template
 from app.templates.sections import template_sections
@@ -134,9 +134,24 @@ def write_staff(ctx: DocContext) -> bool:
 
 
 def write_calendar(ctx: DocContext) -> bool:
-    table(ctx.doc, ["№", "Модуль / тема", "Часы", "Нарастающим итогом", "Неделя, даты"],
-          [[str(i), f"{r['module']}: {r['topic']}", num(r["hours"]), num(r["cumulative"]), ""] for i, r in enumerate(calendar_rows(ctx.sk), 1)])
-    pending(ctx.doc, "[Последовательность построена по каркасу. Недели и даты занятий задаёт методист.]")
+    plan = calendar_plan(ctx.sk, ctx.req)
+    if plan["mode"] == "sequence":
+        table(ctx.doc, ["№", "Модуль / тема", "Часы", "Нарастающим итогом", "Неделя, даты"],
+              [[str(i), f"{r['module']}: {r['topic']}", num(r["hours"]), num(r["cumulative"]), ""] for i, r in enumerate(calendar_rows(ctx.sk), 1)])
+        pending(ctx.doc, "[Последовательность построена по каркасу. Недели и даты занятий задаёт методист.]")
+        return True
+
+    def hours(c):
+        return num(c["hours"]) + (f" (+ СРС {num(c['srs'])})" if c["srs"] else "")
+
+    if plan["mode"] == "sessions":
+        rows = [[str(s["week"]), str(s["n"]), "; ".join(s["topics"]), hours(s)] for s in plan["sessions"]]
+    else:
+        rows = [[str(w["week"]), "", "; ".join(w["topics"]), hours(w)] for w in plan["weeks"]]
+    table(ctx.doc, ["Неделя", "Занятие", "Темы", "Часы"], rows)
+    if plan["note"]:
+        pending(ctx.doc, f"[{plan['note']}]")
+    pending(ctx.doc, "[График построен по числам из запроса. Даты занятий задаёт методист.]")
     return True
 
 

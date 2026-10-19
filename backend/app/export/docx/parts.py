@@ -109,7 +109,7 @@ def write_draft_notes(ctx: DocContext, missing: List[str]) -> None:
         g = m["generation"]
         doc.add_paragraph(f"Черновик создан агентом за {max(1, round(g['seconds'] / 60))} мин, стоимость генерации {g['rub']:.2f} ₽ "
                           f"({g['tokensIn'] + g['tokensOut']} токенов, модели GigaChat в Cloud.ru).")
-    unmet = [r for r in requirement_status(ctx.req, ctx.kit, lectures_coverage(ctx.sk, ctx.lectures))
+    unmet = [r for r in requirement_status(ctx.req, ctx.kit, lectures_coverage(ctx.sk, ctx.lectures), ctx.sk)
              if r["status"] in ("not_done", "todo", "partial", "manual")]
     if unmet:
         doc.add_paragraph("Пожелания запроса, требующие вашего внимания:")

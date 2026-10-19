@@ -7,7 +7,7 @@ from typing import Any, Dict, List, Optional
 
 from app.models import Request, Skeleton
 from app.normative import CONFIRMED, normative_items
-from app.pipeline.extras import requirement_status
+from app.pipeline.extras import calendar_plan, requirement_status
 from app.pipeline.lectures import lecture_topics, lectures_coverage
 from app.templates.registry import get_template
 from app.templates.sections import section_status
@@ -144,7 +144,8 @@ def build_report(run: Dict[str, Any], kit: Optional[Dict[str, Any]], lectures: O
     has_lit = bool(literature.get("web") or literature.get("books"))
     refs = normative_items(template, sk, req, run.get("references"))
     sections = section_status(template, bool(kit and kit.get("attestation")), lectures_state,
-                              bool((kit or {}).get("workprograms")), has_lit, basis_ok=all(r["status"] == CONFIRMED for r in refs))
+                              bool((kit or {}).get("workprograms")), has_lit, basis_ok=all(r["status"] == CONFIRMED for r in refs),
+                              calendar_built=calendar_plan(sk, req)["mode"] != "sequence")
     filled = [s for s in sections if s["status"] == "filled"]
     missing = [s for s in sections if s["status"] in ("empty", "partial", "unconfirmed")]
     sections_item = _item(
@@ -246,7 +247,7 @@ def build_report(run: Dict[str, Any], kit: Optional[Dict[str, Any]], lectures: O
         "summary": _summary(checklist),
         "toConfirm": _to_confirm(kit, refs, has_lit, mentions),
         "checklist": checklist,
-        "requirements": requirement_status(req, kit, cover),
+        "requirements": requirement_status(req, kit, cover, sk),
         "assumptions": run.get("assumptions", []),
         "knownIssues": list(run.get("errors") or []) + list(run.get("notes") or []),
         "generation": {"attempts": run.get("attempts"), "usage": run.get("usage")},

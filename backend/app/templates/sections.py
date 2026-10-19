@@ -15,7 +15,7 @@ ALWAYS_FILLED = {"goal", "audience", "form", "volume", "outcomes", "plan", "them
 
 
 def section_status(template: str, has_attestation_criteria: bool, lectures: str = "none", has_workprograms: bool = False,
-                   has_literature: bool = False, basis_ok: bool = False) -> List[Dict[str, str]]:
+                   has_literature: bool = False, basis_ok: bool = False, calendar_built: bool = False) -> List[Dict[str, str]]:
     """lectures: none, partial или full: готовы ли планы лекций для модулей с лекциями.
     basis_ok: все акты и профстандарты основания разработки подтверждены."""
     out = []
@@ -29,7 +29,7 @@ def section_status(template: str, has_attestation_criteria: bool, lectures: str 
         elif key == "literature":
             status = "partial" if has_literature else "empty"  # ссылки проверены кодом, но существование книг и содержание подтверждает методист
         elif key == "calendar":
-            status = "partial"  # последовательность строится кодом, недели и даты задаёт методист
+            status = "filled" if calendar_built else "partial"  # без чисел в запросе недели и даты задаёт методист
         elif key == "staff":
             status = "requisites"
         elif key == "basis":

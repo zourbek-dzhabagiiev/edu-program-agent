@@ -111,6 +111,13 @@ export function ClarifyScreen({ project, readOnly, reload }: { project: Project;
   const fromFile = (key: string, hint: string) =>
     project.paramSources?.[key] ? `Из файла ${project.paramSources[key]}. Проверьте. ${hint}` : hint;
 
+  const c = project.constraints;
+  const schedule = [
+    c.durationWeeks ? `срок ${c.durationWeeks} нед.` : '',
+    c.sessionsPerWeek ? `занятий в неделю: ${c.sessionsPerWeek}` : '',
+    c.sessionHours ? `по ${c.sessionHours} ч` : '',
+  ].filter(Boolean).join(', ');
+
   const left = known.filter((f) => f.key !== 'audience' && f.key !== 'entryLevel');
   const right = known.filter((f) => f.key === 'audience' || f.key === 'entryLevel');
 
@@ -166,6 +173,7 @@ export function ClarifyScreen({ project, readOnly, reload }: { project: Project;
             value={project.template ? `${TEMPLATE_NAMES[project.template]} (выбран агентом)` : ''}
             readOnly
           />
+          {schedule && <Field label="Расписание из запроса" hint="Календарный график будет построен по этим числам." disabled value={schedule} readOnly />}
           {left.map((f) => (
             <Field
               key={f.key}

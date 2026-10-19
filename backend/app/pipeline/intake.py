@@ -67,6 +67,13 @@ def _texts(v, limit: int = 12) -> List[str]:
     return [x.strip() for x in v if isinstance(x, str) and x.strip()][:limit] if isinstance(v, list) else []
 
 
+def _bounded(v, low: float, high: float, whole: bool = False) -> Optional[float]:
+    n = _num(v)
+    if n is None or not low <= n <= high or (whole and n != int(n)):
+        return None
+    return int(n) if whole else n
+
+
 REFERENCE_FIELDS = ("volume", "audience", "entryLevel", "form", "attestation")
 
 
@@ -98,6 +105,9 @@ def parse_request(client: LLMClient, text: str, references: Optional[List[Refere
         min_practice_hours=None if data.get("selfStudyOnly") is True else _num(data.get("minPracticeHours")),
         attestation_hours=_num(data.get("attestationHours")),
         self_study_only=data.get("selfStudyOnly") is True,
+        duration_weeks=_bounded(data.get("durationWeeks"), 1, 52, whole=True),
+        sessions_per_week=_bounded(data.get("sessionsPerWeek"), 1, 7, whole=True),
+        session_hours=_bounded(data.get("sessionHours"), 1, 8),
         required_topics=_texts(data.get("requiredTopics")),
         extra_requirements=_texts(data.get("extraRequirements")),
         template=template,

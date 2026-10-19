@@ -120,6 +120,10 @@ export interface Constraints {
   attestationHours?: number;
   /** По запросу вся работа самостоятельная. */
   selfStudyOnly?: boolean;
+  /** Срок, частота и длительность занятий, названные в запросе. */
+  durationWeeks?: number;
+  sessionsPerWeek?: number;
+  sessionHours?: number;
 }
 
 export interface Question {

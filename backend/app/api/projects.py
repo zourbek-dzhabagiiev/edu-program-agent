@@ -63,6 +63,9 @@ def _constraints(req: Request) -> Dict[str, Any]:
         out["attestationHours"] = req.attestation_hours
     if req.self_study_only:
         out["selfStudyOnly"] = True
+    for key, value in (("durationWeeks", req.duration_weeks), ("sessionsPerWeek", req.sessions_per_week), ("sessionHours", req.session_hours)):
+        if value:
+            out[key] = value
     return out
 
 
