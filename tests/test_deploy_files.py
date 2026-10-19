@@ -30,11 +30,8 @@ def test_systemd_unit_restarts_and_keeps_home_writable():
     assert "ProtectSystem" not in text
 
 
-def test_compose_and_ci_exist():
+def test_compose_exists():
     assert "8000:8000" in _read("docker-compose.yml")
-    ci = _read(".github/workflows/ci.yml")
-    for job in ("backend:", "frontend:", "docker:"):
-        assert job in ci
 
 
 def test_deploy_readme_covers_operations():

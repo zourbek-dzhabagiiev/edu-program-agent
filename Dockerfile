@@ -11,7 +11,7 @@ RUN pip install --no-cache-dir -r backend/requirements.txt
 COPY backend backend
 COPY frontend/dist frontend/dist
 
-RUN useradd --system --no-create-home agent \
+RUN useradd --system --uid 10001 --no-create-home agent \
     && mkdir -p /app/data \
     && chown agent /app/data
 

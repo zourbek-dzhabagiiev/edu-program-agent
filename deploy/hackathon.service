@@ -1,5 +1,6 @@
 # Автозапуск через systemd (если на ВМ есть sudo). Установка:
 #   sudo cp deploy/hackathon.service /etc/systemd/system/ && sudo systemctl enable --now hackathon
+# После изменения юнита: sudo cp deploy/hackathon.service /etc/systemd/system/ && sudo systemctl daemon-reload
 # Путь и пользователь подставить свои.
 [Unit]
 Description=Агент образовательных программ
