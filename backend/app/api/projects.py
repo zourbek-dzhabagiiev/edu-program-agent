@@ -22,6 +22,8 @@ from app.pipeline.literature import build_literature
 from app.pipeline.workprogram import build_workprograms, refresh_workprogram
 from app.pipeline.intake import apply_answers, build_questions, parse_request
 from app.pipeline.run import DEFAULTS, references_meta
+from app.normative import standards_view
+from app.pipeline.profstandards import select_candidates
 from app.pipeline.skeleton import build_skeleton
 from app.provenance import apply_methodist_edits
 from app.storage.files import atomic_write_text
@@ -352,6 +354,7 @@ class ProjectService(RegenerateMixin):
     def _do_skeleton(self, pid: str, req: Request, assumptions: List[Dict[str, Any]]) -> None:
         client = self.make_client(pid, "skeleton")
         self._armed(client, get_settings().step_timeout_skeleton, "Построение каркаса")
+        req.profstandard_candidates = select_candidates(req, self.store.read(pid, "references.json") or [])
         result = build_skeleton(client, req)
         if result.value is None:
             raise ProjectError(500, "Агент не смог составить каркас: ответ не удалось разобрать. Повторите шаг.")
@@ -364,7 +367,8 @@ class ProjectService(RegenerateMixin):
             "references": self.store.read(pid, "references.json") or []})
 
         def change(p: Dict[str, Any]) -> None:
-            p.update({"skeleton": sk.to_dict(), "stage": "approve", "running": False, "nextStage": None, "runningUntil": 0})
+            p.update({"skeleton": sk.to_dict(), "stage": "approve", "running": False, "nextStage": None, "runningUntil": 0,
+                      "profstandards": standards_view(sk, req)})
             self._add_usage(p, client)
 
         self._update(pid, change)

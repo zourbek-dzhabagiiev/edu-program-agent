@@ -10,8 +10,9 @@ MODEL = "model"
 MODEL_REVIEWED = "model_reviewed"
 METHODIST = "methodist"
 REFERENCE = "reference"
+REGISTRY = "registry"
 
-LEVELS = (CODE, MODEL, MODEL_REVIEWED, METHODIST, REFERENCE)
+LEVELS = (CODE, MODEL, MODEL_REVIEWED, METHODIST, REFERENCE, REGISTRY)
 
 LABELS = {
     CODE: "Посчитано автоматически",
@@ -19,6 +20,7 @@ LABELS = {
     MODEL_REVIEWED: "Ключ подтверждён второй проверкой",
     METHODIST: "Изменено вами",
     REFERENCE: "Из ваших материалов",
+    REGISTRY: "Проверено по справочнику",
 }
 
 
@@ -66,6 +68,10 @@ def apply_methodist_edits(old: Skeleton, new: Skeleton) -> None:
         pc = old_c.get(c.id)
         same = pc is not None and (pc.title, pc.outcome_ids, pc.labor_function_note) == (c.title, c.outcome_ids, c.labor_function_note)
         c.provenance = pc.provenance if same else METHODIST
+        if pc is not None:
+            c.standard, c.labor_functions, c.labor_functions_source = pc.standard, list(pc.labor_functions), pc.labor_functions_source
+        else:
+            c.standard, c.labor_functions, c.labor_functions_source = "", [], ""
 
     pa, na = old.attestation, new.attestation
     na.provenance = pa.provenance if (pa.form, pa.hours) == (na.form, na.hours) else METHODIST

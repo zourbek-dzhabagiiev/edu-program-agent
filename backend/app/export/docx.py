@@ -11,6 +11,7 @@ from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.shared import Pt
 
 from app.models import Request, Skeleton
+from app.normative import CONFIRMED, competency_standard, normative_items
 from app.pipeline.extras import calendar_rows, final_test_questions, requirement_status
 from app.pipeline.lectures import lectures_coverage
 from app.provenance import LABELS
@@ -65,7 +66,19 @@ def _plan_rows(sk: Skeleton, detailed: bool) -> List[List[str]]:
     return rows
 
 
-def _competency_table(doc, sk: Skeleton, template: str) -> None:
+def _function_cell(c, req: Request) -> str:
+    """Профстандарт и трудовые функции компетенции с пометкой, откуда они взяты."""
+    std = competency_standard(c, req)
+    if std:
+        cand = std["candidate"]
+        status = "подтверждён" if std["status"] == CONFIRMED else UNCONFIRMED
+        return (f"{cand['code']} «{cand['title']}»\nТрудовые функции: " + "; ".join(std["functions"]) + f"\n({status}: {std['note']})")
+    if c.labor_function_note:
+        return f"{c.labor_function_note} ({UNCONFIRMED})"
+    return f"{EMPTY} (подходящая трудовая функция не найдена, указывает методист, {UNCONFIRMED})"
+
+
+def _competency_table(doc, sk: Skeleton, template: str, req: Request) -> None:
     with_function = bool(get_template(template).get("requiresProfStandards"))
     header = ["Компетенция"] + (["Трудовая функция (код)"] if with_function else []) + ["Знания", "Умения", "Навыки"]
     kinds = {o.id: o for o in sk.outcomes}
@@ -73,16 +86,16 @@ def _competency_table(doc, sk: Skeleton, template: str) -> None:
     for c in sk.competencies:
         row = [f"{c.id}. {c.title}"]
         if with_function:
-            code = ", ".join(c.labor_functions) or c.labor_function_note
-            row.append(f"{code} (не подтверждён)" if code else "____________ (указывает методист, не подтверждён)")
+            row.append(_function_cell(c, req))
         for kind in ("knowledge", "ability", "skill"):
             row.append("\n".join(f"{oid}. {kinds[oid].text}" for oid in c.outcome_ids if oid in kinds and kinds[oid].kind == kind))
         rows.append(row)
     _table(doc, header, rows)
 
 
-def _map_table(doc, sk: Skeleton, kit: Dict[str, Any], lectures: Optional[List[Dict[str, Any]]]) -> None:
-    cmap = build_competency_map(sk, kit, lectures)
+def _map_table(doc, sk: Skeleton, kit: Dict[str, Any], lectures: Optional[List[Dict[str, Any]]],
+               candidates: Optional[List[Dict[str, Any]]] = None) -> None:
+    cmap = build_competency_map(sk, kit, lectures, candidates)
     rows = []
     for c in cmap["competencies"]:
         rows.append([f"{c['id']}. {c['title']}", "", "", "", ""])
@@ -219,8 +232,32 @@ def _literature(doc, lit: Optional[Dict[str, Any]]) -> bool:
     return False
 
 
+def _status_text(item: Dict[str, Any]) -> str:
+    if item["status"] == CONFIRMED:
+        when = f", сверено {item['checkedAt']}" if item.get("checkedAt") else ""
+        return item.get("note") or f"подтверждён{when}"
+    return UNCONFIRMED
+
+
+def _basis(doc, items: List[Dict[str, Any]]) -> None:
+    if all(i["status"] == CONFIRMED for i in items):
+        doc.add_paragraph("Акты и профессиональные стандарты сверены с первоисточниками, даты сверки указаны в таблице. "
+                          "Действие каждого документа на дату утверждения программы проверьте ещё раз.")
+    else:
+        doc.add_paragraph("Часть актов и профессиональных стандартов агент подтвердить не смог: они помечены «не подтверждён». "
+                          "Укажите действующие акты и проверьте их по первоисточнику.")
+    rows = []
+    for i in items:
+        title = i["title"]
+        if i.get("functions"):
+            title += "\nТрудовые функции: " + "; ".join(f"{f['code']} «{f['title']}»" if f["title"] else f["code"] for f in i["functions"])
+            title += "\nКомпетенции: " + ", ".join(i["competencies"])
+        rows.append([title, i.get("source") or (EMPTY if i.get("requisitesBlank") else ""), _status_text(i)])
+    _table(doc, ["Документ", "Источник / реквизиты", "Статус"], rows)
+
+
 def _section_body(doc, key, sk: Skeleton, req: Request, template: str, kit: Optional[Dict[str, Any]] = None,
-                  lectures: Optional[List[Dict[str, Any]]] = None) -> bool:
+                  lectures: Optional[List[Dict[str, Any]]] = None, references: Optional[List[Dict[str, Any]]] = None) -> bool:
     """Возвращает True, если раздел заполнен."""
     if key == "goal":
         doc.add_paragraph(sk.goal)
@@ -233,7 +270,7 @@ def _section_body(doc, key, sk: Skeleton, req: Request, template: str, kit: Opti
     elif key == "volume":
         doc.add_paragraph(f"Объём программы: {_num(req.volume or 0)} ч, включая итоговую аттестацию.")
     elif key == "outcomes" and sk.competencies:
-        _competency_table(doc, sk, template)
+        _competency_table(doc, sk, template, req)
     elif key == "outcomes":
         for kind, title in KIND_TITLES.items():
             items = [o for o in sk.outcomes if o.kind == kind]
@@ -252,7 +289,7 @@ def _section_body(doc, key, sk: Skeleton, req: Request, template: str, kit: Opti
             return True
         doc.add_paragraph("Каждый результат обучения проверяется тестовыми вопросами и заданиями семинаров (приложение).")
         if sk.competencies:
-            _map_table(doc, sk, kit, lectures)
+            _map_table(doc, sk, kit, lectures, req.profstandard_candidates)
         else:
             _coverage_table(doc, sk, kit)
         att = kit.get("attestation")
@@ -270,14 +307,7 @@ def _section_body(doc, key, sk: Skeleton, req: Request, template: str, kit: Opti
             _pending(doc, "[Результаты с недостаточным числом оценочных средств: " + ", ".join(kit["uncovered"]) + "]")
         return True
     elif key == "basis":
-        doc.add_paragraph(
-            "Нормативная база и профессиональные стандарты (с кодами трудовых функций) не подтверждены агентом. "
-            "Укажите действующие акты и проверьте их по первоисточнику."
-        )
-        _table(doc, ["Документ", "Реквизиты", "Статус"], [
-            [r["title"], EMPTY if r.get("requisitesBlank") else "", UNCONFIRMED]
-            for r in get_template(template)["normativeBase"]
-        ])
+        _basis(doc, normative_items(template, sk, req, references))
     elif key == "document":
         doc.add_paragraph(get_template(template)["documentNote"])
     elif key == "staff":
@@ -316,7 +346,8 @@ def _report_appendix(doc, report: Dict[str, Any]) -> None:
 
 
 def build_docx(sk: Skeleton, req: Request, kit: Optional[Dict[str, Any]] = None,
-               lectures: Optional[List[Dict[str, Any]]] = None, report: Optional[Dict[str, Any]] = None) -> bytes:
+               lectures: Optional[List[Dict[str, Any]]] = None, report: Optional[Dict[str, Any]] = None,
+               references: Optional[List[Dict[str, Any]]] = None) -> bytes:
     template = req.template or "dpp_pk"
     sections = template_sections(template)
     doc = Document()
@@ -335,11 +366,16 @@ def build_docx(sk: Skeleton, req: Request, kit: Optional[Dict[str, Any]] = None,
         doc.add_paragraph(f"Руководитель: {EMPTY}  подпись: {EMPTY}")
     p = doc.add_paragraph("Черновик, подготовленный агентом. Требует утверждения методистом.")
     p.runs[0].italic = True
+    if get_template(template).get("normativePlacement") == "preamble":
+        items = normative_items(template, sk, req, references)
+        doc.add_paragraph("Программа разработана в соответствии с: " + "; ".join(i["title"] for i in items) + ".")
+        if any(i["status"] != CONFIRMED for i in items):
+            _pending(doc, "[Часть актов не подтверждена агентом: проверьте их по первоисточнику.]")
 
     missing: List[str] = []
     for num, title, key in sections:
         doc.add_heading(f"{num}. {title}", level=2)
-        done = _section_body(doc, key, sk, req, template, kit, lectures) if key else False
+        done = _section_body(doc, key, sk, req, template, kit, lectures, references) if key else False
         if not done:
             if key != "literature":
                 _pending(doc)
@@ -371,4 +407,4 @@ def build_docx(sk: Skeleton, req: Request, kit: Optional[Dict[str, Any]] = None,
 def build_from_run(run: Dict[str, Any], kit: Optional[Dict[str, Any]] = None, lectures: Optional[List[Dict[str, Any]]] = None,
                    reference_texts: Optional[List[str]] = None) -> bytes:
     report = build_report(run, kit, lectures, reference_texts)
-    return build_docx(Skeleton.from_dict(run["skeleton"]), Request.from_dict(run["request"]), kit, lectures, report)
+    return build_docx(Skeleton.from_dict(run["skeleton"]), Request.from_dict(run["request"]), kit, lectures, report, run.get("references"))

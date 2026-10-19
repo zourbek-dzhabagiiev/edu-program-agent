@@ -6,6 +6,7 @@ from __future__ import annotations
 from typing import Any, Dict, List, Optional
 
 from app.models import Request, Skeleton
+from app.normative import CONFIRMED, normative_items
 from app.pipeline.extras import requirement_status
 from app.pipeline.lectures import lecture_topics, lectures_coverage
 from app.templates.registry import get_template
@@ -94,9 +95,14 @@ def _to_confirm(kit: Optional[Dict[str, Any]], refs: List[Dict[str, Any]], has_l
                         "items": unreviewed})
         if kit.get("attestation"):
             out.append({"kind": "threshold", "text": "Задайте порог зачёта: агент его не придумывает.", "items": []})
-    if refs:
-        out.append({"kind": "sources", "text": f"Проверьте по первоисточнику акты и профстандарты: {len(refs)} (все помечены «не подтверждён»).",
-                    "items": [r["title"] for r in refs]})
+    pending = [r for r in refs if r["status"] != CONFIRMED]
+    if pending:
+        out.append({"kind": "sources", "text": f"Проверьте по первоисточнику акты и профстандарты, помеченные «не подтверждён»: {len(pending)}.",
+                    "items": [r["title"] for r in pending]})
+    chosen = [r for r in refs if r.get("kind") == "profstandard" and r.get("origin") == "registry"]
+    if chosen:
+        out.append({"kind": "profstandard", "text": "Проверьте, что выбранный профстандарт подходит программе и действует на дату утверждения.",
+                    "items": [r["title"] for r in chosen]})
     out.append({"kind": "requisites", "text": "Впишите реквизиты приказа, ФИО преподавателей и подписи: агент их не заполняет.", "items": []})
     out.append({"kind": "literature", "items": [],
                 "text": ("Проверьте литературу: ссылки проверены только на открытие страницы, книги не подтверждены." if has_literature
@@ -125,8 +131,9 @@ def build_report(run: Dict[str, Any], kit: Optional[Dict[str, Any]], lectures: O
     lectures_state = "none" if not cover["ready"] else ("partial" if cover["missing"] else "full")
     literature = (kit or {}).get("literature") or {}
     has_lit = bool(literature.get("web") or literature.get("books"))
+    refs = normative_items(template, sk, req, run.get("references"))
     sections = section_status(template, bool(kit and kit.get("attestation")), lectures_state,
-                              bool((kit or {}).get("workprograms")), has_lit)
+                              bool((kit or {}).get("workprograms")), has_lit, basis_ok=all(r["status"] == CONFIRMED for r in refs))
     filled = [s for s in sections if s["status"] == "filled"]
     missing = [s for s in sections if s["status"] in ("empty", "partial", "unconfirmed")]
     sections_item = _item(
@@ -163,31 +170,32 @@ def build_report(run: Dict[str, Any], kit: Optional[Dict[str, Any]], lectures: O
                        f"модулей без второго прохода: {len(summary.get('unreviewedModules', []))}. Ключи подтверждает методист.")
         else:
             status, message = "ok", "Каждый результат раскрыт темой и проверяется минимум двумя средствами. Ключи подтверждает методист."
-    cmap = build_competency_map(sk, kit, lectures)
+    cmap = build_competency_map(sk, kit, lectures, req.profstandard_candidates)
     details["competencyMap"] = cmap
     message = f"Компетенций: {cmap['summary']['competencies']}, результатов: {cmap['summary']['outcomes']}. " + message
     outcomes_item = _item(3, "Результаты обучения раскрыты и проверяются минимум двумя средствами", status, message, details)
 
-    refs = [{"title": r["title"], "status": r["status"]} for r in get_template(template)["normativeBase"]]
-    for m in run.get("references") or []:
-        for code in m.get("standards", []):
-            refs.append({"title": f"Профстандарт {code} (назван в файле «{m['name']}»)", "status": "unconfirmed", "source": "reference"})
     web = literature.get("web") or []
     books = literature.get("books") or []
-    items = [{**r, "kind": "normative"} for r in refs]
+    items = list(refs)
     items += [{"title": f"{w['title']} ({w['url']})", "status": w["status"], "note": w.get("note", ""), "kind": "web"} for w in web]
     items += [{"title": ", ".join(x for x in (b["author"], b["title"], b.get("year", ""), b.get("publisher", "")) if x),
                "status": "unconfirmed", "note": b.get("note", ""), "kind": "book"} for b in books]
     confirmed = sum(1 for i in items if i["status"] == "confirmed")
+    acts = refs
+    acts_ok = sum(1 for r in acts if r["status"] == CONFIRMED)
+    links_ok = sum(1 for w in web if w["status"] == "confirmed")
+    parts = []
+    if acts:
+        parts.append(f"Акты и профстандарты: {len(acts)}, подтверждено по первоисточнику или справочнику: {acts_ok}"
+                     + ("; остальное помечено «не подтверждён»." if acts_ok < len(acts) else "."))
     if has_lit:
-        message = (f"Ссылок на документацию: {len(web)}, открываются при проверке: {confirmed}. Книг: {len(books)}, все «не подтверждён»: проверьте наличие изданий. "
-                   "Акты и профстандарты агент не подтверждает: они помечены «не подтверждён»." if refs else
-                   f"Ссылок на документацию: {len(web)}, открываются при проверке: {confirmed}. Книг: {len(books)}, все «не подтверждён»: проверьте наличие изданий.")
-    elif refs:
-        message = "Агент не подтверждает акты: нормативные ссылки помечены «не подтверждён», раздел литературы пуст."
+        parts.append(f"Ссылок на документацию: {len(web)}, открываются при проверке: {links_ok}. Книг: {len(books)}, все «не подтверждён»: проверьте наличие изданий.")
     else:
-        message = "Агент не подбирает литературу: раздел литературы пуст и помечен для методиста."
-    sources_item = _item(4, "Источники, акты и профстандарты существуют, неподтверждённое помечено", "warn", message,
+        parts.append("Агент не подбирает литературу: раздел литературы пуст и помечен для методиста.")
+    message = " ".join(parts)
+    sources_ok = has_lit and len(items) == confirmed
+    sources_item = _item(4, "Источники, акты и профстандарты существуют, неподтверждённое помечено", "ok" if sources_ok else "warn", message,
                          {"confirmed": confirmed, "unconfirmed": len(items) - confirmed, "items": items})
 
     requisites_item = _item(5, "Реквизиты, ФИО и подписи пустые", "ok",

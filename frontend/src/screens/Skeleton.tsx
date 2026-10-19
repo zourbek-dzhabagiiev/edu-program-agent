@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { api } from '../api';
-import type { Checks, Competency, Hours, HoursField, Issue, Module, Outcome, OutcomeKind, Project, Skeleton } from '../domain/types';
+import type { Checks, Competency, Hours, HoursField, Issue, Module, Outcome, OutcomeKind, ProfStandardView, Project, Skeleton } from '../domain/types';
 import { checkSkeleton, errorsOf, rowTotal } from '../domain/validators';
 import { STEPS } from '../domain/types';
 import { AutoCheckBanner, Badge, Button, Dialog, Field, Note, TrustBadge } from '../ui/kit';
@@ -123,7 +123,34 @@ function withProvenance(local: Skeleton, server: Skeleton): Skeleton {
   };
 }
 
-function CompetenciesCard({ skel, readOnly, withFunction, change }: { skel: Skeleton; readOnly: boolean; withFunction: boolean; change: (s: Skeleton) => void }) {
+function FunctionBlock({ c, standards, readOnly, onNote }: { c: Competency; standards: ProfStandardView[]; readOnly: boolean; onNote: (v: string) => void }) {
+  const std = standards.find((s) => s.code === c.standard);
+  const chosen = std && (c.laborFunctions ?? []).length > 0;
+  if (chosen) {
+    return (
+      <div className="comp__fn">
+        <div className="t-caption t-muted">
+          Профстандарт {std.code} «{std.title}»
+        </div>
+        {(c.laborFunctions ?? []).map((code) => (
+          <div key={code} className="comp__fn-row">
+            <span className="code">{code}</span>
+            <span className="comp__text">{std.functions.find((f) => f.code === code)?.title}</span>
+          </div>
+        ))}
+        <TrustBadge provenance={c.laborFunctionsSource === 'reference' ? 'reference' : 'registry'} />
+      </div>
+    );
+  }
+  return (
+    <div className="comp__fn">
+      <div className="t-caption t-muted">Подходящая трудовая функция не найдена, укажите сами — не подтверждён.</div>
+      <Field label="Трудовая функция (если не подобрана агентом)" value={c.laborFunctionNote ?? ''} disabled={readOnly} onChange={(e) => onNote(e.target.value)} />
+    </div>
+  );
+}
+
+function CompetenciesCard({ skel, readOnly, withFunction, standards, change }: { skel: Skeleton; readOnly: boolean; withFunction: boolean; standards: ProfStandardView[]; change: (s: Skeleton) => void }) {
   const comps = skel.competencies ?? [];
   if (comps.length === 0) return null;
   const setComp = (id: string, patch: Partial<Competency>) =>
@@ -144,14 +171,7 @@ function CompetenciesCard({ skel, readOnly, withFunction, change }: { skel: Skel
               <input className="ghost" aria-label={`Название компетенции ${c.id}`} disabled={readOnly} value={c.title} onChange={(e) => setComp(c.id, { title: e.target.value })} />
               <TrustBadge provenance={c.provenance} />
             </div>
-            {withFunction && (
-              <Field
-                label="Трудовая функция (если не подобрана агентом)"
-                value={c.laborFunctionNote ?? ''}
-                disabled={readOnly}
-                onChange={(e) => setComp(c.id, { laborFunctionNote: e.target.value })}
-              />
-            )}
+            {withFunction && <FunctionBlock c={c} standards={standards} readOnly={readOnly} onNote={(v) => setComp(c.id, { laborFunctionNote: v })} />}
             {c.outcomeIds.map((oid) => {
               const o = skel.outcomes.find((x) => x.id === oid);
               return (
@@ -381,7 +401,7 @@ export function SkeletonScreen({ project, readOnly, reload }: { project: Project
           </div>
         </div>
 
-        <CompetenciesCard skel={skel} readOnly={readOnly} withFunction={project.template === 'dpp_pk'} change={change} />
+        <CompetenciesCard skel={skel} readOnly={readOnly} withFunction={project.template === 'dpp_pk'} standards={project.profstandards ?? []} change={change} />
 
         <div className={`card${hasErrors && !readOnly ? ' card--error' : ''}`} ref={planRef}>
           <div className="card__head">

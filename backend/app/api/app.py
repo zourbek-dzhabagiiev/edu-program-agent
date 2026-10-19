@@ -390,7 +390,8 @@ def create_app(
             raise HTTPException(status_code=409, detail="В проекте нет каркаса")
         kit_path = folder / "assessment.json"
         kit = json.loads(kit_path.read_text(encoding="utf-8")) if kit_path.is_file() else None
-        return build_competency_map(Skeleton.from_dict(run_data["skeleton"]), kit, store.read_lectures(project_id))
+        return build_competency_map(Skeleton.from_dict(run_data["skeleton"]), kit, store.read_lectures(project_id),
+                                    (run_data.get("request") or {}).get("profstandardCandidates"))
 
     @app.get("/projects/{project_id}/export/pptx", dependencies=[Depends(owned)])
     def export_pptx(project_id: str, module: Optional[str] = None):
@@ -431,7 +432,9 @@ def create_app(
             run_data = json.loads((folder / "run.json").read_text(encoding="utf-8"))
             kit = json.loads(kit_path.read_text(encoding="utf-8")) if kit_path.is_file() else None
             lectures = store.read_lectures(project_id)
-            cmap = build_competency_map(Skeleton.from_dict(run_data["skeleton"]), kit, lectures) if run_data.get("skeleton") else None
+            cmap = (build_competency_map(Skeleton.from_dict(run_data["skeleton"]), kit, lectures,
+                                         (run_data.get("request") or {}).get("profstandardCandidates"))
+                    if run_data.get("skeleton") else None)
             return JSONResponse({"run": run_data, "assessment": kit, "lectures": lectures, "competencyMap": cmap})
         if fmt not in FORMATS:
             raise HTTPException(status_code=404, detail="Неизвестный формат")

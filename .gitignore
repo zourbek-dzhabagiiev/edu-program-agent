@@ -20,3 +20,6 @@ ai.env
 !.env.example
 *.pem
 *.key
+
+# Настоящие файлы для ручных проверок, в репозиторий не попадают
+tests/fixtures_local/

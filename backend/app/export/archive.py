@@ -27,7 +27,7 @@ def build_archive(run: Dict[str, Any], kit: Optional[Dict[str, Any]], lectures: 
     report = build_report(run, kit, lectures, reference_texts)
     titles = {m.id: m.title for m in sk.modules}
 
-    files: Dict[str, bytes] = {"программа.docx": build_docx(sk, req, kit, lectures, report)}
+    files: Dict[str, bytes] = {"программа.docx": build_docx(sk, req, kit, lectures, report, run.get("references"))}
     missing: List[str] = []
 
     ready = [r for r in lectures if r.get("lectures")]
@@ -47,7 +47,7 @@ def build_archive(run: Dict[str, Any], kit: Optional[Dict[str, Any]], lectures: 
     else:
         missing.append("тесты для LMS (GIFT, Moodle XML, CSV): комплект не создан")
 
-    cmap = build_competency_map(sk, kit, lectures)
+    cmap = build_competency_map(sk, kit, lectures, (run.get("request") or {}).get("profstandardCandidates"))
     if cmap["competencies"]:
         buf = StringIO()
         csv.writer(buf, delimiter=";", lineterminator="\n").writerows(competency_map_csv_rows(cmap))

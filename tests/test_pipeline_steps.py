@@ -69,7 +69,7 @@ def draft(att=2, outcome_for_t3="Ум1", split=None):
 
 def test_code_allocates_hours_so_total_always_matches():
     for volume in (16, 24, 72, 256):
-        req = Request(topic="Python", volume=volume)
+        req = Request(topic="Python", volume=volume, template="dop")
         c, _ = client(draft())
         res = build_skeleton(c, req)
         assert res.ok and res.attempts == 1 and not res.notes

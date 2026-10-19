@@ -110,6 +110,7 @@ class Competency:
     labor_functions: List[str] = field(default_factory=list)
     labor_function_note: str = ""
     provenance: str = "model"
+    labor_functions_source: str = ""  # "reference": из приложенного профстандарта, "registry": из справочника, пусто: не выбрано
 
     @classmethod
     def from_dict(cls, d: Dict[str, Any]) -> "Competency":
@@ -121,12 +122,13 @@ class Competency:
             labor_functions=list(d.get("laborFunctions", [])),
             labor_function_note=d.get("laborFunctionNote", "") or "",
             provenance=d.get("provenance", "model"),
+            labor_functions_source=d.get("laborFunctionsSource", "") or "",
         )
 
     def to_dict(self) -> Dict[str, Any]:
         return {"id": self.id, "title": self.title, "outcomeIds": self.outcome_ids, "standard": self.standard,
                 "laborFunctions": self.labor_functions, "laborFunctionNote": self.labor_function_note,
-                "provenance": self.provenance}
+                "provenance": self.provenance, "laborFunctionsSource": self.labor_functions_source}
 
 
 @dataclass

@@ -80,7 +80,7 @@ def test_checks_find_each_problem():
 
 def test_skeleton_step_keeps_competencies_without_extra_call():
     c = LLMClient(FakeBackend([draft()]))
-    res = build_skeleton(c, Request(topic="Python", volume=16))
+    res = build_skeleton(c, Request(topic="Python", volume=16, template="dop"))
     assert res.ok and res.attempts == 1 and res.value.competencies[0].id == "К1"
     assert res.value.competencies[0].provenance == "model"
     assert not res.notes
@@ -118,7 +118,7 @@ def test_map_counts_means_and_statuses():
 def test_map_csv_header():
     sk, req = skeleton()
     rows = competency_map_csv_rows(build_competency_map(sk, kit_for(sk, req)))
-    assert rows[0] == ["Компетенция", "Трудовая функция", "Результат", "Вид", "Темы", "Темы с лекциями", "Вопросы", "Задания",
+    assert rows[0] == ["Компетенция", "Профстандарт", "Трудовые функции", "Результат", "Вид", "Темы", "Темы с лекциями", "Вопросы", "Задания",
                        "Итоговый тест", "Критерии аттестации", "Средств", "Статус"]
     assert len(rows) == 3
 

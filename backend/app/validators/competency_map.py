@@ -10,8 +10,19 @@ KIND_NAMES = {"knowledge": "Знание", "ability": "Умение", "skill": "
 STATUS_ORDER = {"ok": 0, "todo": 1, "error": 2}
 
 
+def _standard_view(c: Any, candidates: Optional[List[Dict[str, Any]]]) -> Dict[str, Any]:
+    """Профстандарт компетенции для таблицы: код, название, функции с названиями, источник и статус «подтверждён»."""
+    cand = next((x for x in candidates or [] if x["code"] == c.standard), None) if c.standard and c.labor_functions else None
+    titles = {f["code"]: f["title"] for f in cand["functions"]} if cand else {}
+    return {"standardTitle": cand["title"] if cand else "",
+            "laborFunctionDetails": [{"code": x, "title": titles.get(x, "")} for x in c.labor_functions],
+            "laborFunctionsSource": c.labor_functions_source,
+            "laborFunctionsStatus": "confirmed" if cand and c.labor_functions_source in ("reference", "registry") else ""}
+
+
 def build_competency_map(sk: Skeleton, kit: Optional[Dict[str, Any]] = None,
-                         lectures: Optional[List[Dict[str, Any]]] = None) -> Dict[str, Any]:
+                         lectures: Optional[List[Dict[str, Any]]] = None,
+                         candidates: Optional[List[Dict[str, Any]]] = None) -> Dict[str, Any]:
     need = get_settings().min_items_per_outcome
     outcomes = {o.id: o for o in sk.outcomes}
     topics: Dict[str, List[Dict[str, str]]] = {oid: [] for oid in outcomes}
@@ -75,21 +86,28 @@ def build_competency_map(sk: Skeleton, kit: Optional[Dict[str, Any]] = None,
                          "attestationCriteria": criteria[oid], "means": means, "status": status, "problems": problems})
         worst = max((r["status"] for r in rows), key=lambda s: STATUS_ORDER[s], default="todo")
         comps.append({"id": c.id, "title": c.title, "standard": c.standard, "laborFunctions": c.labor_functions,
-                      "laborFunctionNote": c.labor_function_note, "provenance": c.provenance, "status": worst, "outcomes": rows})
+                      "laborFunctionNote": c.labor_function_note, "provenance": c.provenance, "status": worst, "outcomes": rows,
+                      **_standard_view(c, candidates)})
     return {"competencies": comps,
             "summary": {"competencies": len(comps), "outcomes": sum(len(c["outcomes"]) for c in comps),
                         "outcomesWithTopic": with_topic, "outcomesWithEnoughMeans": enough}}
 
 
 def competency_map_csv_rows(cmap: Dict[str, Any]) -> List[List[str]]:
-    head = ["Компетенция", "Трудовая функция", "Результат", "Вид", "Темы", "Темы с лекциями", "Вопросы", "Задания",
+    head = ["Компетенция", "Профстандарт", "Трудовые функции", "Результат", "Вид", "Темы", "Темы с лекциями", "Вопросы", "Задания",
             "Итоговый тест", "Критерии аттестации", "Средств", "Статус"]
     names = {"ok": "ок", "todo": "ещё не проверено", "error": "ошибка"}
     rows = [head]
     for c in cmap["competencies"]:
-        lf = ", ".join(c["laborFunctions"]) or c["laborFunctionNote"] or "не подобрана"
+        lf = "; ".join(f"{d['code']} {d['title']}".strip() for d in c.get("laborFunctionDetails", [])) \
+            or ", ".join(c["laborFunctions"]) or c["laborFunctionNote"] or "не подобрана"
+        std = (f"{c['standard']} {c.get('standardTitle', '')}".strip() if c["standard"] else "")
+        if std and c.get("laborFunctionsStatus") == "confirmed":
+            std += " (подтверждён: " + ("из приложенного файла" if c["laborFunctionsSource"] == "reference" else "по справочнику") + ")"
+        elif c["standard"]:
+            std += " (не подтверждён)"
         for o in c["outcomes"]:
-            rows.append([f"{c['id']}. {c['title']}", lf, f"{o['id']}. {o['text']}", KIND_NAMES.get(o["kind"], o["kind"]),
+            rows.append([f"{c['id']}. {c['title']}", std, lf, f"{o['id']}. {o['text']}", KIND_NAMES.get(o["kind"], o["kind"]),
                          ", ".join(t["id"] for t in o["topics"]), ", ".join(o["lectureTopics"]), ", ".join(o["questions"]),
                          ", ".join(str(x) for x in o["tasks"]), ", ".join(o["finalTest"]),
                          ", ".join(str(n) for n in o["attestationCriteria"]), str(o["means"]), names[o["status"]]])

@@ -28,7 +28,7 @@ export const TEMPLATE_FULL_NAMES: Record<TemplateId, string> = {
 export type OutcomeKind = 'knowledge' | 'ability' | 'skill';
 
 /** Кто создал элемент и чем он проверен: от этого зависит, сколько доверия он заслуживает. */
-export type Provenance = 'code' | 'model' | 'model_reviewed' | 'methodist' | 'reference';
+export type Provenance = 'code' | 'model' | 'model_reviewed' | 'methodist' | 'reference' | 'registry';
 
 export const PROVENANCE_LABELS: Record<Provenance, string> = {
   code: 'Посчитано автоматически',
@@ -36,6 +36,7 @@ export const PROVENANCE_LABELS: Record<Provenance, string> = {
   model_reviewed: 'Ключ подтверждён второй проверкой',
   methodist: 'Изменено вами',
   reference: 'Из ваших материалов',
+  registry: 'Проверено по справочнику',
 };
 
 export interface Outcome {
@@ -77,7 +78,22 @@ export interface Competency {
   standard?: string;
   laborFunctions?: string[];
   laborFunctionNote?: string;
+  /** reference: из приложенного профстандарта, registry: из справочника, пусто: не выбрано. */
+  laborFunctionsSource?: '' | 'reference' | 'registry';
   provenance?: Provenance;
+}
+
+/** Выбранный для компетенций профстандарт с названиями функций (только то, что выбрано). */
+export interface ProfStandardView {
+  code: string;
+  title: string;
+  order: string;
+  source: 'reference' | 'registry';
+  fileName: string;
+  status: 'confirmed' | 'unconfirmed';
+  note: string;
+  competencies: string[];
+  functions: { code: string; title: string }[];
 }
 
 export interface Skeleton {
@@ -206,6 +222,11 @@ export interface CompetencyMap {
     status: 'ok' | 'todo' | 'error';
     laborFunctions: string[];
     laborFunctionNote: string;
+    standard?: string;
+    standardTitle?: string;
+    laborFunctionDetails?: { code: string; title: string }[];
+    laborFunctionsSource?: '' | 'reference' | 'registry';
+    laborFunctionsStatus?: '' | 'confirmed';
     outcomes: CompetencyMapOutcome[];
   }[];
   summary: { competencies: number; outcomes: number; outcomesWithTopic: number; outcomesWithEnoughMeans: number };
@@ -307,6 +328,8 @@ export interface Project {
   answers: Record<string, string>;
   clarifySkipped: boolean;
   skeleton: Skeleton | null;
+  /** Профстандарты, выбранные для компетенций (ДПП). */
+  profstandards?: ProfStandardView[];
   knownIssues: Issue[];
   stage: StepId;
   /** Шаг выполняется моделью или кодом; в это время runningUntil и nextStage заданы. */

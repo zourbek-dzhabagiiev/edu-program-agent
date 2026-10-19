@@ -12,6 +12,7 @@ from app.skills.loader import load_skill
 from app.validators import Checks, check_skeleton, error_messages
 
 from .competencies import normalize_competencies
+from .profstandards import candidates_block, verify_competencies
 from .retry import ValidatedResult, generate_validated
 
 
@@ -44,6 +45,9 @@ def _brief(request: Request) -> str:
     if request.min_practice_hours and not request.self_study_only:
         share = round(100 * request.min_practice_hours / request.volume)
         lines.append(f"Практика: практики и лабораторные вместе не меньше {share}% часов (в сумме pr и lab по темам)")
+    block = candidates_block(request.profstandard_candidates)
+    if block:
+        lines.append(block)
     return "\n".join(lines)
 
 
@@ -224,7 +228,7 @@ def build_skeleton(client: LLMClient, request: Request, max_attempts: int = 3) -
             sk = allocate_hours(parse_json(text), request)
         except (KeyError, TypeError, AttributeError) as e:
             raise ValueError(f"неверная структура каркаса: {e!r}")
-        state["notes"] = normalize_competencies(sk)
+        state["notes"] = normalize_competencies(sk) + verify_competencies(sk, request)
         state["sk"] = sk
         return sk
 

@@ -180,7 +180,7 @@ def test_report_lists_references_and_unconfirmed_standards(tmp_path):
     item = next(i for i in report["checklist"] if i["number"] == 8)
     assert item["status"] == "warn" and "не перенесены" in item["message"] and item["details"]["mismatches"]
     sources = next(i for i in report["checklist"] if i["number"] == 4)["details"]["items"]
-    assert any("06.015" in s["title"] and s["status"] == "unconfirmed" and s["source"] == "reference" for s in sources)
+    assert any("06.015" in s["title"] and s["status"] == "unconfirmed" and s["origin"] == "reference" for s in sources)
 
 
 def test_attestation_row_is_not_a_topic_of_the_last_module():

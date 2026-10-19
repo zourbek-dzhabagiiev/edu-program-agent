@@ -15,8 +15,9 @@ ALWAYS_FILLED = {"goal", "audience", "form", "volume", "outcomes", "plan", "them
 
 
 def section_status(template: str, has_attestation_criteria: bool, lectures: str = "none", has_workprograms: bool = False,
-                   has_literature: bool = False) -> List[Dict[str, str]]:
-    """lectures: none, partial или full: готовы ли планы лекций для модулей с лекциями."""
+                   has_literature: bool = False, basis_ok: bool = False) -> List[Dict[str, str]]:
+    """lectures: none, partial или full: готовы ли планы лекций для модулей с лекциями.
+    basis_ok: все акты и профстандарты основания разработки подтверждены."""
     out = []
     for num, title, key in template_sections(template):
         if key in ALWAYS_FILLED:
@@ -32,7 +33,7 @@ def section_status(template: str, has_attestation_criteria: bool, lectures: str 
         elif key == "staff":
             status = "requisites"
         elif key == "basis":
-            status = "unconfirmed"
+            status = "filled" if basis_ok else "unconfirmed"
         else:
             status = "empty"
         out.append({"number": num, "title": title, "status": status})

@@ -137,6 +137,12 @@ export function CheckScreen({ project, readOnly, reload }: { project: Project; r
                     <span>
                       {c.id}. {c.title}
                     </span>
+                    {c.standard && (c.laborFunctionDetails ?? []).length > 0 && (
+                      <span className="t-caption t-muted cmap__std">
+                        Профстандарт {c.standard}{c.standardTitle ? ` «${c.standardTitle}»` : ''}, функции: {(c.laborFunctionDetails ?? []).map((f) => f.code).join(', ')}{' '}
+                        <TrustBadge provenance={c.laborFunctionsSource === 'reference' ? 'reference' : 'registry'} />
+                      </span>
+                    )}
                   </div>
                   {c.outcomes.map((o) => (
                     <div key={o.id} className="cmap__row" role="row">

@@ -9,6 +9,7 @@ from app.models import Request
 from app.templates.registry import get_template
 
 from .intake import QUESTIONS, apply_answers, build_questions, parse_request
+from .profstandards import select_candidates
 from .skeleton import build_skeleton, final_checks
 
 # Значения, которыми закрываются вопросы без ответа (из шаблона по умолчанию). Каждое попадает в список допущений ответа.
@@ -37,6 +38,7 @@ def run_pipeline(client: LLMClient, text: str, answers: Optional[Dict[str, str]]
     if any(q["id"] == "template" for q in asked):
         request.template_reason = "Шаблон не определён по запросу, принят по умолчанию."
 
+    request.profstandard_candidates = select_candidates(request, references)
     result = build_skeleton(client, request)
     out: Dict[str, Any] = {
         "request": request.to_dict(),

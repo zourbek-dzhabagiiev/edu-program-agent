@@ -9,7 +9,20 @@
     "кружок",
     "интенсив"
   ],
-  "normativeBase": [],
+  "normativeBase": [
+    {
+      "title": "Федеральный закон от 29.12.2012 № 273-ФЗ «Об образовании в Российской Федерации»",
+      "status": "confirmed",
+      "source": "https://www.consultant.ru/document/cons_doc_LAW_140174/",
+      "checkedAt": "19.10.2026"
+    },
+    {
+      "title": "Приказ Минпросвещения России от 27.07.2022 № 629 «Об утверждении Порядка организации и осуществления образовательной деятельности по дополнительным общеобразовательным программам»",
+      "status": "confirmed",
+      "source": "http://publication.pravo.gov.ru/Document/View/0001202209270013",
+      "checkedAt": "19.10.2026"
+    }
+  ],
   "issuedDocument": "по шаблону ДОП",
   "requiresProfStandards": false,
   "defaults": {
@@ -96,5 +109,6 @@
   "kindHint": "general",
   "hintReason": "По смыслу запроса это общеразвивающая программа.",
   "approvalBlock": false,
-  "documentNote": ""
+  "documentNote": "",
+  "normativePlacement": "preamble"
 }

@@ -16,6 +16,12 @@ TOTAL_RE = re.compile(r"^\s*(итого|всего)\b", re.I)
 GROUP_RE = re.compile(r"^\s*(модуль|раздел)\b", re.I)
 ATTEST_RE = re.compile(r"^\s*(итоговая\s+)?аттестац|^\s*(зачёт|зачет|экзамен|защита)\b", re.I)
 STANDARD_RE = re.compile(r"(?<![\d.])\d{2}\.\d{3}(?![\d.])")
+# Коды трудовых функций встречаются и с кириллическими буквами («А/01.6»), поэтому в разборе буквы приводятся к латинице.
+CYR_TO_LAT = str.maketrans("АВСЕНКМРТХ", "ABCEHKMPTX")
+FUNCTION_RE = re.compile(r"(?<![\w/])([A-ZАВСЕНКМРТХ])/(\d{2})\.(\d)(?!\d)")
+DETAIL_RE = re.compile(r"Наименование\s*\|?\s*(.{3,250}?)\s*\|?\s*Код\s*\|?\s*([A-ZАВСЕНКМРТХ]/\d{2}\.\d)(?!\d)")
+NOT_A_TITLE = {"код", "наименование", "уровень квалификации", "уровень (подуровень) квалификации"}
+MAX_FUNCTIONS = 400
 CELL_SEP = " | "
 
 
@@ -44,6 +50,9 @@ class Reference:
     pages: Optional[int] = None
     warnings: List[str] = field(default_factory=list)
     standards: List[str] = field(default_factory=list)
+    standard_code: str = ""
+    standard_title: str = ""
+    labor_functions: List[Dict[str, str]] = field(default_factory=list)
 
     @property
     def chars(self) -> int:
@@ -51,8 +60,12 @@ class Reference:
 
     def to_meta(self) -> Dict[str, Any]:
         """Описание файла для проекта: без текста."""
-        return {"name": self.name, "kind": self.kind, "chars": self.chars, "pages": self.pages,
+        meta = {"name": self.name, "kind": self.kind, "chars": self.chars, "pages": self.pages,
                 "warnings": list(self.warnings), "standards": list(self.standards)}
+        if self.labor_functions:
+            meta.update({"standardCode": self.standard_code, "standardTitle": self.standard_title,
+                         "laborFunctions": [dict(f) for f in self.labor_functions]})
+        return meta
 
 
 def _kind(name: str) -> str:
@@ -120,7 +133,9 @@ def extract_text(name: str, data: bytes) -> Reference:
         raise UnsupportedReference(f"Файл «{name}»: не удалось прочитать, возможно, он повреждён.")
     if not text.strip() and not warnings:
         warnings.append("В файле не нашлось текста.")
-    return Reference(name=name, kind=kind, text=text, pages=pages, warnings=warnings, standards=_standards(text))
+    ref = Reference(name=name, kind=kind, text=text, pages=pages, warnings=warnings, standards=_standards(text))
+    _fill_standard(ref)
+    return ref
 
 
 def _standards(text: str) -> List[str]:
@@ -132,6 +147,71 @@ def _standards(text: str) -> List[str]:
                 if code not in found:
                     found.append(code)
     return found
+
+
+def _clean_title(raw: str) -> str:
+    t = re.sub(r"^\s*\d+\s+", "", " ".join(raw.replace("|", " ").split()))
+    return t.strip(" .;:")
+
+
+def _good_title(t: str) -> bool:
+    return len(t) >= 4 and t.lower() not in NOT_A_TITLE and not re.fullmatch(r"[\d\s\-–.]+", t)
+
+
+def labor_functions(text: str) -> List[Dict[str, str]]:
+    """Трудовые функции профстандарта из текста: [{"code": "A/01.6", "title": "...", "otf": "A"}].
+    Название берётся из подробного раздела («Наименование … Код …»), если его нет, из строки функциональной карты."""
+    titles: Dict[str, str] = {}
+    order: List[str] = []
+
+    def see(code: str, title: str) -> None:
+        if code not in order and len(order) < MAX_FUNCTIONS:
+            order.append(code)
+        if _good_title(title) and code not in titles:
+            titles[code] = title
+
+    lines = text.splitlines()
+    for m in DETAIL_RE.finditer(" ".join(text.split())):
+        see(m.group(2).translate(CYR_TO_LAT), _clean_title(m.group(1)))
+    for i, line in enumerate(lines):
+        for m in FUNCTION_RE.finditer(line):
+            code = m.group(0).translate(CYR_TO_LAT)
+            if code in titles:
+                continue
+            before = line[: m.start()]
+            if CELL_SEP.strip() in before:
+                cells = [c.strip() for c in before.split("|") if c.strip()]
+                title = _clean_title(cells[-1]) if cells else ""
+            else:
+                title = _clean_title(before)
+            if not _good_title(title) and not before.strip() and i:
+                title = _clean_title(lines[i - 1])
+            see(code, title if _good_title(title) and not FUNCTION_RE.search(title) else "")
+    return [{"code": c, "title": titles.get(c, ""), "otf": c[0]} for c in order if titles.get(c)]
+
+
+def standard_info(text: str) -> Dict[str, str]:
+    """Код и название профстандарта из заголовка файла; пусто, если файл на стандарт не похож."""
+    lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
+    head = lines[:120]
+    code = next((m.group(0) for ln in head for m in STANDARD_RE.finditer(ln) if "приказ" not in ln.lower()), "")
+    title = ""
+    for i, ln in enumerate(lines[:30]):
+        if ln.upper().startswith("ПРОФЕССИОНАЛЬНЫЙ СТАНДАРТ") and i + 1 < len(lines):
+            title = " ".join(lines[i + 1].split())[:200]
+            break
+    return {"code": code, "title": title}
+
+
+def _fill_standard(ref: Reference) -> None:
+    found = labor_functions(ref.text)
+    if not found:
+        return
+    info = standard_info(ref.text)
+    ref.labor_functions = found
+    ref.standard_code, ref.standard_title = info["code"], info["title"]
+    if not ref.standard_code:
+        ref.warnings.append("В файле найдены трудовые функции, но код профстандарта не определён: укажите стандарт сами.")
 
 
 def _digest_one(ref: Reference, limit: int) -> str:
@@ -235,8 +315,10 @@ def from_text(name: str, text: str) -> Reference:
     """Референс, переданный готовым текстом (например, в теле /run)."""
     if len(text.encode("utf-8")) > MAX_BYTES:
         raise TooLargeReference(f"Текст «{name}» больше {MAX_BYTES // (1024 * 1024)} МБ.")
-    return Reference(name=name, kind="txt", text=text, warnings=[] if text.strip() else ["В файле не нашлось текста."],
-                     standards=_standards(text))
+    ref = Reference(name=name, kind="txt", text=text, warnings=[] if text.strip() else ["В файле не нашлось текста."],
+                    standards=_standards(text))
+    _fill_standard(ref)
+    return ref
 
 
 TOPIC_RE = re.compile(r"^\s*(тема|модуль|раздел)\s*[\d.]+[.:)]?\s*", re.I)

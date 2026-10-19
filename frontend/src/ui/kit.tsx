@@ -74,6 +74,7 @@ const TRUST_ICON: Record<Provenance, IconName> = {
   model_reviewed: 'ShieldDoneOutline',
   methodist: 'ProfileOutline',
   reference: 'DocumentOutline',
+  registry: 'ShieldDoneOutline',
 };
 
 export function TrustBadge({ provenance }: { provenance: Provenance | undefined }) {

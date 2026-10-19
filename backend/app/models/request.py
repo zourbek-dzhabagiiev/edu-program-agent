@@ -26,6 +26,7 @@ class Request:
     template_reason: str = ""
     param_sources: Dict[str, str] = field(default_factory=dict)  # поле -> "reference", если взято из файла методиста
     reference_topics: List[str] = field(default_factory=list)  # заголовки тем из референсов, только ориентир
+    profstandard_candidates: List[Dict[str, Any]] = field(default_factory=list)  # стандарты с функциями, из которых выбирает модель
 
     def missing(self) -> list:
         """Поля, которых нет в запросе, в порядке вопросов."""
@@ -57,6 +58,7 @@ class Request:
             template_reason=d.get("templateReason", ""),
             param_sources=dict(d.get("paramSources", {})),
             reference_topics=list(d.get("referenceTopics", [])),
+            profstandard_candidates=list(d.get("profstandardCandidates", [])),
         )
 
     def to_dict(self) -> Dict[str, Any]:
@@ -76,4 +78,5 @@ class Request:
             "templateReason": self.template_reason,
             "paramSources": self.param_sources,
             "referenceTopics": self.reference_topics,
+            "profstandardCandidates": self.profstandard_candidates,
         }

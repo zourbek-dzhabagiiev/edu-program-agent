@@ -163,7 +163,7 @@ def test_report_counts_confirmed_and_unconfirmed_sources():
     run = {"skeleton": sk.to_dict(), "request": req.to_dict(), "assumptions": [], "errors": [], "notes": []}
     item = {i["number"]: i for i in build_report(run, kit)["checklist"]}[4]
     d = item["details"]
-    assert d["confirmed"] == 1 and d["unconfirmed"] == len(d["items"]) - 1
+    assert d["confirmed"] == 3 and d["unconfirmed"] == len(d["items"]) - 3  # две сверенные нормы шаблона и одна открывшаяся ссылка
     assert {i["kind"] for i in d["items"]} >= {"web", "book"} and "открываются при проверке: 1" in item["message"]
     sections = {s["title"][:12]: s["status"] for s in {i["number"]: i for i in build_report(run, kit)["checklist"]}[2]["details"]["sections"]}
     assert any(v == "partial" for k, v in sections.items() if "Учебно-метод" in k or "Литература" in k)
