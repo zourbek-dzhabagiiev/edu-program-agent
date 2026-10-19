@@ -1,4 +1,6 @@
-from app.config import Settings, get_settings
+import os
+
+from app.config import Settings, env_file_warning, get_settings, load_env_file, read_env_file
 
 
 def test_defaults_match_previous_values(monkeypatch):
@@ -23,3 +25,35 @@ def test_environment_overrides(monkeypatch):
     s = get_settings()
     assert not s.review_uses_reasoning
     assert s.assessment_workers == 2 and not s.attestation_enabled and s.cache_enabled
+
+
+def test_read_env_file_is_data_not_code(tmp_path):
+    marker = tmp_path / "touched"
+    env = tmp_path / ".env"
+    env.write_text(
+        "# комментарий\n\nA=1\nexport B=\"два\"\nC='три'\nD=$(touch " + str(marker) + ")\nbad line\n1X=no\n",
+        encoding="utf-8",
+    )
+    assert read_env_file(env) == {"A": "1", "B": "два", "C": "три", "D": "$(touch " + str(marker) + ")"}
+    assert not marker.exists()
+
+
+def test_load_env_file_keeps_existing_variables(tmp_path, monkeypatch):
+    env = tmp_path / ".env"
+    env.write_text("F3_ONE=file\nF3_TWO=file\n", encoding="utf-8")
+    monkeypatch.setenv("F3_ONE", "set")
+    monkeypatch.delenv("F3_TWO", raising=False)
+    assert load_env_file(env) == ["F3_TWO"]
+    assert os.environ["F3_ONE"] == "set" and os.environ["F3_TWO"] == "file"
+    monkeypatch.delenv("F3_TWO")
+    assert load_env_file(tmp_path / "missing") == []
+
+
+def test_env_file_warning_by_mode(tmp_path):
+    env = tmp_path / ".env"
+    env.write_text("A=1\n", encoding="utf-8")
+    env.chmod(0o644)
+    assert "chmod 600" in env_file_warning(env)
+    env.chmod(0o600)
+    assert env_file_warning(env) is None
+    assert env_file_warning(tmp_path / "missing") is None

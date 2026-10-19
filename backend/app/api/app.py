@@ -5,6 +5,7 @@ import binascii
 import json
 import logging
 import re
+import sys
 import uuid
 from contextlib import asynccontextmanager, nullcontext
 from pathlib import Path
@@ -19,7 +20,7 @@ from pydantic import BaseModel
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.requests import Request as HttpRequest
 
-from app.config import get_settings
+from app.config import ROOT, env_file_warning, get_settings
 from app.ingest import MAX_FILES, Reference, ReferenceRejected, UnsupportedReference, extract_text, from_text
 from app.llm.catalog import ensure_allowed_base_url, gateway_settings
 from app.llm import BudgetExceeded, Deadline, ForbiddenProvider, LLMClient, LLMError, StepTimeout, UsageTracker, client_from_env
@@ -129,6 +130,9 @@ def create_app(
         if client_factory is None:
             # Боевой режим: служба не стартует без шлюза Cloud.ru (импорт модуля в тестах это не затрагивает)
             ensure_allowed_base_url(gateway_settings()[0])
+            warning = env_file_warning(ROOT / ".env")
+            if warning:
+                print(f"[config] {warning}", file=sys.stderr)
         yield
 
     app = FastAPI(title="Агент образовательных программ", lifespan=lifespan)

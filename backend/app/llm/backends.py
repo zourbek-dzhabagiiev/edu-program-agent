@@ -72,6 +72,12 @@ class CloudRuGatewayBackend:
             finish_reason=choice.get("finish_reason") or "stop",
         )
 
+    def __repr__(self) -> str:
+        return f"CloudRuGatewayBackend(base_url='{self.base_url}', api_key='***')"
+
+    def _mask(self, text: str) -> str:
+        return text.replace(self._api_key, "***") if self._api_key else text
+
     def _request(self, method: str, path: str, body: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         """Временные сбои шлюза (5xx, обрыв, лимит запросов) повторяются с паузой; остальные ошибки сразу наверх."""
         payload = json.dumps(body, ensure_ascii=False).encode("utf-8") if body is not None else None
@@ -85,7 +91,7 @@ class CloudRuGatewayBackend:
             except urllib.error.HTTPError as e:
                 if not (e.code == 429 or 500 <= e.code <= 599):
                     detail = e.read().decode("utf-8", "replace")[:300]
-                    raise GatewayError(f"Шлюз ответил {e.code}: {detail}") from e
+                    raise GatewayError(self._mask(f"Шлюз ответил {e.code}: {detail}")) from e
                 reason = f"HTTP {e.code}"
                 error: Exception = e
             except (urllib.error.URLError, TimeoutError, ConnectionResetError) as e:

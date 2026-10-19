@@ -5,8 +5,46 @@ import os
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
+from typing import Dict, List, Optional
 
 ROOT = Path(__file__).resolve().parents[2]
+
+
+def read_env_file(path: Path) -> Dict[str, str]:
+    """Разбирает .env как данные: КЛЮЧ=значение, без подстановок и выполнения."""
+    values: Dict[str, str] = {}
+    for raw in path.read_text(encoding="utf-8").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("export "):
+            line = line[len("export "):].lstrip()
+        key, sep, value = line.partition("=")
+        key, value = key.strip(), value.strip()
+        if not sep or not key.replace("_", "").isalnum() or key[0].isdigit():
+            continue
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+            value = value[1:-1]
+        values[key] = value
+    return values
+
+
+def load_env_file(path: Path) -> List[str]:
+    """Ставит в окружение переменные из файла, которых там ещё нет; возвращает их имена."""
+    if not path.is_file():
+        return []
+    loaded = []
+    for key, value in read_env_file(path).items():
+        if key not in os.environ:
+            os.environ[key] = value
+            loaded.append(key)
+    return loaded
+
+
+def env_file_warning(path: Path) -> Optional[str]:
+    if path.is_file() and path.stat().st_mode & 0o077:
+        return f"Файл {path.name} доступен другим пользователям: выполните chmod 600 {path.name}"
+    return None
 
 
 @dataclass(frozen=True)

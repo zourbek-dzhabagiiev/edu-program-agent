@@ -167,3 +167,18 @@ def test_redirect_is_not_followed():
 
     req = urllib.request.Request("https://llm-gateway.example.com/x", headers={"Authorization": "Bearer k"})
     assert _NoRedirect().redirect_request(req, None, 302, "Found", {}, "https://evil.example.com/") is None
+
+
+def test_repr_hides_key():
+    b = CloudRuGatewayBackend(URL, "sk-secret-value-123")
+    assert "sk-secret-value-123" not in repr(b) and "api_key='***'" in repr(b)
+
+
+def test_error_text_hides_key(monkeypatch):
+    secret = "sk-secret-value-123"
+    err = urllib.error.HTTPError(URL, 400, "err", {}, io.BytesIO(("bad key " + secret).encode()))
+    monkeypatch.setattr("app.llm.backends._OPENER.open", lambda req, timeout=None: (_ for _ in ()).throw(err))
+    b = CloudRuGatewayBackend(URL, secret)
+    with pytest.raises(GatewayError) as info:
+        call(b)
+    assert secret not in str(info.value) and "***" in str(info.value)
