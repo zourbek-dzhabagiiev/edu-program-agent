@@ -54,8 +54,6 @@ class Settings:
     max_heavy_steps: int = 2
     attestation_enabled: bool = True
     extras_enabled: bool = True
-    daily_limit_rub: float = 100.0
-    stop_ratio: float = 0.95
     cache_enabled: bool = False
     data_dir: Path = ROOT / "data"
     academic_hour_min: int = 45
@@ -89,8 +87,6 @@ def get_settings() -> Settings:
         max_heavy_steps=max(1, int(os.environ.get("MAX_HEAVY_STEPS", "2"))),
         attestation_enabled=os.environ.get("ASSESSMENT_ATTESTATION", "1") != "0",
         extras_enabled=os.environ.get("ASSESSMENT_EXTRAS", "1") != "0",
-        daily_limit_rub=float(os.environ.get("LLM_DAILY_LIMIT_RUB", "100")),
-        stop_ratio=float(os.environ.get("LLM_STOP_RATIO", "0.95")),
         cache_enabled=os.environ.get("LLM_CACHE") == "1",
         data_dir=Path(os.environ.get("DATA_DIR", str(ROOT / "data"))),
         academic_hour_min=max(1, int(os.environ.get("ACADEMIC_HOUR_MIN", "45"))),

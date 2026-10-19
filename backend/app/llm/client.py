@@ -100,10 +100,6 @@ class LLMClient:
 def client_from_env(data_dir: Path, usage_path: Optional[Path] = None, session: str = "") -> LLMClient:
     """Боевая сборка. Кэш включается только переменной LLM_CACHE=1 (разработка), на прогонах он выключен."""
     settings = get_settings()
-    budget = DailyBudget(
-        data_dir / "llm_budget.json",
-        limit_rub=settings.daily_limit_rub,
-        stop_ratio=settings.stop_ratio,
-    )
+    budget = DailyBudget(data_dir / "llm_budget.json")
     cache_dir = data_dir / "llm_cache" if settings.cache_enabled else None
     return LLMClient(CloudRuGatewayBackend(), UsageTracker(usage_path, session), budget, cache_dir)

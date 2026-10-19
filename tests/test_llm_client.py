@@ -58,24 +58,24 @@ def test_truncated_response_raises_but_is_still_billed():
     assert usage.records[0].cost_rub > 0
 
 
-def test_budget_blocks_calls_over_threshold(tmp_path):
-    budget = DailyBudget(tmp_path / "b.json", limit_rub=10, stop_ratio=0.5, today=lambda: "2026-10-20")
-    backend = FakeBackend([RawResponse("ок", 1_000_000, 0), "не должен вызваться"])
+def test_budget_only_counts_and_never_blocks(tmp_path):
+    budget = DailyBudget(tmp_path / "b.json", today=lambda: "2026-10-20")
+    backend = FakeBackend([RawResponse("ок", 1_000_000, 0), RawResponse("ещё", 1_000_000, 0)])
     client = LLMClient(backend, budget=budget)
-    client.complete(MSG, step="s")  # 73 ₽ сверх порога 5 ₽
-    with pytest.raises(BudgetExceeded):
-        client.complete(MSG, step="s")
-    assert len(backend.calls) == 1
+    client.complete(MSG, step="s")
+    client.complete(MSG, step="s")
+    assert len(backend.calls) == 2
+    assert budget.spent() > 100
 
 
 def test_budget_resets_next_day(tmp_path):
     day = {"d": "2026-10-20"}
-    budget = DailyBudget(tmp_path / "b.json", limit_rub=10, today=lambda: day["d"])
+    budget = DailyBudget(tmp_path / "b.json", today=lambda: day["d"])
     budget.add(9.6)
-    with pytest.raises(BudgetExceeded):
-        budget.check()
+    assert budget.spent() == 9.6
     day["d"] = "2026-10-21"
-    budget.check()
+    assert budget.spent() == 0
+
 
 
 def test_parse_json_strips_code_fence_and_rejects_garbage():

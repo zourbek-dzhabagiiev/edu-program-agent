@@ -4,13 +4,13 @@ from app.config import Settings, env_file_warning, get_settings, load_env_file, 
 
 
 def test_defaults_match_previous_values(monkeypatch):
-    for k in ("LLM_REVIEW_MODEL", "ASSESSMENT_WORKERS", "ASSESSMENT_ATTESTATION", "ASSESSMENT_EXTRAS", "LLM_DAILY_LIMIT_RUB", "LLM_STOP_RATIO",
+    for k in ("LLM_REVIEW_MODEL", "ASSESSMENT_WORKERS", "ASSESSMENT_ATTESTATION", "ASSESSMENT_EXTRAS",
               "LLM_CACHE", "ACADEMIC_HOUR_MIN", "COPY_WARN", "COPY_ERROR", "LLM_TIMEOUT_S"):
         monkeypatch.delenv(k, raising=False)
     get_settings.cache_clear()
     s = get_settings()
     assert s == Settings(data_dir=s.data_dir, attestation_enabled=True)
-    assert (s.assessment_workers, s.daily_limit_rub, s.stop_ratio, s.academic_hour_min) == (3, 100.0, 0.95, 45)
+    assert (s.assessment_workers, s.academic_hour_min) == (3, 45)
     assert (s.copy_warn, s.copy_error, s.max_topics, s.max_questions) == (0.15, 0.30, 30, 5)
     assert (s.min_items_per_outcome, s.similar_threshold, s.llm_timeout_s) == (2, 0.85, 120)
     assert s.review_uses_reasoning and not s.cache_enabled

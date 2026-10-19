@@ -154,7 +154,7 @@ def test_settings_read_llm_variables_only(monkeypatch):
 
 def test_client_rejects_forbidden_model_before_backend_and_budget(tmp_path):
     backend = FakeBackend(["x"])
-    budget = DailyBudget(tmp_path / "b.json", limit_rub=100)
+    budget = DailyBudget(tmp_path / "b.json")
     client = LLMClient(backend, budget=budget)
     with pytest.raises(ForbiddenProvider):
         client.complete([{"role": "user", "content": "q"}], step="t", model="gpt-4o")

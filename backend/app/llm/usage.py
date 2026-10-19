@@ -100,18 +100,14 @@ class UsageTracker:
 
 
 class DailyBudget:
-    """Дневные траты команды. Останавливает вызовы до исчерпания лимита шлюза, чтобы прогон не оборвался посреди шага."""
+    """Дневные траты команды: только учёт. Лимит шлюза считает сам шлюз, служба вызовы по сумме не останавливает."""
 
     def __init__(
         self,
         path: Path,
-        limit_rub: float = 100.0,
-        stop_ratio: float = 0.95,
         today: Callable[[], str] = _today_msk,
     ):
         self.path = path
-        self.limit_rub = limit_rub
-        self.stop_ratio = stop_ratio
         self._today = today
         
     def _load(self) -> dict:
@@ -128,11 +124,7 @@ class DailyBudget:
             return self._load()["spent_rub"]
 
     def check(self) -> None:
-        spent = self.spent()
-        if spent >= self.limit_rub * self.stop_ratio:
-            raise BudgetExceeded(
-                f"Потрачено {spent:.2f} ₽ из порога {self.limit_rub * self.stop_ratio:.2f} ₽ (лимит {self.limit_rub:.0f} ₽ в день)"
-            )
+        """Остановки по сумме нет; метод оставлен для вызывающего кода."""
 
     def add(self, cost: float) -> None:
         with locked(self.path):
