@@ -8,7 +8,7 @@ inputs:
 outputs:
   - workprogram.summaries
 checks:
-  - app.validators.workprogram.check_summaries
+  - check_summaries
 ---
 Ты методист-разработчик образовательных программ. Для каждой темы модуля напиши краткое содержание: о чём тема и что слушатель делает на занятиях.
 

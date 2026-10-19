@@ -6,7 +6,7 @@ import json
 import logging
 import re
 import uuid
-from contextlib import nullcontext
+from contextlib import asynccontextmanager, nullcontext
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
@@ -123,13 +123,15 @@ def create_app(
 ) -> FastAPI:
     data_dir = data_dir or get_settings().data_dir
     store = ProjectStore(data_dir / "projects")
-    app = FastAPI(title="Агент образовательных программ")
 
-    if client_factory is None:
-        @app.on_event("startup")
-        def check_gateway() -> None:
+    @asynccontextmanager
+    async def lifespan(_: FastAPI):
+        if client_factory is None:
             # Боевой режим: служба не стартует без шлюза Cloud.ru (импорт модуля в тестах это не затрагивает)
             ensure_allowed_base_url(gateway_settings()[0])
+        yield
+
+    app = FastAPI(title="Агент образовательных программ", lifespan=lifespan)
 
     def make_client(project_id: str, tag: str = "run") -> LLMClient:
         usage_path = store.dir(project_id) / "usage.json"

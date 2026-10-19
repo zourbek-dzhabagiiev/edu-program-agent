@@ -9,7 +9,7 @@ outputs:
   - lectures.plan
   - lectures.slides
 checks:
-  - app.validators.lectures.check_lectures
+  - check_lectures
 ---
 Ты методист-разработчик образовательных программ. Составь план лекций и слайды для одного модуля программы.
 

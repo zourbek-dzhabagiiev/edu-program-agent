@@ -9,7 +9,7 @@ outputs:
   - literature.web
   - literature.books
 checks:
-  - app.validators.sources.check_literature
+  - check_literature
 ---
 Ты методист-разработчик образовательных программ. Предложи список литературы для программы.
 

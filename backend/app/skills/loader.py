@@ -1,12 +1,13 @@
 """Загрузчик навыков: папка skills/<имя>/SKILL.md с YAML-заголовком (ключ: значение, списки «- элемент») и телом-инструкцией."""
 from __future__ import annotations
 
-import importlib
+import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Dict, List
 
 SKILLS_DIR = Path(__file__).parent
+MODELS = ("pro", "reasoning")
 REQUIRED = ("name", "description", "model", "inputs", "outputs", "checks")
 
 
@@ -24,15 +25,9 @@ class Skill:
         return self.meta["name"]
 
     def check_functions(self) -> List[Callable]:
-        return [resolve_check(ref) for ref in self.meta["checks"]]
+        from app.skills.checks import CHECKS
 
-
-def resolve_check(ref: str) -> Callable:
-    module, _, func = ref.rpartition(".")
-    try:
-        return getattr(importlib.import_module(module), func)
-    except (ImportError, AttributeError) as e:
-        raise SkillError(f"Проверка «{ref}» не найдена") from e
+        return [CHECKS[n] for n in self.meta["checks"]]
 
 
 def parse_skill(text: str, source: str = "SKILL.md") -> Skill:
@@ -61,6 +56,13 @@ def parse_skill(text: str, source: str = "SKILL.md") -> Skill:
     missing = [f for f in REQUIRED if f not in meta]
     if missing:
         raise SkillError(f"{source}: нет полей заголовка: {', '.join(missing)}")
+    if meta["model"] not in MODELS:
+        raise SkillError(f"{source}: model «{meta['model']}» недопустима, разрешено: {', '.join(MODELS)}")
+    from app.skills.checks import CHECKS
+
+    unknown = [n for n in meta["checks"] if n not in CHECKS]
+    if unknown:
+        raise SkillError(f"{source}: проверка «{unknown[0]}» не найдена, разрешено: {', '.join(sorted(CHECKS))}")
     return Skill(meta, "\n".join(lines[end + 1:]).lstrip("\n"))
 
 
@@ -68,6 +70,8 @@ _cache: Dict[str, Skill] = {}
 
 
 def load_skill(name: str) -> Skill:
+    if not re.fullmatch(r"[a-z][a-z0-9_]{0,40}", name):
+        raise SkillError(f"Недопустимое имя навыка: {name!r}")
     if name not in _cache:
         path = SKILLS_DIR / name / "SKILL.md"
         if not path.is_file():

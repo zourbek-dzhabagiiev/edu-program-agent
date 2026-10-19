@@ -9,7 +9,7 @@ outputs:
   - module.questions
   - module.tasks
 checks:
-  - app.validators.assessment.check_module_assessment
+  - check_module_assessment
 ---
 Ты методист-разработчик образовательных программ. Для одного модуля подготовь оценочные материалы: тестовые вопросы с ключами и задания для семинаров с критериями.
 

@@ -1,5 +1,8 @@
+from pathlib import Path
+
 import pytest
 
+from app.skills.checks import CHECKS
 from app.skills.loader import SkillError, all_skill_names, load_skill, parse_skill
 
 EXPECTED = {"assessment", "attestation", "intake", "lectures", "literature", "review", "skeleton", "workprogram"}
@@ -30,7 +33,60 @@ def test_missing_header_is_reported():
         parse_skill("просто текст")
 
 
-def test_unknown_check_is_reported():
-    text = "---\nname: x\ndescription: y\nmodel: pro\ninputs:\n  - a\noutputs:\n  - b\nchecks:\n  - app.validators.skeleton.nope\n---\nтело"
+HEADER = "---\nname: x\ndescription: y\nmodel: {model}\ninputs:\n  - a\noutputs:\n  - b\nchecks:\n{checks}---\nтело"
+
+
+def test_unknown_check_is_reported_on_parse():
+    with pytest.raises(SkillError, match="nope"):
+        parse_skill(HEADER.format(model="pro", checks="  - nope\n"))
+
+
+def test_dotted_path_is_not_a_check():
     with pytest.raises(SkillError):
-        parse_skill(text).check_functions()
+        parse_skill(HEADER.format(model="pro", checks="  - os.system\n"))
+
+
+def test_unknown_model_is_rejected():
+    with pytest.raises(SkillError, match="gpt-4o"):
+        parse_skill(HEADER.format(model="gpt-4o", checks=""))
+
+
+@pytest.mark.parametrize("name", ["../skeleton", "Skeleton", "a/b", ""])
+def test_bad_skill_name_is_rejected(name):
+    with pytest.raises(SkillError, match="Недопустимое имя навыка"):
+        load_skill(name)
+
+
+def test_check_functions_come_from_registry():
+    for name in EXPECTED:
+        skill = load_skill(name)
+        assert skill.check_functions() == [CHECKS[n] for n in skill.meta["checks"]]
+
+
+def test_no_dynamic_imports_in_backend():
+    root = Path(__file__).resolve().parents[1] / "backend" / "app"
+    banned = ("importlib", "__import__")
+    offenders = [str(p) for p in root.rglob("*.py") if any(b in p.read_text(encoding="utf-8") for b in banned)]
+    assert offenders == []
+
+
+def test_production_app_fails_without_gateway(monkeypatch, tmp_path):
+    from fastapi.testclient import TestClient
+
+    from app.api.app import create_app
+
+    for var in ("LLM_BASE_URL", "LLM_API_KEY"):
+        monkeypatch.delenv(var, raising=False)
+    monkeypatch.setattr("app.api.app.gateway_settings", lambda: ("https://api.openai.com/v1", "k"))
+    with pytest.raises(Exception):
+        with TestClient(create_app(data_dir=tmp_path)):
+            pass
+
+
+def test_app_with_client_factory_starts(tmp_path):
+    from fastapi.testclient import TestClient
+
+    from app.api.app import create_app
+
+    with TestClient(create_app(data_dir=tmp_path, client_factory=lambda usage: None)) as c:
+        assert c.get("/health").status_code == 200
