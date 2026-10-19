@@ -44,3 +44,13 @@ def test_report_shows_kit_counts_selfcheck_and_sample_error():
     assert "Отчёт самопроверки по чек-листу кейса" in md and "Сумма верна / да" in md
     assert "частично. 7 из 10." in md and "Профстандарт" in md
     assert "Ошибка образца (запрос 5)" in md and "лекции не созданы" in md
+
+
+def test_report_shows_checks_passed_from_metrics():
+    client = LLMClient(FakeBackend([intake_reply(audience="студенты"), draft()]))
+    res = run_pipeline(client, "Курс по DevOps")
+    res["usage"] = {"cost_rub": 1.0}
+    res["seconds"] = 9.0
+    res["metrics"] = {"quality": {"checksOk": 5, "checksTotal": 7}}
+    md = build_report([{"id": "05", "title": "DevOps", "text": "t"}], {"05": res}, "-")
+    assert "Проверок пройдено" in md and "| 5 из 7 |" in md

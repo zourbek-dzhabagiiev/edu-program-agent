@@ -32,7 +32,7 @@ def _kit_counts(res: Dict[str, Any]) -> tuple:
 
 def _summary_row(req: Dict[str, Any], res: Dict[str, Any]) -> str:
     if "error" in res or not res.get("checks"):
-        return f"| {req['id']} | {req['title']} | сбой: {res.get('error') or res.get('message') or 'нет каркаса'} | | | | | | | | | | |"
+        return f"| {req['id']} | {req['title']} | сбой: {res.get('error') or res.get('message') or 'нет каркаса'} | | | | | | | | | | | |"
     t = res["checks"]["totals"]
     cov = res["checks"]["coverage"]
     r = res["request"]
@@ -40,9 +40,11 @@ def _summary_row(req: Dict[str, Any], res: Dict[str, Any]) -> str:
     if res["notes"]:
         status += ", часы подправил код"
     q, tasks, slides = _kit_counts(res)
+    quality = (res.get("metrics") or {}).get("quality") or {}
+    checks = f"{quality['checksOk']} из {quality['checksTotal']}" if quality.get("checksTotal") else "—"
     return (
         f"| {req['id']} | {req['title']} | {TEMPLATE.get(r['template'], '—')} | {_n(t['sum'])} из {_n(t['requested'])} | "
-        f"{_n(t['practice'])} | {cov['covered']}/{cov['total']} | {len(res['skeleton'].get('competencies') or [])} | {_n(q)} | {_n(tasks)} | {_n(slides)} | {res['attempts']} | {res['seconds']:g} | "
+        f"{_n(t['practice'])} | {cov['covered']}/{cov['total']} | {len(res['skeleton'].get('competencies') or [])} | {_n(q)} | {_n(tasks)} | {_n(slides)} | {checks} | {res['attempts']} | {res['seconds']:g} | "
         f"{res['usage']['cost_rub']:.2f} | {status} |"
     )
 
@@ -106,8 +108,8 @@ def build_report(requests: List[Dict[str, Any]], results: Dict[str, Dict[str, An
         "Часы в таблицах посчитал код, не модель. Здесь показаны только автоматические проверки (часы, покрытие результатов). "
         "Проверку по полному эталонному чек-листу организаторов мы не заявляем: что агент пока не умеет, написано в конце.",
         "",
-        "| № | Запрос | Шаблон | Часы (сумма из запрошенных) | Практика, ч | Покрытие результатов | Компетенций | Вопросов | Заданий | Слайдов | Попыток модели | Время, с | Стоимость, ₽ | Итог |",
-        "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+        "| № | Запрос | Шаблон | Часы (сумма из запрошенных) | Практика, ч | Покрытие результатов | Компетенций | Вопросов | Заданий | Слайдов | Проверок пройдено | Попыток модели | Время, с | Стоимость, ₽ | Итог |",
+        "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
     ]
     out += [_summary_row(r, results.get(r["id"], {"error": "не прогнан"})) for r in requests]
     for r in requests:

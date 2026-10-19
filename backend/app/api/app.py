@@ -6,6 +6,7 @@ import json
 import logging
 import re
 import sys
+import time
 import uuid
 from contextlib import asynccontextmanager, nullcontext
 from pathlib import Path
@@ -31,6 +32,7 @@ from app.export.archive import build_archive
 from app.export.docx import build_from_run
 from app.export.lms import FORMATS
 from app.export.pptx import build_pptx
+from app.metrics import build_metrics
 from app.models import Request, Skeleton
 from app.pipeline.assessment import build_assessment
 from app.pipeline.lectures import build_lectures, lecture_topics
@@ -336,6 +338,7 @@ def create_app(
             return run_full(body, refs, owner_of(request))
 
     def run_full(body: RunRequest, refs: list, owner: str):
+        started = time.time()
         project_id = store.new_id()
         store.write(project_id, OWNER_FILE, {"owner": owner})
         client = make_client(project_id)
@@ -365,7 +368,16 @@ def create_app(
             result["usage"] = client.usage.summary()["total"]
             if timed_out:
                 return fail(504, "step_timeout", client.deadline.message(), partial=result)
+        kit = result.get("assessment") if (result.get("assessment") or {}).get("modules") is not None else None
+        report = (build_report(result, kit, store.read_lectures(project_id), store.read_reference_texts(project_id))
+                  if result["skeleton"] else None)
+        result["metrics"] = build_metrics(None, report, kit, {**client.usage.summary(), "seconds": time.time() - started})
         return result
+
+    def spending(project_id: str) -> tuple:
+        """Проект из интерфейса (project.json) и журнал расхода: исходные данные метрик."""
+        usage_path = store.root / project_id / "usage.json"
+        return store.read(project_id, "project.json"), (UsageTracker.read_file(usage_path) if usage_path.is_file() else None)
 
     @app.get("/projects/{project_id}/export/docx", dependencies=[Depends(owned)])
     def export_docx(project_id: str):
@@ -378,7 +390,7 @@ def create_app(
         kit_path = store.root / project_id / "assessment.json"
         kit = json.loads(kit_path.read_text(encoding="utf-8")) if kit_path.is_file() else None
         return Response(
-            content=build_from_run(run_data, kit, store.read_lectures(project_id), store.read_reference_texts(project_id)),
+            content=build_from_run(run_data, kit, store.read_lectures(project_id), store.read_reference_texts(project_id), *spending(project_id)),
             media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
             headers={"Content-Disposition": f'attachment; filename="program-{project_id}.docx"'},
         )
@@ -394,6 +406,19 @@ def create_app(
         kit_path = folder / "assessment.json"
         kit = json.loads(kit_path.read_text(encoding="utf-8")) if kit_path.is_file() else None
         return build_report(run_data, kit, store.read_lectures(project_id), store.read_reference_texts(project_id))
+
+    @app.get("/projects/{project_id}/metrics", dependencies=[Depends(owned)])
+    def metrics(project_id: str):
+        folder = store.root / project_id
+        if not re.fullmatch(r"[0-9a-f]{8}", project_id) or not (folder / "run.json").is_file():
+            raise HTTPException(status_code=404, detail="Проект не найден")
+        run_data = json.loads((folder / "run.json").read_text(encoding="utf-8"))
+        kit_path = folder / "assessment.json"
+        kit = json.loads(kit_path.read_text(encoding="utf-8")) if kit_path.is_file() else None
+        report = (build_report(run_data, kit, store.read_lectures(project_id), store.read_reference_texts(project_id))
+                  if run_data.get("skeleton") else None)
+        project, usage = spending(project_id)
+        return build_metrics(project, report, kit, usage)
 
     @app.get("/projects/{project_id}/competency-map", dependencies=[Depends(owned)])
     def competency_map(project_id: str):
@@ -433,7 +458,7 @@ def create_app(
             raise HTTPException(status_code=409, detail="В проекте нет каркаса")
         kit_path = folder / "assessment.json"
         kit = json.loads(kit_path.read_text(encoding="utf-8")) if kit_path.is_file() else None
-        data = build_archive(run_data, kit, store.read_lectures(project_id), store.read_reference_texts(project_id))
+        data = build_archive(run_data, kit, store.read_lectures(project_id), store.read_reference_texts(project_id), *spending(project_id))
         return Response(content=data, media_type="application/zip",
                         headers={"Content-Disposition": f'attachment; filename="program-{project_id}.zip"'})
 
@@ -450,7 +475,11 @@ def create_app(
             cmap = (build_competency_map(Skeleton.from_dict(run_data["skeleton"]), kit, lectures,
                                          (run_data.get("request") or {}).get("profstandardCandidates"))
                     if run_data.get("skeleton") else None)
-            return JSONResponse({"run": run_data, "assessment": kit, "lectures": lectures, "competencyMap": cmap})
+            report = (build_report(run_data, kit, lectures, store.read_reference_texts(project_id))
+                      if run_data.get("skeleton") else None)
+            project, usage = spending(project_id)
+            return JSONResponse({"run": run_data, "assessment": kit, "lectures": lectures, "competencyMap": cmap,
+                                 "metrics": build_metrics(project, report, kit, usage)})
         if fmt not in FORMATS:
             raise HTTPException(status_code=404, detail="Неизвестный формат")
         folder = store.root / project_id

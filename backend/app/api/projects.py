@@ -221,12 +221,20 @@ class ProjectService(RegenerateMixin):
         self._update(pid, change)
 
     @staticmethod
-    def _add_usage(p: Dict[str, Any], client: LLMClient) -> None:
+    def _record_step(p: Dict[str, Any], step: str, label: str, client: LLMClient, started: float) -> None:
+        """Прибавляет расход клиента к итогам проекта и записывает шаг: время, вызовы, токены, рубли."""
         t = client.usage.summary()["total"]
         u = p["usage"]
         u["tokensIn"] += t["prompt_tokens"]
         u["tokensOut"] += t["completion_tokens"]
         u["rub"] = round(u["rub"] + t["cost_rub"], 4)
+        p.setdefault("steps", []).append({
+            "step": step, "label": label, "startedAt": int(started * 1000), "seconds": round(max(0.0, time.time() - started), 1),
+            "calls": t["calls"], "tokensIn": t["prompt_tokens"], "tokensOut": t["completion_tokens"], "rub": round(t["cost_rub"], 4)})
+
+    @staticmethod
+    def _milestone(p: Dict[str, Any], name: str) -> None:
+        p.setdefault("milestones", {})[name] = int(time.time() * 1000)
 
     def _running(self, p: Dict[str, Any], next_stage: str, seconds: float, timeout: float) -> None:
         now = time.time()
@@ -301,13 +309,14 @@ class ProjectService(RegenerateMixin):
              "params": {"volume": 0, "form": "", "attestation": "", "audience": "", "entryLevel": ""},
              "constraints": {}, "questions": [], "answers": {}, "clarifySkipped": False, "skeleton": None,
              "knownIssues": [], "stage": "request", "running": False, "runningUntil": 0, "nextStage": None,
-             "report": None, "usage": {"tokensIn": 0, "tokensOut": 0, "rub": 0}, "error": None}
+             "report": None, "usage": {"tokensIn": 0, "tokensOut": 0, "rub": 0}, "steps": [], "milestones": {}, "error": None}
         self._running(p, "clarify", 5, get_settings().step_timeout_intake)
         self.store.write(pid, "project.json", p)
         self._spawn(pid, lambda: self._do_intake(pid, text))
         return self._load(pid)
 
     def _do_intake(self, pid: str, text: str) -> None:
+        started = time.time()
         client = self.make_client(pid, "intake")
         self._armed(client, get_settings().step_timeout_intake, "Приём запроса")
         refs = self._load_references(pid)
@@ -320,7 +329,7 @@ class ProjectService(RegenerateMixin):
                       "params": _params(req), "constraints": _constraints(req),
                       "questions": build_questions(req), "stage": "clarify", "running": False,
                       "nextStage": None, "runningUntil": 0})
-            self._add_usage(p, client)
+            self._record_step(p, "intake", "Приём запроса", client, started)
 
         self._update(pid, change)
 
@@ -359,6 +368,7 @@ class ProjectService(RegenerateMixin):
         return self._load(pid)
 
     def _do_skeleton(self, pid: str, req: Request, assumptions: List[Dict[str, Any]]) -> None:
+        started = time.time()
         client = self.make_client(pid, "skeleton")
         self._armed(client, get_settings().step_timeout_skeleton, "Построение каркаса")
         req.profstandard_candidates = select_candidates(req, self.store.read(pid, "references.json") or [])
@@ -377,7 +387,8 @@ class ProjectService(RegenerateMixin):
         def change(p: Dict[str, Any]) -> None:
             p.update({"skeleton": sk.to_dict(), "stage": "approve", "running": False, "nextStage": None, "runningUntil": 0,
                       "profstandards": standards_view(sk, req)})
-            self._add_usage(p, client)
+            self._record_step(p, "skeleton", "Каркас", client, started)
+            self._milestone(p, "skeletonReadyAt")
 
         self._update(pid, change)
 
@@ -430,6 +441,7 @@ class ProjectService(RegenerateMixin):
 
         def change(q: Dict[str, Any]) -> None:
             q["knownIssues"] = [i.to_dict() for i in errors]
+            self._milestone(q, "approvedAt")
             q["stage"] = "kit"
             self._running(q, "check", 120, self._kit_timeout())
 
@@ -447,20 +459,21 @@ class ProjectService(RegenerateMixin):
             self._do_kit_slot(pid, sk)
 
     def _do_kit_slot(self, pid: str, sk: Skeleton) -> None:
+        started = time.time()
         client = self.make_client(pid, "kit")
         deadline = self._armed(client, get_settings().step_timeout_kit, "Создание тестов и заданий")
         req = Request.from_dict(self.store.read(pid, "request.json") or {})
         kit = build_assessment(client, sk, req)
         with self._lock(pid):
             self.store.write(pid, "assessment.json", kit)
+        self._update(pid, lambda p: self._record_step(p, "kit", "Тесты и задания", client, started))
         if kit.get("timedOut"):
-            self._update(pid, lambda p: self._add_usage(p, client))
             raise StepTimeout(deadline.message())
         first = next((m.id for m in sk.modules if lecture_topics(sk, m.id)), None)
         if first:
             # сбой лекций не роняет комплект: ошибка видна у модуля, остальное сохраняется
             self._run_lectures(pid, sk, req, first)
-        self._add_extras(pid, client, sk, req, kit)
+        self._add_extras(pid, sk, req, kit, deadline)
         run = self.store.read(pid, "run.json") or {}
         full = build_report(run, kit, self.store.read_lectures(pid), self.store.read_reference_texts(pid))
         self.store.write(pid, "report.json", full)
@@ -468,14 +481,18 @@ class ProjectService(RegenerateMixin):
         def change(p: Dict[str, Any]) -> None:
             p["report"] = frontend_report(full, kit, sk, req.template or "dpp_pk")
             p.update({"stage": "check", "running": False, "queued": False, "nextStage": None, "runningUntil": 0})
-            self._add_usage(p, client)
+            self._milestone(p, "kitReadyAt")
+            p["milestones"].pop("checkedAt", None)
 
         self._update(pid, change)
 
-    def _add_extras(self, pid: str, client: LLMClient, sk: Skeleton, req: Request, kit: Dict[str, Any]) -> None:
+    def _add_extras(self, pid: str, sk: Skeleton, req: Request, kit: Dict[str, Any], kit_deadline: Deadline) -> None:
         """Рабочие программы модулей и литература. Сбой или остановка по времени не роняют комплект: раздел остаётся пустым для методиста."""
         if not get_settings().extras_enabled:
             return
+        started = time.time()
+        client = self.make_client(pid, "extras")
+        self._armed(client, max(1.0, kit_deadline.until - started), "Рабочие программы и литература")
         errors: List[Dict[str, str]] = []
         for part, title, build in (
             ("workprograms", "Рабочие программы", lambda: build_workprograms(client, sk, req, kit, self.store.read_lectures(pid))),
@@ -493,6 +510,7 @@ class ProjectService(RegenerateMixin):
             kit["extrasErrors"] = errors
         with self._lock(pid):
             self.store.write(pid, "assessment.json", kit)
+        self._update(pid, lambda p: self._record_step(p, "extras", "Рабочие программы и литература", client, started))
 
     # --- лекции ---------------------------------------------------------------------------------
 
@@ -504,8 +522,11 @@ class ProjectService(RegenerateMixin):
 
     def _run_lectures(self, pid: str, sk: Skeleton, req: Request, module_id: str) -> None:
         """Создаёт лекции модуля и записывает итог в проект. Ошибки не пробрасываются: они становятся состоянием модуля."""
+        started = time.time()
         client = self.make_client(pid, f"lectures_{module_id}")
         self._armed(client, get_settings().step_timeout_lectures, "Создание лекций")
+        number = next((i for i, m in enumerate(sk.modules, 1) if m.id == module_id), 0)
+        label = f"Лекции модуля {number}"
         try:
             result = build_lectures(client, sk, req, module_id)
         except BudgetExceeded as e:
@@ -534,7 +555,7 @@ class ProjectService(RegenerateMixin):
 
         def change(p: Dict[str, Any]) -> None:
             p.setdefault("lectures", {})[module_id] = state
-            self._add_usage(p, client)
+            self._record_step(p, f"lectures:{module_id}", label, client, started)
 
         self._update(pid, change)
 
@@ -614,7 +635,11 @@ class ProjectService(RegenerateMixin):
         p = self.get(pid)
         if p["stage"] != "check" or p["running"]:
             raise ProjectError(409, "Проверка сейчас не ждёт решения")
-        return self._update(pid, lambda q: q.update({"stage": "export"}))
+        def change(q: Dict[str, Any]) -> None:
+            q["stage"] = "export"
+            self._milestone(q, "checkedAt")
+
+        return self._update(pid, change)
 
     def set_source_decision(self, pid: str, source_id: str, decision: Optional[str]) -> Dict[str, Any]:
         if decision is not None and decision not in DECISIONS:

@@ -86,7 +86,7 @@ class RegenerateMixin:
         return n
 
     def _swap(self, pid: str, sk: Skeleton, req: Request, kind: str, tid: str, new: Dict[str, Any], op: str, comment: str = "",
-              usage_client=None) -> None:
+              usage_client=None, started: float = 0.0) -> None:
         with self._lock(pid):
             old = self._part(pid, self.store.read(pid, "assessment.json"), kind, tid)
             version = self._save_history(pid, kind, tid, old)
@@ -127,7 +127,7 @@ class RegenerateMixin:
                                               "at": int(time.time() * 1000)})
             p["regen"] = None
             if usage_client is not None:
-                self._add_usage(p, usage_client)
+                self._record_step(p, "regen", "Переделка части", usage_client, started)
 
         self._update(pid, change)
         self._refresh_report(pid, sk, req)
@@ -245,14 +245,15 @@ class RegenerateMixin:
         def job() -> None:
             try:
                 with self.heavy_slot():
+                    started = time.time()
                     client = self.make_client(pid, f"regen_{kind}_{tid}")
                     self._armed(client, timeout, "Переделка части комплекта")
                     new = self._generate(client, sk, req, kind, tid, comment, self._part(pid, self.store.read(pid, "assessment.json"), kind, tid))
                     if new is None:
                         self._update(pid, lambda q: (q.update({"regen": {"kind": kind, "id": tid, "status": "error",
-                                     "error": "Агент не смог составить годную замену. Прежняя версия сохранена."}}), self._add_usage(q, client)))
+                                     "error": "Агент не смог составить годную замену. Прежняя версия сохранена."}}), self._record_step(q, "regen", "Переделка части", client, started)))
                         return
-                    self._swap(pid, sk, req, kind, tid, new, "regenerate", comment, client)
+                    self._swap(pid, sk, req, kind, tid, new, "regenerate", comment, client, started)
             except BudgetExceeded as e:
                 self._regen_state(pid, {"kind": kind, "id": tid, "status": "error", "error": f"Дневной лимит модели исчерпан: {e}"})
             except StepTimeout as e:

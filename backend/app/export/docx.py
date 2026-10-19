@@ -10,6 +10,7 @@ from docx import Document
 from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.shared import Pt
 
+from app.metrics import build_metrics
 from app.models import Request, Skeleton
 from app.normative import CONFIRMED, competency_standard, normative_items
 from app.pipeline.extras import calendar_rows, final_test_questions, requirement_status
@@ -347,7 +348,7 @@ def _report_appendix(doc, report: Dict[str, Any]) -> None:
 
 def build_docx(sk: Skeleton, req: Request, kit: Optional[Dict[str, Any]] = None,
                lectures: Optional[List[Dict[str, Any]]] = None, report: Optional[Dict[str, Any]] = None,
-               references: Optional[List[Dict[str, Any]]] = None) -> bytes:
+               references: Optional[List[Dict[str, Any]]] = None, metrics: Optional[Dict[str, Any]] = None) -> bytes:
     template = req.template or "dpp_pk"
     sections = template_sections(template)
     doc = Document()
@@ -386,6 +387,10 @@ def build_docx(sk: Skeleton, req: Request, kit: Optional[Dict[str, Any]] = None,
         _final_test(doc, kit)
 
     doc.add_heading("Сведения о черновике", level=2)
+    if metrics and metrics["generation"]["calls"]:
+        g = metrics["generation"]
+        doc.add_paragraph(f"Черновик создан агентом за {max(1, round(g['seconds'] / 60))} мин, стоимость генерации {g['rub']:.2f} ₽ "
+                          f"({g['tokensIn'] + g['tokensOut']} токенов, модели GigaChat в Cloud.ru).")
     unmet = [r for r in requirement_status(req, kit, lectures_coverage(sk, lectures)) if r["status"] in ("not_done", "todo", "partial", "manual")]
     if unmet:
         doc.add_paragraph("Пожелания запроса, требующие вашего внимания:")
@@ -405,6 +410,8 @@ def build_docx(sk: Skeleton, req: Request, kit: Optional[Dict[str, Any]] = None,
 
 
 def build_from_run(run: Dict[str, Any], kit: Optional[Dict[str, Any]] = None, lectures: Optional[List[Dict[str, Any]]] = None,
-                   reference_texts: Optional[List[str]] = None) -> bytes:
+                   reference_texts: Optional[List[str]] = None, project: Optional[Dict[str, Any]] = None,
+                   usage: Optional[Dict[str, Any]] = None) -> bytes:
     report = build_report(run, kit, lectures, reference_texts)
-    return build_docx(Skeleton.from_dict(run["skeleton"]), Request.from_dict(run["request"]), kit, lectures, report, run.get("references"))
+    metrics = build_metrics(project, report, kit, usage)
+    return build_docx(Skeleton.from_dict(run["skeleton"]), Request.from_dict(run["request"]), kit, lectures, report, run.get("references"), metrics)

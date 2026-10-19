@@ -9,6 +9,7 @@ from typing import Any, Dict, List, Optional
 from app.export.docx import build_docx
 from app.export.lms import FORMATS
 from app.export.pptx import build_pptx
+from app.metrics import build_metrics
 from app.models import Request, Skeleton
 from app.validators.competency_map import build_competency_map, competency_map_csv_rows
 from app.validators.report import build_report
@@ -21,13 +22,15 @@ def _json_bytes(data: Any) -> bytes:
 
 
 def build_archive(run: Dict[str, Any], kit: Optional[Dict[str, Any]], lectures: List[Dict[str, Any]],
-                  reference_texts: List[str]) -> bytes:
+                  reference_texts: List[str], project: Optional[Dict[str, Any]] = None,
+                  usage: Optional[Dict[str, Any]] = None) -> bytes:
     sk = Skeleton.from_dict(run["skeleton"])
     req = Request.from_dict(run["request"])
     report = build_report(run, kit, lectures, reference_texts)
+    metrics = build_metrics(project, report, kit, usage)
     titles = {m.id: m.title for m in sk.modules}
 
-    files: Dict[str, bytes] = {"программа.docx": build_docx(sk, req, kit, lectures, report, run.get("references"))}
+    files: Dict[str, bytes] = {"программа.docx": build_docx(sk, req, kit, lectures, report, run.get("references"), metrics)}
     missing: List[str] = []
 
     ready = [r for r in lectures if r.get("lectures")]
@@ -52,8 +55,9 @@ def build_archive(run: Dict[str, Any], kit: Optional[Dict[str, Any]], lectures: 
         buf = StringIO()
         csv.writer(buf, delimiter=";", lineterminator="\n").writerows(competency_map_csv_rows(cmap))
         files["карта_компетенций.csv"] = buf.getvalue().encode("utf-8-sig")
-    files["проект.json"] = _json_bytes({"run": run, "assessment": kit, "lectures": lectures, "competencyMap": cmap})
+    files["проект.json"] = _json_bytes({"run": run, "assessment": kit, "lectures": lectures, "competencyMap": cmap, "metrics": metrics})
     files["отчёт_автопроверки.json"] = _json_bytes(report)
+    files["метрики.json"] = _json_bytes(metrics)
     files["ПРОЧТИ.txt"] = _readme(sorted(files), missing, report).encode("utf-8")
 
     buf = BytesIO()
@@ -72,6 +76,7 @@ def _readme(names: List[str], missing: List[str], report: Dict[str, Any]) -> str
         "карта_компетенций.csv": "карта компетенций: связи с темами, вопросами и заданиями",
         "проект.json": "все данные проекта: запрос, каркас, комплект, лекции",
         "отчёт_автопроверки.json": "отчёт автопроверки: часы, покрытие, источники, полнота разделов",
+        "метрики.json": "время и стоимость генерации, ваша работа, качество черновика, оценка экономии часов",
     }
     lines = ["Комплект образовательной программы (черновик агента)", "", "Что в архиве:"]
     for n in names:

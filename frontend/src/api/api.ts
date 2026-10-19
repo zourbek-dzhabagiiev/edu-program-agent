@@ -1,4 +1,4 @@
-import type { Checks, KitItemAction, KitItemValue, KitView, ModuleLectures, Params, PartTarget, Project, Skeleton, SourceDecision } from '../domain/types';
+import type { Checks, KitItemAction, KitItemValue, KitView, Metrics, ModuleLectures, Params, PartTarget, Project, Skeleton, SourceDecision } from '../domain/types';
 
 export type ExportFormat = 'docx' | 'pptx' | 'gift' | 'moodle-xml' | 'csv' | 'json' | 'zip';
 
@@ -24,6 +24,7 @@ export interface Api {
   createLectures(id: string, moduleId: string): Promise<Project>;
   getLectures(id: string): Promise<ModuleLectures[]>;
   getKit(id: string): Promise<KitView | null>;
+  getMetrics(id: string): Promise<Metrics>;
   /** Переделать одну часть комплекта по замечанию методиста (фоновый шаг, состояние в project.regen). */
   regenerate(id: string, target: PartTarget, comment: string): Promise<Project>;
   /** Ручная правка вопроса или задания без обращения к модели. */

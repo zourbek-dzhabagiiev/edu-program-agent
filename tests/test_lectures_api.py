@@ -141,7 +141,7 @@ def test_zip_archive_lists_files_and_missing_parts(tmp_path):
     z = zipfile.ZipFile(BytesIO(r.content))
     names = set(z.namelist())
     assert {"программа.docx", "слайды_m1.pptx", "тесты.gift.txt", "тесты.moodle.xml", "тесты.csv",
-            "проект.json", "отчёт_автопроверки.json", "карта_компетенций.csv", "ПРОЧТИ.txt"} == names
+            "проект.json", "отчёт_автопроверки.json", "метрики.json", "карта_компетенций.csv", "ПРОЧТИ.txt"} == names
     assert z.testzip() is None
     Document(BytesIO(z.read("программа.docx")))
     readme = z.read("ПРОЧТИ.txt").decode("utf-8")
@@ -156,6 +156,6 @@ def test_zip_archive_without_kit_names_missing_parts(tmp_path):
     pid, _ = started(c)
     c.post(f"/projects/{pid}/answers", json={"params": {"audience": "школьники", "volume": 16}, "answers": ANSWERS, "skip": False})
     z = zipfile.ZipFile(BytesIO(c.get(f"/projects/{pid}/export/zip").content))
-    assert set(z.namelist()) == {"программа.docx", "проект.json", "отчёт_автопроверки.json", "карта_компетенций.csv", "ПРОЧТИ.txt"}
+    assert set(z.namelist()) == {"программа.docx", "проект.json", "отчёт_автопроверки.json", "метрики.json", "карта_компетенций.csv", "ПРОЧТИ.txt"}
     readme = z.read("ПРОЧТИ.txt").decode("utf-8")
     assert "лекции не созданы" in readme and "комплект не создан" in readme

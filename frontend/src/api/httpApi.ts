@@ -1,4 +1,4 @@
-import type { Checks, KitView, ModuleLectures, Params, Project, Skeleton, SourceDecision } from '../domain/types';
+import type { Checks, KitView, Metrics, ModuleLectures, Params, Project, Skeleton, SourceDecision } from '../domain/types';
 import type { Api, ExportFormat } from './api';
 
 /** Ошибка с текстом, который бэкенд вернул в detail: его можно показать методисту. */
@@ -68,6 +68,7 @@ export const httpApi: Api = {
   createLectures: (id, moduleId) => json<Project>('POST', `/projects/${enc(id)}/lectures`, { moduleId }),
   getLectures: (id) => json<ModuleLectures[]>('GET', `/projects/${enc(id)}/lectures`),
   getKit: (id) => json<KitView | null>('GET', `/projects/${enc(id)}/kit`),
+  getMetrics: (id) => json<Metrics>('GET', `/projects/${enc(id)}/metrics`),
   regenerate: (id, target, comment) => json<Project>('POST', `/projects/${enc(id)}/regenerate`, { target, comment }),
   editItem: (id, target, action, value) => json<Project>('PATCH', `/projects/${enc(id)}/kit/item`, { target, action, value }),
   revert: (id, target, version) => json<Project>('POST', `/projects/${enc(id)}/revert`, { target, version }),

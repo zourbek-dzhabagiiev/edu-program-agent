@@ -348,6 +348,51 @@ export interface Usage {
   rub: number;
 }
 
+export interface StepRecord {
+  step: string;
+  label: string;
+  startedAt: number;
+  seconds: number;
+  calls: number;
+  tokensIn: number;
+  tokensOut: number;
+  rub: number;
+}
+
+/** Метрики проекта, их считает бэкенд (GET /projects/{id}/metrics). */
+export interface Metrics {
+  generation: { seconds: number; rub: number; tokensIn: number; tokensOut: number; calls: number; steps: StepRecord[] };
+  methodist: {
+    skeletonMinutes: number | null;
+    kitMinutes: number | null;
+    edits: { skeleton: number; regenerated: number; manual: number; reverted: number };
+  };
+  quality: {
+    checksOk: number | null;
+    checksTotal: number | null;
+    outcomesWithTopic: number | null;
+    outcomesWithEnoughMeans: number | null;
+    outcomesTotal: number | null;
+    keysConfirmed: number | null;
+    keysTotal: number | null;
+    quarantined: number | null;
+    sourcesConfirmed: number | null;
+    sourcesTotal: number | null;
+    sectionsFilled: number | null;
+    sectionsTotal: number | null;
+    toConfirm: number | null;
+  };
+  effect: {
+    manualHoursMin: number;
+    manualHoursMax: number;
+    agentHours: number;
+    savedHoursMin: number;
+    savedHoursMax: number;
+    methodistMeasured: boolean;
+    basis: string;
+  };
+}
+
 export interface ProjectFile {
   format: 'docx' | 'pptx' | 'gift' | 'moodle-xml' | 'csv' | 'json';
 }

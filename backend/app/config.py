@@ -72,6 +72,9 @@ class Settings:
     max_questions: int = 5
     min_items_per_outcome: int = 2
     similar_threshold: float = 0.85
+    baseline_weeks_min: int = 2
+    baseline_weeks_max: int = 8
+    work_hours_per_week: int = 40
 
     @property
     def review_uses_reasoning(self) -> bool:
@@ -100,4 +103,7 @@ def get_settings() -> Settings:
         step_timeout_lectures=max(1, int(os.environ.get("STEP_TIMEOUT_LECTURES", "300"))),
         api_token=os.environ.get("API_TOKEN", "").strip(),
         rate_limit_per_hour=max(1, int(os.environ.get("RATE_LIMIT_PER_HOUR", "10"))),
+        baseline_weeks_min=max(1, int(os.environ.get("BASELINE_WEEKS_MIN", "2"))),
+        baseline_weeks_max=max(1, int(os.environ.get("BASELINE_WEEKS_MAX", "8"))),
+        work_hours_per_week=max(1, int(os.environ.get("WORK_HOURS_PER_WEEK", "40"))),
     )

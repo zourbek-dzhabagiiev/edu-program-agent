@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { api } from '../api';
 import type { ExportFormat } from '../api';
-import type { Project } from '../domain/types';
+import { formatDuration, formatMinutes, formatNumber, qualityRows, savedRange } from '../domain/metrics';
+import type { Metrics, Project } from '../domain/types';
 import { TEMPLATE_NAMES } from '../domain/types';
 import { saveBlob } from '../ui/download';
 import { Badge, Button, Note } from '../ui/kit';
@@ -110,30 +111,105 @@ export function ExportScreen({ project }: { project: Project }) {
           </Note>
         )}
         {excluded > 0 && <Note title={`Убрано из литературы: ${excluded}`}>Решение принято вами на самопроверке.</Note>}
+        <ProjectSummary project={project} />
         <div className="card">
-          <h2 className="t-title">Расход на проект</h2>
-          <dl className="usage">
-            <div>
-              <dt>Токенов на вход</dt>
-              <dd>{project.usage.tokensIn.toLocaleString('ru-RU')}</dd>
-            </div>
-            <div>
-              <dt>Токенов на выход</dt>
-              <dd>{project.usage.tokensOut.toLocaleString('ru-RU')}</dd>
-            </div>
-            <div>
-              <dt>Стоимость</dt>
-              <dd>{project.usage.rub.toLocaleString('ru-RU', { minimumFractionDigits: 2 })} ₽</dd>
-            </div>
-          </dl>
-          <p className="t-caption t-muted">
-            Расход считает бэкенд по тарифам шлюза Cloud.ru.
-          </p>
           <Button variant="primary" block disabled={busy === 'zip' || !api.formats.includes('zip')} onClick={() => download({ key: 'zip', id: 'zip', ext: '.zip', title: 'Архив', note: '' })}>
             Скачать всё архивом
           </Button>
         </div>
       </aside>
+    </div>
+  );
+}
+
+function ProjectSummary({ project }: { project: Project }) {
+  const [metrics, setMetrics] = useState<Metrics | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    api
+      .getMetrics(project.id)
+      .then((m) => alive && setMetrics(m))
+      .catch(() => alive && setFailed(true));
+    return () => {
+      alive = false;
+    };
+  }, [project.id]);
+
+  if (!metrics) {
+    return (
+      <div className="card">
+        <h2 className="t-title">Итоги проекта</h2>
+        <p className="t-caption t-secondary">{failed ? 'Итоги не удалось загрузить. Расход: ' + project.usage.rub.toLocaleString('ru-RU', { minimumFractionDigits: 2 }) + ' ₽.' : 'Считаем итоги…'}</p>
+      </div>
+    );
+  }
+  const g = metrics.generation;
+  return (
+    <div className="card">
+      <h2 className="t-title">Итоги проекта</h2>
+      <h3 className="t-strong">Время и стоимость</h3>
+      <dl className="usage">
+        <div>
+          <dt>Агент работал</dt>
+          <dd>{formatDuration(g.seconds)}</dd>
+        </div>
+        <div>
+          <dt>Ваша проверка</dt>
+          <dd>{formatMinutes(metrics.methodist.skeletonMinutes === null || metrics.methodist.kitMinutes === null ? null : metrics.methodist.skeletonMinutes + metrics.methodist.kitMinutes)}</dd>
+        </div>
+        <div>
+          <dt>Токены (вход / выход)</dt>
+          <dd>
+            {g.tokensIn.toLocaleString('ru-RU')} / {g.tokensOut.toLocaleString('ru-RU')}
+          </dd>
+        </div>
+        <div>
+          <dt>Стоимость</dt>
+          <dd>{g.rub.toLocaleString('ru-RU', { minimumFractionDigits: 2 })} ₽</dd>
+        </div>
+      </dl>
+      {g.steps.length > 0 && (
+        <details>
+          <summary className="t-caption">По шагам</summary>
+          <table className="steps-table t-caption">
+            <thead>
+              <tr>
+                <th>Шаг</th>
+                <th>Время</th>
+                <th>Токены</th>
+                <th>₽</th>
+              </tr>
+            </thead>
+            <tbody>
+              {g.steps.map((s, i) => (
+                <tr key={`${s.step}-${i}`}>
+                  <td>{s.label}</td>
+                  <td>{formatDuration(s.seconds)}</td>
+                  <td>{(s.tokensIn + s.tokensOut).toLocaleString('ru-RU')}</td>
+                  <td>{s.rub.toLocaleString('ru-RU', { minimumFractionDigits: 2 })}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </details>
+      )}
+      <h3 className="t-strong">Качество черновика</h3>
+      <dl className="usage">
+        {qualityRows(metrics.quality).map((r) => (
+          <div key={r.label}>
+            <dt>{r.label}</dt>
+            <dd>{r.value}</dd>
+          </div>
+        ))}
+      </dl>
+      <h3 className="t-strong">Оценка эффекта</h3>
+      <p className="t-h2">Экономия {savedRange(metrics.effect)}</p>
+      <p className="t-caption t-secondary">
+        Вручную: {formatNumber(metrics.effect.manualHoursMin)}–{formatNumber(metrics.effect.manualHoursMax)} ч, с агентом: {formatNumber(metrics.effect.agentHours)} ч.
+      </p>
+      <p className="t-caption t-muted">{metrics.effect.basis}</p>
     </div>
   );
 }
