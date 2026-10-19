@@ -184,6 +184,15 @@ def draft_with(standard, functions):
     return json.dumps(d, ensure_ascii=False)
 
 
+def test_competency_keeps_at_most_four_functions_with_note():
+    req = request_with_candidates()
+    cand = req.profstandard_candidates[0]
+    codes = [f["code"] for f in cand["functions"]][:8]
+    res = build_skeleton(LLMClient(FakeBackend([draft_with(cand["code"], codes)])), req)
+    assert res.value.competencies[0].labor_functions == codes[:4]
+    assert any("оставлены первые 4" in n for n in res.notes)
+
+
 def request_with_candidates(topic="Большие данные и машинное обучение", references=None):
     req = dpp(topic)
     req.profstandard_candidates = select_candidates(req, references or [], DAY)
@@ -391,3 +400,14 @@ def test_keyword_matching_handles_russian_word_forms(topic, first, also):
     codes = [c["code"] for c in select_candidates(dpp(topic), [], DAY)]
     assert not first or codes[0] == first
     assert not also or also in codes
+
+
+def test_uncovered_outcome_is_attached_by_code_when_model_fails_three_times():
+    d = json.loads(draft())
+    for m in d["modules"]:
+        for t in m["topics"]:
+            t["outcomeIds"] = [o for o in t.get("outcomeIds", []) if o != d["outcomes"][0]["id"]]
+    bad = json.dumps(d, ensure_ascii=False)
+    res = build_skeleton(LLMClient(FakeBackend([bad, bad, bad])), dpp("Кулинарное искусство"))
+    assert res.ok and res.attempts == 3
+    assert any("не был раскрыт" in n and d["outcomes"][0]["id"] in n for n in res.notes)

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import re
 from typing import List, Optional
 
 from app.config import get_settings
@@ -205,6 +206,28 @@ def rebalance(sk: Skeleton, request: Request) -> List[str]:
     return notes
 
 
+def _stems(text: str) -> set:
+    return {w[:5] for w in re.findall(r"[а-яa-z0-9+#]{4,}", text.lower().replace("ё", "е"))}
+
+
+def attach_uncovered(sk: Skeleton) -> List[str]:
+    """Запасной ход, когда модель за все попытки не раскрыла результат: код привязывает его к теме с наибольшим
+    совпадением слов (при равенстве к первой). Методисту сообщается, какую тему программа выбрала."""
+    topics = [t for m in sk.modules for t in m.topics]
+    if not topics:
+        return []
+    used = {oid for t in topics for oid in t.outcome_ids}
+    notes: List[str] = []
+    for o in sk.outcomes:
+        if o.id in used:
+            continue
+        want = _stems(o.text)
+        best = max(topics, key=lambda t: len(want & _stems(t.title)))
+        best.outcome_ids.append(o.id)
+        notes.append(f"Результат {o.id} не был раскрыт ни в одной теме, программа привязала его к теме «{best.title}». Проверьте.")
+    return notes
+
+
 def build_skeleton(client: LLMClient, request: Request, max_attempts: int = 3) -> ValidatedResult:
     """value: Skeleton (или None, если JSON не разобран); errors пусты при успехе; notes: что исправил код."""
     if not request.volume:
@@ -243,7 +266,7 @@ def build_skeleton(client: LLMClient, request: Request, max_attempts: int = 3) -
 
     res = generate_validated(generate, parse, validate, max_attempts)
     if not res.ok and res.value is not None:
-        res.notes = rebalance(res.value, request)
+        res.notes = attach_uncovered(res.value) + rebalance(res.value, request)
         res.errors = validate(res.value)
     if res.value is not None:
         res.notes = list(res.notes) + state["notes"]

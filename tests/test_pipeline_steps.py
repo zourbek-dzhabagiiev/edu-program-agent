@@ -106,11 +106,12 @@ def test_bad_structure_is_retried():
     assert res.ok and res.attempts == 2
 
 
-def test_never_fixed_returns_errors():
+def test_never_fixed_uncovered_outcome_is_attached_by_code_with_note():
     req = Request(topic="Python", volume=16)
     c, _ = client(*[draft(outcome_for_t3=None)] * 3)
     res = build_skeleton(c, req)
-    assert not res.ok and res.value is not None and res.attempts == 3
+    assert res.ok and res.value is not None and res.attempts == 3
+    assert any("не был раскрыт" in n for n in res.notes)
 
 
 def test_requested_attestation_hours_and_self_study_only():

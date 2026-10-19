@@ -12,6 +12,7 @@ from app.templates.registry import all_profstandards, get_template, is_valid_on
 REFERENCE = "reference"
 REGISTRY = "registry"
 MAX_CANDIDATES = 3
+MAX_FUNCTIONS_PER_COMPETENCY = 4
 MAX_FUNCTIONS = 250  # всего функций в подсказке модели: больше раздувает запрос
 NOT_FOUND_NOTE = "Подходящий профстандарт в справочнике не найден, укажите сами — не подтверждён."
 NO_FUNCTION_NOTE = "Подходящая трудовая функция не найдена, укажите сами — не подтверждён."
@@ -159,6 +160,9 @@ def verify_competencies(sk: Skeleton, request: Request) -> List[str]:
                 seen.add(code)
             elif code not in seen:
                 notes.append(f"Код {code} отсутствует в справочнике и удалён (компетенция {c.id}).")
+        if len(kept) > MAX_FUNCTIONS_PER_COMPETENCY:
+            notes.append(f"У компетенции {c.id} было указано {len(kept)} трудовых функций, оставлены первые {MAX_FUNCTIONS_PER_COMPETENCY}. Выберите нужные.")
+            kept = kept[:MAX_FUNCTIONS_PER_COMPETENCY]
         c.labor_functions = kept
         if kept:
             c.labor_functions_source = cand["source"]
