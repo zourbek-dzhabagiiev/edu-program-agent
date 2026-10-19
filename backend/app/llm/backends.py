@@ -46,7 +46,7 @@ class Backend(Protocol):
 class CloudRuGatewayBackend:
     """Шлюз Cloud.ru (хост llm-gateway.example.com или *.cloud.ru). Потоковая выдача не поддерживается."""
 
-    retry_delays = (2, 5, 10)
+    retry_delays = (3, 8, 20, 40)
 
     def __init__(self, base_url: Optional[str] = None, api_key: Optional[str] = None, timeout: Optional[float] = None):
         if base_url is None or api_key is None:

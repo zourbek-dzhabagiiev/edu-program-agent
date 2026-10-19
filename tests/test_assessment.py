@@ -203,7 +203,7 @@ def test_task_without_outcomes_does_not_wipe_module():
     broken = dict(task(["Зн1"]))
     del broken["outcomeIds"]
     bad = {"questions": [q("Зн1", "в1"), q("Зн1", "в2")], "tasks": [task(["Зн1"]), broken]}
-    kit = build_assessment(LLMClient(FakeBackend([reply(bad)] * 3 + [reply(M2), OK])), sk, req)
+    kit = build_assessment(LLMClient(FakeBackend([reply(bad)] * 3 + [OK, reply(M2), OK])), sk, req)
     m1 = kit["modules"][0]
     assert len(m1["questions"]) == 2 and len(m1["tasks"]) == 1 and m1["errors"]
 
@@ -370,3 +370,12 @@ def test_module_is_retried_once_after_truncation_or_429(monkeypatch):
     assert kit["ok"] and kit["modules"][1]["questions"]
     kit, _ = run(GatewayError("Шлюз недоступен: HTTP 502"))
     assert not kit["ok"] and "Сбой модели" in kit["modules"][1]["errors"][0]
+
+
+def test_code_like_options_differing_by_signs_are_not_duplicates():
+    from app.validators.assessment import _same_meaning
+    assert not _same_meaning("1", "-1")
+    assert not _same_meaning("1-2-3", "1 2 3")
+    assert not _same_meaning("Python3.11", "Python3 11")
+    assert _same_meaning("Список.", "список")
+    assert _same_meaning("[1, 2]", "[1,2]")

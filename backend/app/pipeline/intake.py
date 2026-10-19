@@ -74,6 +74,15 @@ def _bounded(v, low: float, high: float, whole: bool = False) -> Optional[float]
     return int(n) if whole else n
 
 
+_NUMBER_WORDS = "одну|одна|две|два|три|четыре|пять|шесть|семь|восемь|девять|десять|одиннадцать|двенадцать"
+_WEEKS_NAMED = re.compile(rf"(?:\d+|{_NUMBER_WORDS})\s*[-–]?\s*(?:недел|нед\b)|недел\w*\s*[:=—–-]?\s*\d")
+
+
+def _weeks_in_text(text: str) -> bool:
+    """Срок в неделях назван прямо. «Два раза в неделю» срок не задаёт."""
+    return bool(_WEEKS_NAMED.search(text.lower().replace("ё", "е")))
+
+
 REFERENCE_FIELDS = ("volume", "audience", "entryLevel", "form", "attestation")
 
 
@@ -105,7 +114,7 @@ def parse_request(client: LLMClient, text: str, references: Optional[List[Refere
         min_practice_hours=None if data.get("selfStudyOnly") is True else _num(data.get("minPracticeHours")),
         attestation_hours=_num(data.get("attestationHours")),
         self_study_only=data.get("selfStudyOnly") is True,
-        duration_weeks=_bounded(data.get("durationWeeks"), 1, 52, whole=True),
+        duration_weeks=_bounded(data.get("durationWeeks"), 1, 52, whole=True) if _weeks_in_text(text) else None,
         sessions_per_week=_bounded(data.get("sessionsPerWeek"), 1, 7, whole=True),
         session_hours=_bounded(data.get("sessionHours"), 1, 8),
         required_topics=_texts(data.get("requiredTopics")),

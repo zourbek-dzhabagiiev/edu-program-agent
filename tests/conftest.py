@@ -15,3 +15,10 @@ def _fresh_settings():
     get_settings.cache_clear()
     yield
     get_settings.cache_clear()
+
+
+@pytest.fixture(autouse=True)
+def _no_pauses(monkeypatch):
+    from app.pipeline import assessment
+
+    monkeypatch.setattr(assessment, "RETRY_PAUSE_S", 0)

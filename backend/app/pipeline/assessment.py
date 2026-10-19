@@ -295,13 +295,15 @@ def build_module_assessment(client: LLMClient, sk: Skeleton, m: Module, request:
     reviewed = False
     try:
         out = _finalize(m, res.value, {}, set(outcome_ids))
-        if res.ok:
+        if out["questions"]:
+            # ключи проверяются и тогда, когда остались замечания по покрытию: они не отменяют второй проход
             first = review_module(client, m, out)
             if first is None:
+                time.sleep(RETRY_PAUSE_S)
                 first = review_module(client, m, out)
             reviewed = first is not None
             flags = first or {}
-            if any(label.startswith("q") for label in flags):
+            if res.ok and any(label.startswith("q") for label in flags):
                 # дорогая перегенерация только при сомнении в ключе; замечания к заданиям остаются методисту
                 state["seed"] = [f"{k}: {v}" for k, v in flags.items()]
                 second = generate_validated(generate, parse, validate, 1)

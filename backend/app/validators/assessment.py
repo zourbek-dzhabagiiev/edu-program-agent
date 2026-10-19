@@ -90,9 +90,15 @@ def _tokens(text: str) -> set:
     return {w for w in WORD.findall(text.lower())}
 
 
+CODE_LIKE = re.compile(r"[\d\-+*/=<>\[\]{}%_#\\|&^~@$]")
+
+
 def _same_meaning(a: str, b: str) -> bool:
-    """Варианты совпадают, если после снятия регистра, знаков и пояснений в скобках остаётся одно и то же."""
+    """Варианты совпадают, если после снятия регистра, знаков и пояснений в скобках остаётся одно и то же.
+    В вариантах с цифрами и знаками операций («1» и «-1», «1-2-3» и «1 2 3») знаки значимы: сравнивается только текст без учёта регистра и пробелов."""
     def norm(x: str) -> str:
+        if CODE_LIKE.search(x):
+            return "".join(x.lower().split())
         x = re.sub(r"\s*\([^)]*\)", "", x.lower()).strip()
         return " ".join(re.sub(r"[^\w]+", " ", x).split()) or x
     return bool(norm(a)) and norm(a) == norm(b)
