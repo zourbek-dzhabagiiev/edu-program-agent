@@ -132,7 +132,7 @@ def test_literature_requirement_follows_the_kit():
 
 
 def test_plan_table_has_zeros_and_column_sums_in_attestation_and_total_rows():
-    from app.export.docx import _plan_rows
+    from app.export.docx.tables import plan_rows as _plan_rows
 
     sk, _ = skeleton()
     rows = _plan_rows(sk, False)

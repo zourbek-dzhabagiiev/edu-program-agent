@@ -11,6 +11,8 @@ from typing import Any, Dict, List, Optional
 TEMPLATES_DIR = Path(__file__).parent
 REQUIRED = ("id", "title", "fullTitle", "documentKind", "sections", "selectionKeywords", "normativeBase",
             "issuedDocument", "requiresProfStandards", "defaults")
+SECTION_KEYS = frozenset({"goal", "audience", "form", "volume", "outcomes", "plan", "thematic", "attestation", "basis",
+                          "document", "staff", "calendar", "methods", "literature"})
 
 
 class TemplateError(ValueError):
@@ -30,6 +32,8 @@ def validate_template(data: Any, source: str) -> Dict[str, Any]:
     for s in sections:
         if not isinstance(s, dict) or not s.get("number") or not s.get("title") or "key" not in s:
             raise TemplateError(f"Шаблон {source}: у раздела нужны number, title и key (может быть null): {s}")
+        if s["key"] is not None and s["key"] not in SECTION_KEYS:
+            raise TemplateError(f"Шаблон {source}: неизвестный ключ раздела «{s['key']}» (допустимы: {', '.join(sorted(SECTION_KEYS))} или null)")
         numbers.append(s["number"])
     dup = sorted({n for n in numbers if numbers.count(n) > 1})
     if dup:
