@@ -27,3 +27,11 @@ def test_strip_technical_and_share():
     cleaned = strip_technical("см. https://example.org и `x = 1` файл my_file.py и getUserName")
     assert cleaned == "см. и файл и"
     assert cyrillic_share("Привет мир") == 1.0
+
+
+def test_unfenced_python_code_in_question_is_not_flagged():
+    from app.validators.language import check_language
+    code = "Что будет выведено на экран? items = {'apple': 1, 'banana': 2, 'cherry': 3} for item in items: print(item, items[item]) total = len(items)"
+    assert check_language([("m2-q3", code)])["status"] == "ok"
+    english = "This is a plain English sentence that should still be flagged as not written in Russian at all by the checker"
+    assert check_language([("x", english)])["status"] == "warn"

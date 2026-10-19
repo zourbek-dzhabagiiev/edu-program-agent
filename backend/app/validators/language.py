@@ -13,6 +13,12 @@ _URL = re.compile(r"https?://\S+|www\.\S+")
 _EMAIL = re.compile(r"\S+@\S+\.\S+")
 _WORD = re.compile(r"[A-Za-zА-Яа-яЁё0-9_.\-]+")
 _CAMEL = re.compile(r"[a-z][A-Z]")
+# код в условии вопроса записан без ограждения: строки в кавычках, содержимое скобок без кириллицы, присваивания, ключевые слова
+_QUOTED = re.compile(r"'[^'\n]*'|\"[^\"\n]*\"")
+_BRACKETS = re.compile(r"\{[^{}А-Яа-яЁё]*\}|\[[^\[\]А-Яа-яЁё]*\]|\([^()А-Яа-яЁё]*\)")
+_ASSIGN = re.compile(r"\b\w+\s*[-+*/%]?=\s*\S+")
+_KEYWORDS = frozenset("for in if else elif while def return import from print range len input int str float list dict set "
+                      "True False None and or not class try except with as lambda pass break continue".split())
 
 
 def _technical(word: str) -> bool:
@@ -24,7 +30,8 @@ def _technical(word: str) -> bool:
 
 def strip_technical(text: str) -> str:
     text = _EMAIL.sub(" ", _URL.sub(" ", _INLINE.sub(" ", _FENCE.sub(" ", text))))
-    return " ".join(w for w in _WORD.findall(text) if not _technical(w))
+    text = _ASSIGN.sub(" ", _BRACKETS.sub(" ", _QUOTED.sub(" ", text)))
+    return " ".join(w for w in _WORD.findall(text) if not _technical(w) and w not in _KEYWORDS)
 
 
 def _counts(text: str) -> Tuple[int, int]:
