@@ -11,6 +11,7 @@ from app.pipeline.lectures import lecture_topics, lectures_coverage
 from app.templates.registry import get_template
 from app.templates.sections import section_status
 
+from .competency_map import build_competency_map
 from .lectures import check_lectures
 from .originality import check_originality, collect_items
 from .skeleton import check_skeleton
@@ -162,6 +163,9 @@ def build_report(run: Dict[str, Any], kit: Optional[Dict[str, Any]], lectures: O
                        f"модулей без второго прохода: {len(summary.get('unreviewedModules', []))}. Ключи подтверждает методист.")
         else:
             status, message = "ok", "Каждый результат раскрыт темой и проверяется минимум двумя средствами. Ключи подтверждает методист."
+    cmap = build_competency_map(sk, kit, lectures)
+    details["competencyMap"] = cmap
+    message = f"Компетенций: {cmap['summary']['competencies']}, результатов: {cmap['summary']['outcomes']}. " + message
     outcomes_item = _item(3, "Результаты обучения раскрыты и проверяются минимум двумя средствами", status, message, details)
 
     refs = [{"title": r["title"], "status": r["status"]} for r in get_template(template)["normativeBase"]]

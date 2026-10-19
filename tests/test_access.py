@@ -49,7 +49,7 @@ def test_other_owner_does_not_see_project(tmp_path):
     assert [p["id"] for p in a.get("/projects").json()] == [pid]
     assert b.get("/projects").json() == []
     for path in (f"/projects/{pid}", f"/projects/{pid}/checks", f"/projects/{pid}/report",
-                 f"/projects/{pid}/export/json", f"/projects/{pid}/export/docx", f"/projects/{pid}/lectures"):
+                 f"/projects/{pid}/export/json", f"/projects/{pid}/export/docx", f"/projects/{pid}/lectures", f"/projects/{pid}/competency-map"):
         r = b.get(path)
         assert r.status_code == 404 and r.json()["error"] == "not_found", path
     assert b.post(f"/projects/{pid}/retry").status_code == 404

@@ -32,6 +32,9 @@ def stamp_skeleton(sk: Skeleton, request: Request) -> None:
     for m in sk.modules:
         for t in m.topics:
             t.provenance = REFERENCE if _norm(t.title) in from_files else MODEL
+    for c in sk.competencies:
+        if c.provenance != CODE:
+            c.provenance = MODEL
 
 
 def apply_methodist_edits(old: Skeleton, new: Skeleton) -> None:
@@ -58,6 +61,12 @@ def apply_methodist_edits(old: Skeleton, new: Skeleton) -> None:
             t.provenance = pt.provenance if same else METHODIST
             t.hours_provenance = pt.hours_provenance if pt.hours.to_dict() == t.hours.to_dict() else METHODIST
 
+    old_c = {c.id: c for c in old.competencies}
+    for c in new.competencies:
+        pc = old_c.get(c.id)
+        same = pc is not None and (pc.title, pc.outcome_ids, pc.labor_function_note) == (c.title, c.outcome_ids, c.labor_function_note)
+        c.provenance = pc.provenance if same else METHODIST
+
     pa, na = old.attestation, new.attestation
     na.provenance = pa.provenance if (pa.form, pa.hours) == (na.form, na.hours) else METHODIST
 
@@ -78,6 +87,7 @@ def stamp_kit(kit: Dict[str, Any]) -> None:
 
 def skeleton_provenances(sk: Skeleton) -> List[str]:
     out = [sk.goal_provenance, sk.attestation.provenance]
+    out += [c.provenance for c in sk.competencies]
     out += [o.provenance for o in sk.outcomes]
     for m in sk.modules:
         out.append(m.provenance)

@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { api } from '../api';
-import type { Checks, Hours, HoursField, Issue, Module, Outcome, OutcomeKind, Project, Skeleton } from '../domain/types';
+import type { Checks, Competency, Hours, HoursField, Issue, Module, Outcome, OutcomeKind, Project, Skeleton } from '../domain/types';
 import { checkSkeleton, errorsOf, rowTotal } from '../domain/validators';
 import { STEPS } from '../domain/types';
 import { AutoCheckBanner, Badge, Button, Dialog, Field, Note, TrustBadge } from '../ui/kit';
@@ -114,12 +114,67 @@ function withProvenance(local: Skeleton, server: Skeleton): Skeleton {
     goalProvenance: server.goalProvenance,
     attestation: { ...local.attestation, provenance: server.attestation.provenance },
     outcomes: local.outcomes.map((o) => ({ ...o, provenance: outcomes.get(o.id) ?? o.provenance })),
+    competencies: local.competencies?.map((c) => ({ ...c, provenance: server.competencies?.find((x) => x.id === c.id)?.provenance ?? c.provenance })),
     modules: local.modules.map((m) => ({
       ...m,
       provenance: modules.get(m.id) ?? m.provenance,
       topics: m.topics.map((t) => ({ ...t, provenance: topics.get(t.id)?.provenance ?? t.provenance, hoursProvenance: topics.get(t.id)?.hoursProvenance ?? t.hoursProvenance })),
     })),
   };
+}
+
+function CompetenciesCard({ skel, readOnly, withFunction, change }: { skel: Skeleton; readOnly: boolean; withFunction: boolean; change: (s: Skeleton) => void }) {
+  const comps = skel.competencies ?? [];
+  if (comps.length === 0) return null;
+  const setComp = (id: string, patch: Partial<Competency>) =>
+    change({ ...skel, competencies: comps.map((c) => (c.id === id ? { ...c, ...patch } : c)) });
+  const move = (oid: string, to: string) =>
+    change({ ...skel, competencies: comps.map((c) => ({ ...c, outcomeIds: c.id === to ? [...c.outcomeIds.filter((x) => x !== oid), oid] : c.outcomeIds.filter((x) => x !== oid) })) });
+  return (
+    <div className="card">
+      <div className="card__head">
+        <h2 className="t-title">Карта компетенций</h2>
+        <span className="t-caption t-muted">{comps.length} компетенций</span>
+      </div>
+      <div className="comps">
+        {comps.map((c) => (
+          <div key={c.id} className="comp">
+            <div className="comp__head">
+              <span className="code">{c.id}</span>
+              <input className="ghost" aria-label={`Название компетенции ${c.id}`} disabled={readOnly} value={c.title} onChange={(e) => setComp(c.id, { title: e.target.value })} />
+              <TrustBadge provenance={c.provenance} />
+            </div>
+            {withFunction && (
+              <Field
+                label="Трудовая функция (если не подобрана агентом)"
+                value={c.laborFunctionNote ?? ''}
+                disabled={readOnly}
+                onChange={(e) => setComp(c.id, { laborFunctionNote: e.target.value })}
+              />
+            )}
+            {c.outcomeIds.map((oid) => {
+              const o = skel.outcomes.find((x) => x.id === oid);
+              return (
+                <div key={oid} className="outcome">
+                  <span className="code">{oid}</span>
+                  <span className="comp__text">{o?.text}</span>
+                  {!readOnly && (
+                    <select className="comp__move" aria-label={`Компетенция для ${oid}`} value={c.id} onChange={(e) => move(oid, e.target.value)}>
+                      {comps.map((x) => (
+                        <option key={x.id} value={x.id}>
+                          {x.id}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
 }
 
 const sum = (m: Module, f: HoursField) => m.topics.reduce((s, t) => s + t.hours[f], 0);
@@ -325,6 +380,8 @@ export function SkeletonScreen({ project, readOnly, reload }: { project: Project
             ))}
           </div>
         </div>
+
+        <CompetenciesCard skel={skel} readOnly={readOnly} withFunction={project.template === 'dpp_pk'} change={change} />
 
         <div className={`card${hasErrors && !readOnly ? ' card--error' : ''}`} ref={planRef}>
           <div className="card__head">

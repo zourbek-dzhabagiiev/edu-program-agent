@@ -43,7 +43,7 @@
 | --- | --- | --- | --- | --- |
 | Два шаблона АЦР, выбор шаблона самим агентом | обязательно | готово | `pipeline/intake.py` (`select_template`), `templates/sections.py` | `tests/test_pipeline_steps.py`, запросы 01 и 03 в `examples/` |
 | Приём запроса и референсов | обязательно | готово: запрос и файлы `.docx`, `.pdf`, `.txt`, `.md` (до 5 файлов по 10 МБ, сканы не распознаются); часы из файлов в каркас не переносятся, расхождения сумм попадают в отчёт | `ingest/references.py`, `pipeline/intake.py`, `POST /projects` | `tests/test_references.py`, `tests/test_projects_api.py` |
-| Карта компетенций со связями (знания, умения, навыки, темы, вопросы, задания) | обязательно | готово | `models/skeleton.py`, `validators/skeleton.py`, `pipeline/assessment.py` | поле `coverage` в отчёте, `tests/test_validators.py` |
+| Карта компетенций со связями (знания, умения, навыки, темы, вопросы, задания) | обязательно | готово | `models/skeleton.py` (`Competency`), `pipeline/competencies.py`, `validators/competency_map.py`, `validators/skeleton.py` | `GET /projects/{id}/competency-map`, файл `карта_компетенций.csv` в архиве, таблицы в `.docx`, экран «Самопроверка»; `tests/test_competencies.py` |
 | Учебный и учебно-тематический план с автопроверкой сумм | обязательно | готово | `validators/skeleton.py` (`check_skeleton`), `pipeline/skeleton.py` (`allocate_hours`) | `GET /projects/{id}/checks`, `tests/test_validators.py` |
 | Тесты с ключами и привязкой к результатам | обязательно | готово | `pipeline/assessment.py`, `validators/assessment.py` | `tests/test_assessment.py`, выгрузка JSON |
 | Задания для семинаров с критериями | обязательно | готово | `pipeline/assessment.py` | `tests/test_assessment.py` |

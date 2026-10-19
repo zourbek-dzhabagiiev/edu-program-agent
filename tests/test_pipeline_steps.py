@@ -58,6 +58,7 @@ def draft(att=2, outcome_for_t3="Ум1", split=None):
     return json.dumps({
         "goal": "Цель",
         "outcomes": [{"id": "Зн1", "kind": "knowledge", "text": "знать"}, {"id": "Ум1", "kind": "ability", "text": "уметь"}],
+        "competencies": [{"id": "К1", "title": "Работа с Python", "outcomeIds": ["Зн1", "Ум1"]}],
         "modules": [
             {"id": "m1", "title": "Модуль 1. Основы", "topics": [topic("t1", 2, ["Зн1"], split), topic("t2", 3, ["Зн1"], split)]},
             {"id": "m2", "title": "Модуль 2. Практика", "topics": [topic("t3", 3, [outcome_for_t3] if outcome_for_t3 else [], split)]},

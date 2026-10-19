@@ -36,6 +36,7 @@ from app.pipeline.assessment import build_assessment
 from app.pipeline.lectures import build_lectures, lecture_topics
 from app.pipeline.run import run_pipeline
 from app.storage.projects import ProjectStore
+from app.validators.competency_map import build_competency_map
 from app.validators.report import build_report
 
 log = logging.getLogger("uvicorn.error")
@@ -379,6 +380,18 @@ def create_app(
         kit = json.loads(kit_path.read_text(encoding="utf-8")) if kit_path.is_file() else None
         return build_report(run_data, kit, store.read_lectures(project_id), store.read_reference_texts(project_id))
 
+    @app.get("/projects/{project_id}/competency-map", dependencies=[Depends(owned)])
+    def competency_map(project_id: str):
+        folder = store.root / project_id
+        if not re.fullmatch(r"[0-9a-f]{8}", project_id) or not (folder / "run.json").is_file():
+            raise HTTPException(status_code=404, detail="Проект не найден")
+        run_data = json.loads((folder / "run.json").read_text(encoding="utf-8"))
+        if not run_data.get("skeleton"):
+            raise HTTPException(status_code=409, detail="В проекте нет каркаса")
+        kit_path = folder / "assessment.json"
+        kit = json.loads(kit_path.read_text(encoding="utf-8")) if kit_path.is_file() else None
+        return build_competency_map(Skeleton.from_dict(run_data["skeleton"]), kit, store.read_lectures(project_id))
+
     @app.get("/projects/{project_id}/export/pptx", dependencies=[Depends(owned)])
     def export_pptx(project_id: str, module: Optional[str] = None):
         folder = store.root / project_id
@@ -415,11 +428,11 @@ def create_app(
             if not re.fullmatch(r"[0-9a-f]{8}", project_id) or not (folder / "run.json").is_file():
                 raise HTTPException(status_code=404, detail="Проект не найден")
             kit_path = folder / "assessment.json"
-            return JSONResponse({
-                "run": json.loads((folder / "run.json").read_text(encoding="utf-8")),
-                "assessment": json.loads(kit_path.read_text(encoding="utf-8")) if kit_path.is_file() else None,
-                "lectures": store.read_lectures(project_id),
-            })
+            run_data = json.loads((folder / "run.json").read_text(encoding="utf-8"))
+            kit = json.loads(kit_path.read_text(encoding="utf-8")) if kit_path.is_file() else None
+            lectures = store.read_lectures(project_id)
+            cmap = build_competency_map(Skeleton.from_dict(run_data["skeleton"]), kit, lectures) if run_data.get("skeleton") else None
+            return JSONResponse({"run": run_data, "assessment": kit, "lectures": lectures, "competencyMap": cmap})
         if fmt not in FORMATS:
             raise HTTPException(status_code=404, detail="Неизвестный формат")
         folder = store.root / project_id

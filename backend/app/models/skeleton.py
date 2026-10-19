@@ -102,12 +102,41 @@ class Attestation:
 
 
 @dataclass
+class Competency:
+    id: str
+    title: str
+    outcome_ids: List[str] = field(default_factory=list)
+    standard: str = ""
+    labor_functions: List[str] = field(default_factory=list)
+    labor_function_note: str = ""
+    provenance: str = "model"
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> "Competency":
+        return cls(
+            id=d.get("id", ""),
+            title=d.get("title", "") or "",
+            outcome_ids=list(d.get("outcomeIds", [])),
+            standard=d.get("standard", "") or "",
+            labor_functions=list(d.get("laborFunctions", [])),
+            labor_function_note=d.get("laborFunctionNote", "") or "",
+            provenance=d.get("provenance", "model"),
+        )
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {"id": self.id, "title": self.title, "outcomeIds": self.outcome_ids, "standard": self.standard,
+                "laborFunctions": self.labor_functions, "laborFunctionNote": self.labor_function_note,
+                "provenance": self.provenance}
+
+
+@dataclass
 class Skeleton:
     goal: str
     outcomes: List[Outcome]
     modules: List[Module]
     attestation: Attestation
     goal_provenance: str = "model"
+    competencies: List[Competency] = field(default_factory=list)
 
     @classmethod
     def from_dict(cls, d: Dict[str, Any]) -> "Skeleton":
@@ -118,6 +147,7 @@ class Skeleton:
             modules=[Module.from_dict(m) for m in d.get("modules", [])],
             attestation=Attestation(form=att.get("form", ""), hours=att.get("hours", 0), provenance=att.get("provenance", "code")),
             goal_provenance=d.get("goalProvenance", "model"),
+            competencies=[Competency.from_dict(c) for c in d.get("competencies") or [] if isinstance(c, dict)],
         )
 
     def to_dict(self) -> Dict[str, Any]:
@@ -127,4 +157,5 @@ class Skeleton:
             "modules": [m.to_dict() for m in self.modules],
             "attestation": {"form": self.attestation.form, "hours": self.attestation.hours, "provenance": self.attestation.provenance},
             "goalProvenance": self.goal_provenance,
+            "competencies": [c.to_dict() for c in self.competencies],
         }

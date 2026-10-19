@@ -52,4 +52,20 @@ describe('checkSkeleton', () => {
     expect(c.issues.some((i) => i.code === 'constraint.practice')).toBe(true);
     expect(c.totals.practice).toBe(6);
   });
+
+  it('проверяет карту компетенций', () => {
+    const s = base();
+    expect(checkSkeleton(s, 14).issues.some((i) => i.code === 'competency.none' && i.severity === 'warn')).toBe(true);
+    s.competencies = [
+      { id: 'К1', title: '', outcomeIds: [s.outcomes[0].id] },
+      { id: 'К2', title: 'Вторая', outcomeIds: [s.outcomes[0].id] },
+      { id: 'К3', title: 'Пустая', outcomeIds: [] },
+    ];
+    const codes = checkSkeleton(s, 14).issues.map((i) => i.code);
+    for (const c of ['competency.title-empty', 'competency.duplicate', 'competency.empty', 'competency.unassigned', 'competency.kinds']) {
+      expect(codes).toContain(c);
+    }
+    s.competencies = [{ id: 'К1', title: 'Одна', outcomeIds: s.outcomes.map((o) => o.id) }];
+    expect(checkSkeleton(s, 14).issues.filter((i) => i.code.startsWith('competency') && i.severity === 'error')).toEqual([]);
+  });
 });

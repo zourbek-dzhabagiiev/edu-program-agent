@@ -16,6 +16,7 @@ from app.pipeline.lectures import lectures_coverage
 from app.provenance import LABELS
 from app.templates.registry import get_template
 from app.templates.sections import template_sections
+from app.validators.competency_map import build_competency_map
 from app.validators.report import build_report
 
 KIND_TITLES = {"knowledge": "Знания", "ability": "Умения", "skill": "Навыки"}
@@ -62,6 +63,34 @@ def _plan_rows(sk: Skeleton, detailed: bool) -> List[List[str]]:
     parts = [sum(getattr(t.hours, k) for m in sk.modules for t in m.topics) for k in ("lec", "pr", "lab", "srs")]
     rows.append(["Итого", _num(total), *[_num(x) for x in parts], ""])
     return rows
+
+
+def _competency_table(doc, sk: Skeleton, template: str) -> None:
+    with_function = bool(get_template(template).get("requiresProfStandards"))
+    header = ["Компетенция"] + (["Трудовая функция (код)"] if with_function else []) + ["Знания", "Умения", "Навыки"]
+    kinds = {o.id: o for o in sk.outcomes}
+    rows = []
+    for c in sk.competencies:
+        row = [f"{c.id}. {c.title}"]
+        if with_function:
+            code = ", ".join(c.labor_functions) or c.labor_function_note
+            row.append(f"{code} (не подтверждён)" if code else "____________ (указывает методист, не подтверждён)")
+        for kind in ("knowledge", "ability", "skill"):
+            row.append("\n".join(f"{oid}. {kinds[oid].text}" for oid in c.outcome_ids if oid in kinds and kinds[oid].kind == kind))
+        rows.append(row)
+    _table(doc, header, rows)
+
+
+def _map_table(doc, sk: Skeleton, kit: Dict[str, Any], lectures: Optional[List[Dict[str, Any]]]) -> None:
+    cmap = build_competency_map(sk, kit, lectures)
+    rows = []
+    for c in cmap["competencies"]:
+        rows.append([f"{c['id']}. {c['title']}", "", "", "", ""])
+        for o in c["outcomes"]:
+            rows.append([f"{o['id']}. {o['text']}", ", ".join(t["id"] for t in o["topics"]), ", ".join(o["questions"]),
+                         ", ".join(str(x) for x in o["tasks"]),
+                         "да" if o["status"] == "ok" else "НЕТ: " + "; ".join(o["problems"])])
+    _table(doc, ["Компетенция / результат", "Темы", "Вопросы", "Задания", "Итог"], rows)
 
 
 def _coverage_table(doc, sk: Skeleton, kit: Dict[str, Any]) -> None:
@@ -203,6 +232,8 @@ def _section_body(doc, key, sk: Skeleton, req: Request, template: str, kit: Opti
         doc.add_paragraph(req.form or "не указана")
     elif key == "volume":
         doc.add_paragraph(f"Объём программы: {_num(req.volume or 0)} ч, включая итоговую аттестацию.")
+    elif key == "outcomes" and sk.competencies:
+        _competency_table(doc, sk, template)
     elif key == "outcomes":
         for kind, title in KIND_TITLES.items():
             items = [o for o in sk.outcomes if o.kind == kind]
@@ -220,7 +251,10 @@ def _section_body(doc, key, sk: Skeleton, req: Request, template: str, kit: Opti
             _pending(doc, "[Критерии оценивания и оценочные материалы не сформированы агентом]")
             return True
         doc.add_paragraph("Каждый результат обучения проверяется тестовыми вопросами и заданиями семинаров (приложение).")
-        _coverage_table(doc, sk, kit)
+        if sk.competencies:
+            _map_table(doc, sk, kit, lectures)
+        else:
+            _coverage_table(doc, sk, kit)
         att = kit.get("attestation")
         if att:
             doc.add_paragraph().add_run("Критерии итоговой аттестации").bold = True

@@ -11,6 +11,7 @@ from app.provenance import stamp_skeleton
 from app.skills.loader import load_skill
 from app.validators import Checks, check_skeleton, error_messages
 
+from .competencies import normalize_competencies
 from .retry import ValidatedResult, generate_validated
 
 
@@ -199,7 +200,7 @@ def build_skeleton(client: LLMClient, request: Request, max_attempts: int = 3) -
     if not request.volume:
         raise ValueError("Объём в часах должен быть известен до построения каркаса")
     brief = _brief(request)
-    state = {"text": "", "sk": None}
+    state = {"text": "", "sk": None, "notes": []}
 
     def generate(errors: List[str]) -> str:
         user = brief
@@ -223,6 +224,7 @@ def build_skeleton(client: LLMClient, request: Request, max_attempts: int = 3) -
             sk = allocate_hours(parse_json(text), request)
         except (KeyError, TypeError, AttributeError) as e:
             raise ValueError(f"неверная структура каркаса: {e!r}")
+        state["notes"] = normalize_competencies(sk)
         state["sk"] = sk
         return sk
 
@@ -233,6 +235,8 @@ def build_skeleton(client: LLMClient, request: Request, max_attempts: int = 3) -
     if not res.ok and res.value is not None:
         res.notes = rebalance(res.value, request)
         res.errors = validate(res.value)
+    if res.value is not None:
+        res.notes = list(res.notes) + state["notes"]
     if res.value is not None:
         stamp_skeleton(res.value, request)
     return res

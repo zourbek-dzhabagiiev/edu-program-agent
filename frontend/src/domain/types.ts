@@ -70,9 +70,20 @@ export interface Module {
   provenance?: Provenance;
 }
 
+export interface Competency {
+  id: string;
+  title: string;
+  outcomeIds: string[];
+  standard?: string;
+  laborFunctions?: string[];
+  laborFunctionNote?: string;
+  provenance?: Provenance;
+}
+
 export interface Skeleton {
   goal: string;
   outcomes: Outcome[];
+  competencies?: Competency[];
   modules: Module[];
   attestation: { form: string; hours: number; provenance?: Provenance };
   goalProvenance?: Provenance;
@@ -105,7 +116,13 @@ export type IssueCode =
   | 'hours.empty-topic'
   | 'constraint.practice'
   | 'coverage.outcome'
-  | 'coverage.topic';
+  | 'coverage.topic'
+  | 'competency.none'
+  | 'competency.title-empty'
+  | 'competency.empty'
+  | 'competency.duplicate'
+  | 'competency.unassigned'
+  | 'competency.kinds';
 
 export interface Issue {
   code: IssueCode;
@@ -167,7 +184,35 @@ export interface FullReport {
   knownIssues: string[];
 }
 
+export interface CompetencyMapOutcome {
+  id: string;
+  kind: OutcomeKind;
+  text: string;
+  topics: { id: string; title: string; moduleId: string }[];
+  lectureTopics: string[];
+  questions: string[];
+  finalTest: string[];
+  tasks: string[];
+  attestationCriteria: number[];
+  means: number;
+  status: 'ok' | 'todo' | 'error';
+  problems: string[];
+}
+
+export interface CompetencyMap {
+  competencies: {
+    id: string;
+    title: string;
+    status: 'ok' | 'todo' | 'error';
+    laborFunctions: string[];
+    laborFunctionNote: string;
+    outcomes: CompetencyMapOutcome[];
+  }[];
+  summary: { competencies: number; outcomes: number; outcomesWithTopic: number; outcomesWithEnoughMeans: number };
+}
+
 export interface Report {
+  competencyMap?: CompetencyMap;
   sources: Source[];
   assessmentCoverage: { covered: number; total: number };
   templateSections: { template: TemplateId; filled: boolean };

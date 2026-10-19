@@ -1,14 +1,16 @@
 from __future__ import annotations
 
+import csv
 import json
 import zipfile
-from io import BytesIO
+from io import BytesIO, StringIO
 from typing import Any, Dict, List, Optional
 
 from app.export.docx import build_docx
 from app.export.lms import FORMATS
 from app.export.pptx import build_pptx
 from app.models import Request, Skeleton
+from app.validators.competency_map import build_competency_map, competency_map_csv_rows
 from app.validators.report import build_report
 
 LMS_NAMES = {"gift": "тесты.gift.txt", "moodle-xml": "тесты.moodle.xml", "csv": "тесты.csv"}
@@ -45,7 +47,12 @@ def build_archive(run: Dict[str, Any], kit: Optional[Dict[str, Any]], lectures: 
     else:
         missing.append("тесты для LMS (GIFT, Moodle XML, CSV): комплект не создан")
 
-    files["проект.json"] = _json_bytes({"run": run, "assessment": kit, "lectures": lectures})
+    cmap = build_competency_map(sk, kit, lectures)
+    if cmap["competencies"]:
+        buf = StringIO()
+        csv.writer(buf, delimiter=";", lineterminator="\n").writerows(competency_map_csv_rows(cmap))
+        files["карта_компетенций.csv"] = buf.getvalue().encode("utf-8-sig")
+    files["проект.json"] = _json_bytes({"run": run, "assessment": kit, "lectures": lectures, "competencyMap": cmap})
     files["отчёт_автопроверки.json"] = _json_bytes(report)
     files["ПРОЧТИ.txt"] = _readme(sorted(files), missing, report).encode("utf-8")
 
@@ -62,6 +69,7 @@ def _readme(names: List[str], missing: List[str], report: Dict[str, Any]) -> str
         "тесты.gift.txt": "тесты для LMS, формат GIFT",
         "тесты.moodle.xml": "тесты для LMS, формат Moodle XML",
         "тесты.csv": "тесты в таблице",
+        "карта_компетенций.csv": "карта компетенций: связи с темами, вопросами и заданиями",
         "проект.json": "все данные проекта: запрос, каркас, комплект, лекции",
         "отчёт_автопроверки.json": "отчёт автопроверки: часы, покрытие, источники, полнота разделов",
     }

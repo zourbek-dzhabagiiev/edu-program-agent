@@ -120,7 +120,35 @@ def check_skeleton(
         for t in m.topics:
             if not t.outcome_ids:
                 add(Issue("coverage.topic", "warn", f"Тема «{t.title or 'без названия'}» не связана ни с одним результатом.", m.id, t.id))
+    _check_competencies(skeleton, add)
     return c
+
+
+def _check_competencies(skeleton: Skeleton, add) -> None:
+    if not skeleton.competencies:
+        add(Issue("competency.none", "warn", "Карта компетенций не составлена."))
+        return
+    kinds = {o.id: o.kind for o in skeleton.outcomes}
+    seen: Dict[str, str] = {}
+    for c in skeleton.competencies:
+        name = f"{c.id} «{c.title}»" if c.title.strip() else c.id
+        if not c.title.strip():
+            add(Issue("competency.title-empty", "error", f"У компетенции {c.id} нет названия."))
+        if not c.outcome_ids:
+            add(Issue("competency.empty", "error", f"В компетенции {name} нет результатов."))
+            continue
+        for oid in c.outcome_ids:
+            if oid in seen and seen[oid] != c.id:
+                add(Issue("competency.duplicate", "error", f"Результат {oid} входит в две компетенции: {seen[oid]} и {c.id}."))
+            seen.setdefault(oid, c.id)
+        ks = {kinds.get(oid) for oid in c.outcome_ids}
+        if "knowledge" not in ks:
+            add(Issue("competency.kinds", "warn", f"В компетенции {c.id} нет знаний."))
+        if not ks & {"ability", "skill"}:
+            add(Issue("competency.kinds", "warn", f"В компетенции {c.id} нет умений и навыков."))
+    for o in skeleton.outcomes:
+        if o.id not in seen:
+            add(Issue("competency.unassigned", "error", f"Результат {o.id} не входит ни в одну компетенцию."))
 
 
 def errors_of(checks: Checks) -> List[Issue]:

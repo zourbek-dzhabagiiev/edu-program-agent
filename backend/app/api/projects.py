@@ -70,7 +70,7 @@ def frontend_report(full: Dict[str, Any], kit: Dict[str, Any], sk: Skeleton, tem
     sections = by_number[2]["details"]["sections"]
     return {"sources": sources, "assessmentCoverage": {"covered": covered, "total": len(sk.outcomes)},
             "templateSections": {"template": template, "filled": all(s["status"] == "filled" for s in sections)},
-            "fullReport": full}
+            "competencyMap": by_number[3]["details"].get("competencyMap"), "fullReport": full}
 
 
 class ProjectService(RegenerateMixin):

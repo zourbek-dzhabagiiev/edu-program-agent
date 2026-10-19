@@ -42,7 +42,7 @@ def _summary_row(req: Dict[str, Any], res: Dict[str, Any]) -> str:
     q, tasks, slides = _kit_counts(res)
     return (
         f"| {req['id']} | {req['title']} | {TEMPLATE.get(r['template'], '—')} | {_n(t['sum'])} из {_n(t['requested'])} | "
-        f"{_n(t['practice'])} | {cov['covered']}/{cov['total']} | {_n(q)} | {_n(tasks)} | {_n(slides)} | {res['attempts']} | {res['seconds']:g} | "
+        f"{_n(t['practice'])} | {cov['covered']}/{cov['total']} | {len(res['skeleton'].get('competencies') or [])} | {_n(q)} | {_n(tasks)} | {_n(slides)} | {res['attempts']} | {res['seconds']:g} | "
         f"{res['usage']['cost_rub']:.2f} | {status} |"
     )
 
@@ -106,8 +106,8 @@ def build_report(requests: List[Dict[str, Any]], results: Dict[str, Dict[str, An
         "Часы в таблицах посчитал код, не модель. Здесь показаны только автоматические проверки (часы, покрытие результатов). "
         "Проверку по полному эталонному чек-листу организаторов мы не заявляем: что агент пока не умеет, написано в конце.",
         "",
-        "| № | Запрос | Шаблон | Часы (сумма из запрошенных) | Практика, ч | Покрытие результатов | Вопросов | Заданий | Слайдов | Попыток модели | Время, с | Стоимость, ₽ | Итог |",
-        "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+        "| № | Запрос | Шаблон | Часы (сумма из запрошенных) | Практика, ч | Покрытие результатов | Компетенций | Вопросов | Заданий | Слайдов | Попыток модели | Время, с | Стоимость, ₽ | Итог |",
+        "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
     ]
     out += [_summary_row(r, results.get(r["id"], {"error": "не прогнан"})) for r in requests]
     for r in requests:

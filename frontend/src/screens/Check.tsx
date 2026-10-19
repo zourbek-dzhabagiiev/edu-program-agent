@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { api } from '../api';
 import type { Project, SourceDecision } from '../domain/types';
 import { PROVENANCE_LABELS, TEMPLATE_NAMES, pendingSources } from '../domain/types';
@@ -113,6 +113,50 @@ export function CheckScreen({ project, readOnly, reload }: { project: Project; r
             </p>
           ))}
         </div>
+
+        {report.competencyMap && report.competencyMap.competencies.length > 0 && (
+          <div className="card">
+            <div className="card__head">
+              <h2 className="t-title">Карта компетенций</h2>
+              <TrustBadge provenance="code" />
+              <span className="t-caption t-muted">
+                {report.competencyMap.summary.competencies} компетенций, {report.competencyMap.summary.outcomes} результатов
+              </span>
+            </div>
+            <div className="cmap" role="table" aria-label="Карта компетенций">
+              <div className="cmap__row cmap__head" role="row">
+                <span className="t-caption t-muted">Компетенция / результат</span>
+                <span className="t-caption t-muted">Темы</span>
+                <span className="t-caption t-muted">Вопросы</span>
+                <span className="t-caption t-muted">Задания</span>
+                <span className="t-caption t-muted">Статус</span>
+              </div>
+              {report.competencyMap.competencies.map((c) => (
+                <Fragment key={c.id}>
+                  <div className="cmap__row cmap__comp" role="row">
+                    <span>
+                      {c.id}. {c.title}
+                    </span>
+                  </div>
+                  {c.outcomes.map((o) => (
+                    <div key={o.id} className="cmap__row" role="row">
+                      <span className="t-secondary">
+                        {o.id}. {o.text}
+                      </span>
+                      <span>{o.topics.length}</span>
+                      <span>{o.questions.length}</span>
+                      <span>{o.tasks.length}</span>
+                      <Badge state={o.status === 'ok' ? 'done' : o.status === 'error' ? 'error' : 'pending'} small>
+                        {o.status === 'ok' ? 'Есть' : o.status === 'error' ? 'Пробел' : 'Ждёт комплект'}
+                      </Badge>
+                      {o.problems.length > 0 && <span className="err-text cmap__problems">{o.problems.join('; ')}</span>}
+                    </div>
+                  ))}
+                </Fragment>
+              ))}
+            </div>
+          </div>
+        )}
 
         <div className="card">
           <div className="card__head">
