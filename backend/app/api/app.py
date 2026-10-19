@@ -131,11 +131,11 @@ def create_app(
             # Боевой режим: служба не стартует без шлюза Cloud.ru (импорт модуля в тестах это не затрагивает)
             ensure_allowed_base_url(gateway_settings()[0])
 
-    def make_client(project_id: str, tag: str = "usage") -> LLMClient:
-        usage_path = store.dir(project_id) / f"{tag}.json"
+    def make_client(project_id: str, tag: str = "run") -> LLMClient:
+        usage_path = store.dir(project_id) / "usage.json"
         if client_factory:
-            return client_factory(UsageTracker(usage_path))
-        return client_from_env(data_dir, usage_path)
+            return client_factory(UsageTracker(usage_path, tag))
+        return client_from_env(data_dir, usage_path, tag)
 
     service = ProjectService(store, make_client, background)
 
@@ -439,12 +439,14 @@ def create_app(
             log.warning("LLM error in lectures %s: %r", project_id, e)
             return {"moduleId": first, "ok": False, "lectures": [], "errors": [str(e)]}
         if res["lectures"]:
-            store.write(project_id, f"lectures_{first}.json", res)
+            with service._lock(project_id):
+                store.write(project_id, f"lectures_{first}.json", res)
         return res
 
     def run_assessment(project_id: str, run_data: dict, client: LLMClient) -> dict:
         kit = build_assessment(client, Skeleton.from_dict(run_data["skeleton"]), Request.from_dict(run_data["request"]))
-        store.write(project_id, "assessment.json", kit)
+        with service._lock(project_id):
+            store.write(project_id, "assessment.json", kit)
         kit["usage"] = client.usage.summary()["total"]
         return kit
 
@@ -456,12 +458,14 @@ def create_app(
         run_data = json.loads(run_path.read_text(encoding="utf-8"))
         if not run_data.get("skeleton"):
             raise HTTPException(status_code=409, detail="В проекте нет каркаса")
+        if (store.root / project_id / "project.json").is_file():
+            raise HTTPException(status_code=409, detail="Тесты и задания этого проекта создаются на экране комплекта")
         key = f"{project_id}#assessment"
         if not service.claim(key):
             raise HTTPException(status_code=409, detail="Тесты и задания уже создаются, дождитесь окончания")
         try:
             with service.heavy_slot():
-                client = make_client(project_id)
+                client = make_client(project_id, "assessment")
                 client.deadline = Deadline(get_settings().step_timeout_kit, "Создание тестов и заданий")
                 kit = run_assessment(project_id, run_data, client)
             if kit.get("timedOut"):

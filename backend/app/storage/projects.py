@@ -6,7 +6,7 @@ import uuid
 from pathlib import Path
 from typing import Any
 
-from .files import atomic_write_json
+from .files import atomic_write_json, atomic_write_text
 
 
 class ProjectStore:
@@ -50,7 +50,7 @@ class ProjectStore:
         folder = self.dir(project_id) / "references"
         folder.mkdir(exist_ok=True)
         for n, t in enumerate(texts, 1):
-            (folder / f"{n}.txt").write_text(t, encoding="utf-8")
+            atomic_write_text(folder / f"{n}.txt", t)
 
     def ids_with(self, name: str) -> list:
         if not self.root.is_dir():

@@ -6,6 +6,7 @@ import threading
 import time
 from typing import Any, Dict, Optional
 
+from app.api.messages import internal_failure
 from app.config import get_settings
 from app.llm import BudgetExceeded, LLMError, StepTimeout
 from app.models import Request, Skeleton
@@ -51,39 +52,42 @@ class RegenerateMixin:
 
     def _save_history(self, pid: str, kind: str, tid: str, part: Dict[str, Any]) -> int:
         d = self._history_dir(pid)
-        n = len(list(d.glob(f"{kind}_{tid}_*.json"))) + 1
-        atomic_write_json(d / f"{kind}_{tid}_{n}.json", {"kind": kind, "id": tid, "part": part, "at": int(time.time() * 1000)})
+        prefix = f"{kind}_{tid}_"
+        with self._lock(pid):
+            used = [int(f.stem[len(prefix):]) for f in d.glob(f"{prefix}*.json") if f.stem[len(prefix):].isdigit()]
+            n = max(used, default=0) + 1
+            atomic_write_json(d / f"{prefix}{n}.json", {"kind": kind, "id": tid, "part": part, "at": int(time.time() * 1000)})
         return n
 
     def _swap(self, pid: str, sk: Skeleton, req: Request, kind: str, tid: str, new: Dict[str, Any], op: str, comment: str = "",
               usage_client=None) -> None:
-        old = self._part(pid, self.store.read(pid, "assessment.json"), kind, tid)
-        version = self._save_history(pid, kind, tid, old)
-        state: Optional[Dict[str, Any]] = None
-        if kind == "lectures":
-            self.store.write(pid, f"lectures_{tid}.json", new)
-            kit = self.store.read(pid, "assessment.json")
-            if kit and "workprograms" in kit:
-                refresh_workprogram(kit["workprograms"], tid, None, new)
-                self.store.write(pid, "assessment.json", kit)
-            state = {"status": "done", "ok": new.get("ok", True), "topics": len(new["lectures"]),
-                     "slides": sum(len(l["slides"]) for l in new["lectures"]),
-                     "error": None if new.get("ok", True) else "; ".join(new.get("errors", [])[:3])}
-        else:
-            kit = self.store.read(pid, "assessment.json")
-            m = next(x for x in kit["modules"] if x["moduleId"] == (tid.rsplit("-z", 1)[0] if kind == "task" else tid))
-            if kind == "module_tests":
-                for k in MODULE_TEST_KEYS:
-                    m.pop(k, None)
-                m.update(new)
+        with self._lock(pid):
+            old = self._part(pid, self.store.read(pid, "assessment.json"), kind, tid)
+            version = self._save_history(pid, kind, tid, old)
+            state: Optional[Dict[str, Any]] = None
+            if kind == "lectures":
+                self.store.write(pid, f"lectures_{tid}.json", new)
+                kit = self.store.read(pid, "assessment.json")
+                if kit and "workprograms" in kit:
+                    refresh_workprogram(kit["workprograms"], tid, None, new)
+                    self.store.write(pid, "assessment.json", kit)
+                state = {"status": "done", "ok": new.get("ok", True), "topics": len(new["lectures"]),
+                         "slides": sum(len(l["slides"]) for l in new["lectures"]),
+                         "error": None if new.get("ok", True) else "; ".join(new.get("errors", [])[:3])}
             else:
-                m["tasks"] = [new if t["id"] == tid else t for t in m["tasks"]]
-            extras = {k: kit[k] for k in ("workprograms", "literature") if k in kit}
-            kit = assemble_kit(sk, req, kit["modules"], kit.get("attestation"))
-            kit.update(extras)
-            refresh_workprogram(kit.get("workprograms"), m["moduleId"], m)
-            self.store.write(pid, "assessment.json", kit)
-
+                kit = self.store.read(pid, "assessment.json")
+                m = next(x for x in kit["modules"] if x["moduleId"] == (tid.rsplit("-z", 1)[0] if kind == "task" else tid))
+                if kind == "module_tests":
+                    for k in MODULE_TEST_KEYS:
+                        m.pop(k, None)
+                    m.update(new)
+                else:
+                    m["tasks"] = [new if t["id"] == tid else t for t in m["tasks"]]
+                extras = {k: kit[k] for k in ("workprograms", "literature", "extrasErrors") if k in kit}
+                kit = assemble_kit(sk, req, kit["modules"], kit.get("attestation"))
+                kit.update(extras)
+                refresh_workprogram(kit.get("workprograms"), m["moduleId"], m)
+                self.store.write(pid, "assessment.json", kit)
         def change(p: Dict[str, Any]) -> None:
             if state is not None:
                 p.setdefault("lectures", {})[tid] = state
@@ -95,6 +99,20 @@ class RegenerateMixin:
 
         self._update(pid, change)
         self._refresh_report(pid, sk, req)
+
+    @staticmethod
+    def _regen_keys(pid: str, kind: str, tid: str) -> list:
+        return [f"{pid}#regen"] + ([f"{pid}:{tid}"] if kind == "lectures" else [])
+
+    def _claim_all(self, keys: list) -> bool:
+        taken = []
+        for k in keys:
+            if not self.claim(k):
+                for t in taken:
+                    self.release(t)
+                return False
+            taken.append(k)
+        return True
 
     def _regen_state(self, pid: str, state: Optional[Dict[str, Any]]) -> None:
         self._update(pid, lambda p: p.update({"regen": state}))
@@ -118,9 +136,9 @@ class RegenerateMixin:
         self._part(pid, self.store.read(pid, "assessment.json"), kind, tid)
         if kind == "lectures" and not lecture_topics(sk, tid):
             raise ProjectError(404, "У модуля нет лекционных часов")
-        key = f"{pid}#regen"
-        if not self.claim(key):
-            raise ProjectError(409, "Другая часть уже переделывается, дождитесь окончания")
+        keys = self._regen_keys(pid, kind, tid)
+        if not self._claim_all(keys):
+            raise ProjectError(409, "Сейчас идёт другая правка этой части, дождитесь окончания")
         req = Request.from_dict(self.store.read(pid, "request.json") or {})
         timeout = get_settings().step_timeout_lectures if kind == "lectures" else get_settings().step_timeout_kit
         self._regen_state(pid, {"kind": kind, "id": tid, "status": "running", "error": None,
@@ -129,7 +147,7 @@ class RegenerateMixin:
         def job() -> None:
             try:
                 with self.heavy_slot():
-                    client = self.make_client(pid, f"usage_regen_{kind}_{tid}")
+                    client = self.make_client(pid, f"regen_{kind}_{tid}")
                     self._armed(client, timeout, "Переделка части комплекта")
                     new = self._generate(client, sk, req, kind, tid, comment, self._part(pid, self.store.read(pid, "assessment.json"), kind, tid))
                     if new is None:
@@ -144,9 +162,10 @@ class RegenerateMixin:
             except LLMError as e:
                 self._regen_state(pid, {"kind": kind, "id": tid, "status": "error", "error": f"Ошибка обращения к модели: {e}"})
             except Exception as e:  # noqa: BLE001
-                self._regen_state(pid, {"kind": kind, "id": tid, "status": "error", "error": f"Шаг не выполнен: {e!r}"})
+                self._regen_state(pid, {"kind": kind, "id": tid, "status": "error", "error": internal_failure(e, "regenerate")})
             finally:
-                self.release(key)
+                for k in keys:
+                    self.release(k)
 
         if self.background:
             threading.Thread(target=job, daemon=True).start()
@@ -172,16 +191,23 @@ class RegenerateMixin:
         return {k: res[k] for k in MODULE_TEST_KEYS if k in res}
 
     def revert(self, pid: str, kind: str, tid: str, version: int) -> Dict[str, Any]:
-        from app.api.projects import ProjectError
+        from app.api.projects import MODULE_RE, ProjectError
         p = self.get(pid)
         if p["stage"] not in ("check", "export") or p["running"] or (p.get("regen") or {}).get("status") == "running":
             raise ProjectError(409, "Сейчас вернуть прежнюю версию нельзя")
         path = self.store.dir(pid) / "history" / f"{kind}_{tid}_{int(version)}.json"
-        if kind not in KINDS or not path.is_file():
+        if kind not in KINDS or not MODULE_RE.fullmatch(tid.rsplit("-z", 1)[0] if kind == "task" else tid or "") or not path.is_file():
             raise ProjectError(404, "Прежняя версия не найдена")
         import json
         saved = json.loads(path.read_text(encoding="utf-8"))["part"]
         sk = Skeleton.from_dict(p["skeleton"])
         req = Request.from_dict(self.store.read(pid, "request.json") or {})
-        self._swap(pid, sk, req, kind, tid, saved, "revert")
+        keys = self._regen_keys(pid, kind, tid)
+        if not self._claim_all(keys):
+            raise ProjectError(409, "Сейчас идёт другая правка этой части, дождитесь окончания")
+        try:
+            self._swap(pid, sk, req, kind, tid, saved, "revert")
+        finally:
+            for k in keys:
+                self.release(k)
         return self._load(pid)

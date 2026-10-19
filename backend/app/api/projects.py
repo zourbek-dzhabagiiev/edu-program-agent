@@ -10,6 +10,7 @@ from contextlib import contextmanager
 from typing import Any, Callable, Dict, Iterator, List, Optional
 
 from app.api.access import OWNER_FILE
+from app.api.messages import internal_failure
 from app.api.regenerate import RegenerateMixin
 from app.ingest import MAX_FILES, Reference
 from app.config import get_settings
@@ -18,11 +19,12 @@ from app.models import Request, Skeleton
 from app.pipeline.assessment import build_assessment
 from app.pipeline.lectures import build_lectures, lecture_topics
 from app.pipeline.literature import build_literature
-from app.pipeline.workprogram import build_workprograms
+from app.pipeline.workprogram import build_workprograms, refresh_workprogram
 from app.pipeline.intake import apply_answers, build_questions, parse_request
 from app.pipeline.run import DEFAULTS, references_meta
 from app.pipeline.skeleton import build_skeleton
 from app.provenance import apply_methodist_edits
+from app.storage.files import atomic_write_text
 from app.storage.projects import ProjectStore
 from app.validators import check_skeleton, errors_of
 from app.validators.report import build_report
@@ -72,6 +74,9 @@ def frontend_report(full: Dict[str, Any], kit: Dict[str, Any], sk: Skeleton, tem
 
 
 class ProjectService(RegenerateMixin):
+    """Состояние проектов и фоновые шаги.
+    Блокировки проекта живут в процессе: служба работает одним процессом uvicorn, несколько воркеров не поддерживаются."""
+
     def __init__(self, store: ProjectStore, make_client: Callable[[str, str], LLMClient], background: bool = True):
         self.store = store
         self.make_client = make_client
@@ -110,15 +115,15 @@ class ProjectService(RegenerateMixin):
 
     def claim(self, key: str) -> bool:
         """Помечает работу как идущую; False, если с таким ключом уже что-то выполняется."""
-        pid = key.partition("#")[0].partition(":")[0]
-        with self._lock(pid):
+        with self._guard:
             if key in self._active:
                 return False
             self._active.add(key)
             return True
 
     def release(self, key: str) -> None:
-        self._active.discard(key)
+        with self._guard:
+            self._active.discard(key)
 
     @contextmanager
     def heavy_slot(self, pid: Optional[str] = None, module_id: Optional[str] = None, timeout: float = 0) -> Iterator[None]:
@@ -184,12 +189,15 @@ class ProjectService(RegenerateMixin):
                 self._fail(pid, str(e))
             except LLMError as e:
                 self._fail(pid, f"Ошибка обращения к модели: {e}")
+            except ProjectError as e:
+                self._fail(pid, e.message)
             except Exception as e:  # noqa: BLE001  шаг не должен оставить проект в состоянии «выполняется»
-                self._fail(pid, f"Шаг не выполнен: {e!r}")
+                self._fail(pid, internal_failure(e, "step"))
             finally:
-                self._active.discard(pid)
+                self.release(pid)
 
-        self._active.add(pid)
+        with self._guard:
+            self._active.add(pid)
         if self.background:
             threading.Thread(target=runner, daemon=True).start()
         else:
@@ -256,7 +264,7 @@ class ProjectService(RegenerateMixin):
         if refs:
             folder.mkdir(exist_ok=True)
         for n, r in enumerate(refs, 1):
-            (folder / f"{n}.txt").write_text(r.text, encoding="utf-8")
+            atomic_write_text(folder / f"{n}.txt", r.text)
         self.store.write(pid, "references.json", meta)
         return meta
 
@@ -291,7 +299,7 @@ class ProjectService(RegenerateMixin):
         return self._load(pid)
 
     def _do_intake(self, pid: str, text: str) -> None:
-        client = self.make_client(pid, "usage_intake")
+        client = self.make_client(pid, "intake")
         self._armed(client, get_settings().step_timeout_intake, "Приём запроса")
         refs = self._load_references(pid)
         req = parse_request(client, text, refs)
@@ -342,11 +350,11 @@ class ProjectService(RegenerateMixin):
         return self._load(pid)
 
     def _do_skeleton(self, pid: str, req: Request, assumptions: List[Dict[str, Any]]) -> None:
-        client = self.make_client(pid, "usage_skeleton")
+        client = self.make_client(pid, "skeleton")
         self._armed(client, get_settings().step_timeout_skeleton, "Построение каркаса")
         result = build_skeleton(client, req)
         if result.value is None:
-            raise ProjectError(500, "Модель не вернула разбираемый каркас: " + "; ".join(result.errors))
+            raise ProjectError(500, "Агент не смог составить каркас: ответ не удалось разобрать. Повторите шаг.")
         sk = result.value
         self.store.write(pid, "skeleton.json", sk.to_dict())
         self.store.write(pid, "run.json", {
@@ -367,15 +375,18 @@ class ProjectService(RegenerateMixin):
             raise ProjectError(409, "Каркас сейчас нельзя править")
         try:
             sk = Skeleton.from_dict(skeleton)
-        except (KeyError, TypeError, ValueError, AttributeError) as e:
-            raise ProjectError(422, f"Неверная структура каркаса: {e!r}")
-        if p.get("skeleton"):
-            apply_methodist_edits(Skeleton.from_dict(p["skeleton"]), sk)
-        self.store.write(pid, "skeleton.json", sk.to_dict())
-        run = self.store.read(pid, "run.json") or {}
-        run["skeleton"] = sk.to_dict()
-        self.store.write(pid, "run.json", run)
-        project = self._update(pid, lambda q: q.update({"skeleton": sk.to_dict()}))
+        except KeyError as e:
+            raise ProjectError(422, f"В каркасе не хватает поля «{e.args[0]}»")
+        except (TypeError, ValueError, AttributeError):
+            raise ProjectError(422, "Каркас не удалось прочитать: проверьте, что все поля заполнены")
+        with self._lock(pid):
+            if p.get("skeleton"):
+                apply_methodist_edits(Skeleton.from_dict(p["skeleton"]), sk)
+            self.store.write(pid, "skeleton.json", sk.to_dict())
+            run = self.store.read(pid, "run.json") or {}
+            run["skeleton"] = sk.to_dict()
+            self.store.write(pid, "run.json", run)
+            project = self._update(pid, lambda q: q.update({"skeleton": sk.to_dict()}))
         return {"project": project, "checks": self.checks(pid)}
 
     def approve(self, pid: str, accept_issues: bool) -> Dict[str, Any]:
@@ -406,11 +417,12 @@ class ProjectService(RegenerateMixin):
             self._do_kit_slot(pid, sk)
 
     def _do_kit_slot(self, pid: str, sk: Skeleton) -> None:
-        client = self.make_client(pid, "usage_kit")
+        client = self.make_client(pid, "kit")
         deadline = self._armed(client, get_settings().step_timeout_kit, "Создание тестов и заданий")
         req = Request.from_dict(self.store.read(pid, "request.json") or {})
         kit = build_assessment(client, sk, req)
-        self.store.write(pid, "assessment.json", kit)
+        with self._lock(pid):
+            self.store.write(pid, "assessment.json", kit)
         if kit.get("timedOut"):
             self._update(pid, lambda p: self._add_usage(p, client))
             raise StepTimeout(deadline.message())
@@ -434,15 +446,23 @@ class ProjectService(RegenerateMixin):
         """Рабочие программы модулей и литература. Сбой или остановка по времени не роняют комплект: раздел остаётся пустым для методиста."""
         if not get_settings().extras_enabled:
             return
-        try:
-            kit["workprograms"] = build_workprograms(client, sk, req, kit, self.store.read_lectures(pid))
-        except Exception:  # noqa: BLE001
-            pass
-        try:
-            kit["literature"] = build_literature(client, sk, req)
-        except Exception:  # noqa: BLE001
-            pass
-        self.store.write(pid, "assessment.json", kit)
+        errors: List[Dict[str, str]] = []
+        for part, title, build in (
+            ("workprograms", "Рабочие программы", lambda: build_workprograms(client, sk, req, kit, self.store.read_lectures(pid))),
+            ("literature", "Литература", lambda: build_literature(client, sk, req)),
+        ):
+            try:
+                kit[part] = build()
+            except BudgetExceeded:
+                errors.append({"part": part, "message": f"{title} не собраны: исчерпан дневной лимит. Комплект сохранён, раздел остался для методиста."})
+            except StepTimeout:
+                errors.append({"part": part, "message": f"{title} не собраны: не уложились во время. Комплект сохранён, раздел остался для методиста."})
+            except Exception as e:  # noqa: BLE001
+                errors.append({"part": part, "message": internal_failure(e, f"extras:{part}")})
+        if errors:
+            kit["extrasErrors"] = errors
+        with self._lock(pid):
+            self.store.write(pid, "assessment.json", kit)
 
     # --- лекции ---------------------------------------------------------------------------------
 
@@ -454,7 +474,7 @@ class ProjectService(RegenerateMixin):
 
     def _run_lectures(self, pid: str, sk: Skeleton, req: Request, module_id: str) -> None:
         """Создаёт лекции модуля и записывает итог в проект. Ошибки не пробрасываются: они становятся состоянием модуля."""
-        client = self.make_client(pid, f"usage_lectures_{module_id}")
+        client = self.make_client(pid, f"lectures_{module_id}")
         self._armed(client, get_settings().step_timeout_lectures, "Создание лекций")
         try:
             result = build_lectures(client, sk, req, module_id)
@@ -468,11 +488,16 @@ class ProjectService(RegenerateMixin):
             self._lecture_state(pid, module_id, {"status": "error", "error": f"Ошибка обращения к модели: {e}"})
             return
         except Exception as e:  # noqa: BLE001
-            self._lecture_state(pid, module_id, {"status": "error", "error": f"Шаг не выполнен: {e!r}"})
+            self._lecture_state(pid, module_id, {"status": "error", "error": internal_failure(e, "lectures")})
             return
         result["usage"] = client.usage.summary()["total"]
         if result["lectures"]:
-            self.store.write(pid, f"lectures_{module_id}.json", result)
+            with self._lock(pid):
+                self.store.write(pid, f"lectures_{module_id}.json", result)
+                kit = self.store.read(pid, "assessment.json")
+                if kit and kit.get("workprograms"):
+                    refresh_workprogram(kit["workprograms"], module_id, None, result)
+                    self.store.write(pid, "assessment.json", kit)
         state = {"status": "done" if result["lectures"] else "error", "ok": result["ok"], "topics": len(result["lectures"]),
                  "slides": sum(len(l["slides"]) for l in result["lectures"]),
                  "error": None if result["ok"] else "; ".join(result["errors"][:3])}
@@ -507,9 +532,9 @@ class ProjectService(RegenerateMixin):
                     self._run_lectures(pid, sk, req, module_id)
                 self._refresh_report(pid, sk, req)
             except Exception as e:  # noqa: BLE001
-                self._lecture_state(pid, module_id, {"status": "error", "error": f"Шаг не выполнен: {e!r}"})
+                self._lecture_state(pid, module_id, {"status": "error", "error": internal_failure(e, "create_lectures")})
             finally:
-                self._active.discard(key)
+                self.release(key)
 
         if self.background:
             threading.Thread(target=job, daemon=True).start()

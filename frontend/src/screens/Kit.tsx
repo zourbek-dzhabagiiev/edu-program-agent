@@ -162,7 +162,11 @@ export function KitScreen({ project, reload }: { project: Project; reload: () =>
   const summary = (checklist.find((i) => i.number === 3)?.details.summary ?? null) as
     | { questions: number; tasks: number; quarantined: number; keyDoubts: number; attestationCriteria?: boolean; finalTest?: { size: number; requested: number } | null }
     | null;
-  const extras = (checklist.find((i) => i.number === 3)?.details.extras ?? { workprograms: 0, literature: false }) as { workprograms: number; literature: boolean };
+  const extras = (checklist.find((i) => i.number === 3)?.details.extras ?? { workprograms: 0, literature: false }) as {
+    workprograms: number;
+    literature: boolean;
+    errors?: { part: string; message: string }[];
+  };
   const auto = project.report?.fullReport?.summary;
   if (summary) {
     const real = [
@@ -187,6 +191,11 @@ export function KitScreen({ project, reload }: { project: Project; reload: () =>
           <Badge state="done">Готово</Badge>
         </div>
         {auto && <AutoCheckBanner total={auto.total} failed={auto.total - auto.ok} targetId="kit-parts" />}
+        {(extras.errors ?? []).map((e) => (
+          <Note key={e.part} kind="err" title="Часть комплекта не собрана">
+            {e.message}
+          </Note>
+        ))}
         <p className="t-secondary">
           Тесты и задания созданы по утверждённому каркасу.
           {summary.quarantined > 0 && ` Вопросов, выведенных из комплекта из-за сомнения в ключе: ${summary.quarantined}.`}

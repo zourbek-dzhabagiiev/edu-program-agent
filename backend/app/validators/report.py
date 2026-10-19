@@ -150,7 +150,8 @@ def build_report(run: Dict[str, Any], kit: Optional[Dict[str, Any]], lectures: O
         summary = kit.get("summary") or {}
         details.update({"assessmentPerOutcome": kit.get("coverage", {}), "uncoveredByAssessment": kit.get("uncovered", []),
                         "summary": summary, "budgetExceeded": kit.get("budgetExceeded", False),
-                        "extras": {"workprograms": len((kit.get("workprograms") or {}).get("modules") or []), "literature": has_lit}})
+                        "extras": {"workprograms": len((kit.get("workprograms") or {}).get("modules") or []), "literature": has_lit,
+                                   "errors": kit.get("extrasErrors", [])}})
         if no_topic or kit.get("uncovered") or summary.get("modulesWithErrors"):
             status = "error"
             message = "Есть результаты без темы или с менее чем двумя оценочными средствами, либо модули с ошибками."

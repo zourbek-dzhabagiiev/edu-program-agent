@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Dict, List, Optional
 
 from app.config import get_settings
+from app.storage.files import atomic_write_text
 
 from .backends import Backend, CloudRuGatewayBackend, RawResponse
 from .catalog import ensure_allowed_model
@@ -93,11 +94,10 @@ class LLMClient:
     def _cache_write(self, key: str, text: str) -> None:
         if not self.cache_dir:
             return
-        self.cache_dir.mkdir(parents=True, exist_ok=True)
-        (self.cache_dir / f"{key}.json").write_text(json.dumps({"text": text}, ensure_ascii=False), encoding="utf-8")
+        atomic_write_text(self.cache_dir / f"{key}.json", json.dumps({"text": text}, ensure_ascii=False))
 
 
-def client_from_env(data_dir: Path, usage_path: Optional[Path] = None) -> LLMClient:
+def client_from_env(data_dir: Path, usage_path: Optional[Path] = None, session: str = "") -> LLMClient:
     """Боевая сборка. Кэш включается только переменной LLM_CACHE=1 (разработка), на прогонах он выключен."""
     settings = get_settings()
     budget = DailyBudget(
@@ -106,4 +106,4 @@ def client_from_env(data_dir: Path, usage_path: Optional[Path] = None) -> LLMCli
         stop_ratio=settings.stop_ratio,
     )
     cache_dir = data_dir / "llm_cache" if settings.cache_enabled else None
-    return LLMClient(CloudRuGatewayBackend(), UsageTracker(usage_path), budget, cache_dir)
+    return LLMClient(CloudRuGatewayBackend(), UsageTracker(usage_path, session), budget, cache_dir)
