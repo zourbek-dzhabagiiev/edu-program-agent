@@ -2,6 +2,7 @@
 код проверяет пару «стандарт + функция» и удаляет всё, чего в списке нет."""
 from __future__ import annotations
 
+import math
 import re
 from datetime import date
 from typing import Any, Dict, List, Optional, Sequence
@@ -133,6 +134,30 @@ def candidates_block(candidates: Sequence[Dict[str, Any]]) -> str:
     return "\n".join(lines)
 
 
+def rank_functions(codes: Sequence[str], titles: Dict[str, str], title: str, outcome_texts: Sequence[str],
+                   pool: Sequence[str]) -> List[str]:
+    """Коды из codes по близости к компетенции. Слово весит тем меньше, чем в большей доле функций стандарта оно
+    встречается (шаблонные «созданию», «сопровождению» не считаются), название компетенции весит вдвое больше результатов.
+    Функции без совпавших значимых слов не возвращаются."""
+    docs = {k: stems(titles.get(k, "")) for k in pool}
+    n = max(len(docs), 1)
+    df: Dict[str, int] = {}
+    for st in docs.values():
+        for w in st:
+            df[w] = df.get(w, 0) + 1
+    want: Dict[str, float] = {}
+    for w in stems(" ".join(outcome_texts)):
+        want[w] = 1.0
+    for w in stems(title):
+        want[w] = 2.0
+    def weight(w: str) -> float:
+        share = df.get(w, 0) / n
+        return 0.0 if share > 0.3 else math.log(1 + 1 / max(share, 1 / n))
+    scored = [(sum(v * weight(w) for w, v in want.items() if w in docs.get(k, ())), -i, k) for i, k in enumerate(codes)]
+    scored.sort(reverse=True)
+    return [k for sc, _, k in scored if sc > 0]
+
+
 def _find(candidates: Sequence[Dict[str, Any]], code: str) -> Optional[Dict[str, Any]]:
     return next((c for c in candidates if c["code"] == code), None)
 
@@ -156,21 +181,25 @@ def verify_competencies(sk: Skeleton, request: Request) -> List[str]:
                 emptied.append(c.id)
             continue
         known = {f["code"] for f in cand["functions"]}
-        kept, seen = [], set()
+        kept, seen, unknown = [], set(), []
         for code in c.labor_functions:
             code = str(code).strip()
             if code in known and code not in seen:
                 kept.append(code)
                 seen.add(code)
             elif code not in seen:
-                notes.append(f"Код {code} отсутствует в справочнике и удалён (компетенция {c.id}).")
+                seen.add(code)
+                unknown.append(code)
+        if len(unknown) <= 3:
+            notes.extend(f"Код {code} отсутствует в справочнике и удалён (компетенция {c.id})." for code in unknown)
+        elif unknown:
+            notes.append(f"Из компетенции {c.id} удалено {len(unknown)} кодов, которых нет в справочнике (например {', '.join(unknown[:3])}).")
         if len(kept) > MAX_FUNCTIONS_PER_COMPETENCY:
             titles = {f["code"]: f["title"] for f in cand["functions"]}
-            want = stems(c.title)
-            scored = sorted(((len(want & stems(titles[k])), -i, k) for i, k in enumerate(kept)), reverse=True)
-            top = [k for s, _, k in scored[:MAX_FUNCTIONS_PER_COMPETENCY] if s > 0]
+            texts = [o.text for o in sk.outcomes if o.id in c.outcome_ids]
+            top = rank_functions(kept, titles, c.title, texts, list(titles))[:MAX_FUNCTIONS_PER_COMPETENCY]
             notes.append(f"У компетенции {c.id} было указано {len(kept)} трудовых функций, оставлены самые близкие по названию: {len(top)}. Выберите нужные.")
-            kept = [k for k in kept if k in top]
+            kept = top
         c.labor_functions = kept
         if kept:
             c.labor_functions_source = cand["source"]

@@ -432,3 +432,24 @@ def test_truncated_skeleton_reply_is_retried_once_with_shorter_hint():
     res = build_skeleton(LLMClient(backend), dpp("Кулинарное искусство"))
     assert res.ok and len(backend.calls) == 2
     assert "оборвался из-за длины" in backend.calls[1]["messages"][-1]["content"]
+
+
+def test_many_invented_codes_give_one_note():
+    req = request_with_candidates()
+    cand = req.profstandard_candidates[0]
+    real = cand["functions"][0]["code"]
+    invented = [f"Z/{i:02d}.9" for i in range(10, 70)]
+    res = build_skeleton(LLMClient(FakeBackend([draft_with(cand["code"], [real] + invented)])), req)
+    removed = [n for n in res.notes if "удалено" in n and "справочнике" in n]
+    assert len(removed) == 1 and "60" in removed[0]
+    assert not any(n.startswith("Код Z/") for n in res.notes)
+
+
+def test_rank_ignores_boilerplate_words_common_to_most_functions():
+    from app.pipeline.profstandards import rank_functions
+    boiler = "в рамках поддержки процессов создания и сопровождения"
+    titles = {"A/01": f"Тестирование интерфейса {boiler}", "A/02": f"Планирование коммуникаций {boiler}",
+              "A/03": f"Регистрация запросов {boiler}", "A/04": f"Согласование требований {boiler}"}
+    # «создания и сопровождения» есть во всех функциях: совпадение по ним ничего не значит
+    assert rank_functions(list(titles), titles, "Создание и сопровождение систем", [], list(titles)) == []
+    assert rank_functions(list(titles), titles, "Тестирование систем", [], list(titles)) == ["A/01"]
