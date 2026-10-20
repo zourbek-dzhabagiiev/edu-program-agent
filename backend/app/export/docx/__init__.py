@@ -11,6 +11,7 @@ from docx.shared import Pt
 
 from app.metrics import build_metrics
 from app.models import Request, Skeleton
+from app.textsafe import xml_safe
 from app.validators.report import build_report
 
 from .context import DocContext
@@ -21,6 +22,8 @@ from .sections import write_sections
 def build_docx(sk: Skeleton, req: Request, kit: Optional[Dict[str, Any]] = None,
                lectures: Optional[List[Dict[str, Any]]] = None, report: Optional[Dict[str, Any]] = None,
                references: Optional[List[Dict[str, Any]]] = None, metrics: Optional[Dict[str, Any]] = None) -> bytes:
+    sk, req = Skeleton.from_dict(xml_safe(sk.to_dict())), Request.from_dict(xml_safe(req.to_dict()))
+    kit, lectures, report, references, metrics = (xml_safe(x) for x in (kit, lectures, report, references, metrics))
     doc = Document()
     doc.styles["Normal"].font.name = "Times New Roman"
     doc.styles["Normal"].font.size = Pt(12)
@@ -38,6 +41,7 @@ def build_docx(sk: Skeleton, req: Request, kit: Optional[Dict[str, Any]] = None,
 def build_from_run(run: Dict[str, Any], kit: Optional[Dict[str, Any]] = None, lectures: Optional[List[Dict[str, Any]]] = None,
                    reference_prints: Optional[List[List[str]]] = None, project: Optional[Dict[str, Any]] = None,
                    usage: Optional[Dict[str, Any]] = None) -> bytes:
+    run, kit, lectures = xml_safe(run), xml_safe(kit), xml_safe(lectures)
     report = build_report(run, kit, lectures, reference_prints)
     metrics = build_metrics(project, report, kit, usage)
     return build_docx(Skeleton.from_dict(run["skeleton"]), Request.from_dict(run["request"]), kit, lectures, report, run.get("references"), metrics)

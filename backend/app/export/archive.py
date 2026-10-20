@@ -11,6 +11,7 @@ from app.export.lms import FORMATS
 from app.export.pptx import build_pptx
 from app.metrics import build_metrics
 from app.models import Request, Skeleton
+from app.textsafe import xml_safe
 from app.validators.competency_map import build_competency_map, competency_map_csv_rows
 from app.validators.report import build_report
 
@@ -24,6 +25,7 @@ def _json_bytes(data: Any) -> bytes:
 def build_archive(run: Dict[str, Any], kit: Optional[Dict[str, Any]], lectures: List[Dict[str, Any]],
                   reference_prints: List[List[str]], project: Optional[Dict[str, Any]] = None,
                   usage: Optional[Dict[str, Any]] = None) -> bytes:
+    run, kit, lectures = xml_safe(run), xml_safe(kit), xml_safe(lectures)
     sk = Skeleton.from_dict(run["skeleton"])
     req = Request.from_dict(run["request"])
     report = build_report(run, kit, lectures, reference_prints)

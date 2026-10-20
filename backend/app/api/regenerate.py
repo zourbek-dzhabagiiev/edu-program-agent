@@ -17,9 +17,17 @@ from app.pipeline.comment import MAX_COMMENT
 from app.pipeline.lectures import build_lectures, lecture_topics
 from app.pipeline.workprogram import refresh_workprogram
 from app.storage.files import atomic_write_json
+from app.textsafe import clean_text
 from app.validators.assessment import question_edit_errors, task_edit_errors
 
 KINDS = ("module_tests", "task", "lectures")
+_ID = r"[A-Za-z0-9_-]{1,40}"
+PART_ID = {"module_tests": _ID, "lectures": _ID, "task": _ID + r"-z\d{1,3}", "question": _ID + r"-q\d{1,3}"}
+
+
+def valid_part(kind: str, tid: str) -> bool:
+    return kind in PART_ID and isinstance(tid, str) and re.fullmatch(PART_ID[kind], tid) is not None
+
 REVERT_KINDS = KINDS + ("question",)
 QUESTION_FIELDS = ("text", "options", "answer", "outcomeId", "difficulty")
 MODULE_TEST_KEYS = ("questions", "quarantined", "reviewed", "flagged", "errors", "attempts", "repaired")
@@ -153,14 +161,14 @@ class RegenerateMixin:
 
     def edit_item(self, pid: str, kind: str, tid: str, action: str, value: Optional[Dict[str, Any]]) -> Dict[str, Any]:
         """Ручная правка вопроса или задания без обращения к модели."""
-        from app.api.projects import MODULE_RE, ProjectError
-        p = self.get(pid)
+        from app.api.projects import ProjectError
         if kind not in ("question", "task"):
             raise ProjectError(422, "Эту часть вручную править нельзя")
+        if not valid_part(kind, tid):
+            raise ProjectError(422, "Неверный идентификатор части")
+        p = self.get(pid)
         if action not in ("edit", "exclude", "restore") or (kind == "task" and action != "edit"):
             raise ProjectError(422, "Такого действия нет")
-        if not MODULE_RE.fullmatch(self._module_id(kind, tid) or ""):
-            raise ProjectError(422, "Неверный идентификатор части")
         if p["stage"] not in ("check", "export") or p["running"] or not p["skeleton"]:
             raise ProjectError(409, "Часть можно править, когда комплект готов")
         sk = Skeleton.from_dict(p["skeleton"])
@@ -218,14 +226,15 @@ class RegenerateMixin:
         return new
 
     def regenerate(self, pid: str, kind: str, tid: str, comment: str) -> Dict[str, Any]:
-        from app.api.projects import MODULE_RE, ProjectError
-        p = self.get(pid)
+        from app.api.projects import ProjectError
         if kind not in KINDS:
             raise ProjectError(422, "Эту часть переделать нельзя. Каркас после утверждения не меняется: для другого каркаса создайте новый проект.")
-        if len(comment or "") > MAX_COMMENT:
-            raise ProjectError(422, f"Замечание длиннее {MAX_COMMENT} знаков")
-        if not MODULE_RE.fullmatch(tid.rsplit("-z", 1)[0] if kind == "task" else tid or ""):
+        if not valid_part(kind, tid):
             raise ProjectError(422, "Неверный идентификатор части")
+        p = self.get(pid)
+        comment = clean_text(comment or "")
+        if len(comment) > MAX_COMMENT:
+            raise ProjectError(422, f"Замечание длиннее {MAX_COMMENT} знаков")
         if p["stage"] not in ("check", "export") or p["running"] or not p["skeleton"]:
             raise ProjectError(409, "Часть можно переделать, когда комплект готов")
         if (p.get("regen") or {}).get("status") == "running":
@@ -290,12 +299,15 @@ class RegenerateMixin:
         return {k: res[k] for k in MODULE_TEST_KEYS if k in res}
 
     def revert(self, pid: str, kind: str, tid: str, version: int) -> Dict[str, Any]:
-        from app.api.projects import MODULE_RE, ProjectError
+        from app.api.projects import ProjectError
+        if (kind not in REVERT_KINDS or not valid_part(kind, tid) or isinstance(version, bool)
+                or not isinstance(version, int) or version < 1):
+            raise ProjectError(404, "Прежняя версия не найдена")
         p = self.get(pid)
         if p["stage"] not in ("check", "export") or p["running"] or (p.get("regen") or {}).get("status") == "running":
             raise ProjectError(409, "Сейчас вернуть прежнюю версию нельзя")
-        path = self.store.dir(pid) / "history" / f"{kind}_{tid}_{int(version)}.json"
-        if kind not in REVERT_KINDS or not MODULE_RE.fullmatch(self._module_id(kind, tid) or "") or not path.is_file():
+        path = self.store.dir(pid) / "history" / f"{kind}_{tid}_{version}.json"
+        if not path.is_file():
             raise ProjectError(404, "Прежняя версия не найдена")
         saved = json.loads(path.read_text(encoding="utf-8"))["part"]
         sk = Skeleton.from_dict(p["skeleton"])

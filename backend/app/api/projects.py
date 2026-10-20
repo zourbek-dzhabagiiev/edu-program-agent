@@ -22,13 +22,15 @@ from app.pipeline.assessment import build_assessment
 from app.pipeline.lectures import build_lectures, lecture_topics
 from app.pipeline.literature import build_literature
 from app.pipeline.workprogram import build_workprograms, refresh_workprogram
-from app.pipeline.intake import apply_answers, build_questions, parse_request
+from app.models.request import ASKABLE_FIELDS
+from app.pipeline.intake import QUESTIONS, VOLUME_RANGE, apply_answers, build_questions, parse_request
 from app.pipeline.run import DEFAULTS, references_meta
 from app.normative import standards_view
 from app.pipeline.profstandards import select_candidates
 from app.pipeline.skeleton import build_skeleton
 from app.provenance import apply_methodist_edits
 from app.storage.files import atomic_write_text
+from app.textsafe import clean_text
 from app.storage.projects import CorruptFile, ProjectStore
 from app.validators import check_for_constraints, check_for_request, errors_of
 from app.validators.patch import validate_skeleton_payload
@@ -36,6 +38,7 @@ from app.validators.report import build_report
 
 ID_RE = re.compile(r"[0-9a-f]{8}")
 MODULE_RE = re.compile(r"[A-Za-z0-9_-]{1,40}")
+SOURCE_RE = re.compile(r"src-(\d{1,3}|lit)")
 DECISIONS = ("verified", "keep", "exclude")
 WATCHDOG_PERIOD_S = 15
 WATCHDOG_GRACE_S = 60
@@ -378,15 +381,19 @@ class ProjectService(RegenerateMixin):
         return refs
 
     def create(self, text: str, references: List[Reference], owner: Optional[str] = None) -> Dict[str, Any]:
-        if not text.strip():
+        text = clean_text(text)
+        if not text:
             raise ProjectError(422, "Пустой запрос")
+        limit = get_settings().max_request_chars
+        if len(text) > limit:
+            raise ProjectError(413, f"Запрос длиннее {limit} знаков: сократите текст, подробности приложите файлом.")
         if len(references) > MAX_FILES:
             raise ProjectError(413, f"Можно приложить не больше {MAX_FILES} файлов.")
         pid = self.store.new_id()
         if owner:
             self.store.write(pid, OWNER_FILE, {"owner": owner})
         meta = self._save_references(pid, references)
-        p = {"id": pid, "title": text.strip()[:60], "createdAt": int(time.time() * 1000), "scenario": "",
+        p = {"id": pid, "title": text[:60], "createdAt": int(time.time() * 1000), "scenario": "",
              "requestText": text, "references": meta, "paramSources": {}, "template": None, "templateReason": "",
              "params": {"volume": 0, "form": "", "attestation": "", "audience": "", "entryLevel": ""},
              "constraints": {}, "questions": [], "answers": {}, "clarifySkipped": False, "skeleton": None,
@@ -419,13 +426,28 @@ class ProjectService(RegenerateMixin):
             meta = self.store.read(pid, "references.json") or []
             self.store.write(pid, "references.json", [{**m, "textStored": False} for m in meta])
 
+    @staticmethod
+    def _clean_answers(raw: Dict[str, Any]) -> Dict[str, str]:
+        """Только поля из ASKABLE_FIELDS, значения очищены и не длиннее MAX_ANSWER_CHARS."""
+        limit = get_settings().max_answer_chars
+        out: Dict[str, str] = {}
+        for key, value in raw.items():
+            if key not in ASKABLE_FIELDS or not isinstance(value, str):
+                continue
+            value = clean_text(value)
+            if len(value) > limit:
+                raise ProjectError(422, f"Ответ на вопрос «{QUESTIONS[key]['label']}» длиннее {limit} знаков")
+            out[key] = value
+        return out
+
     def submit_answers(self, pid: str, params: Dict[str, Any], answers: Dict[str, str], skip: bool) -> Dict[str, Any]:
         p = self.get(pid)
         if p["stage"] != "clarify" or p["running"]:
             raise ProjectError(409, "Сейчас нельзя отвечать на вопросы")
         req = Request.from_dict(self.store.read(pid, "request.json") or {})
         assumptions: List[Dict[str, Any]] = []
-        merged = {k: str(v) for k, v in answers.items() if isinstance(v, str)}
+        answers = self._clean_answers(answers)
+        merged = dict(answers)
         if skip:
             for q in p["questions"]:
                 merged.setdefault(q["id"], "")
@@ -434,10 +456,13 @@ class ProjectService(RegenerateMixin):
                     assumptions.append({"field": q["id"], "question": q["label"], "value": DEFAULTS[q["id"]],
                                         "note": "Вопрос пропущен, принято по умолчанию. Проверьте."})
         else:
-            merged.update({k: str(v) for k, v in params.items() if v not in (None, "")})
+            merged.update(self._clean_answers({k: str(v) for k, v in params.items() if v not in (None, "")}))
         req = apply_answers(req, merged)
         if not req.volume:
             raise ProjectError(422, "Не указан объём программы в часах")
+        low, high = VOLUME_RANGE
+        if merged.get("volume") and not low <= req.volume <= high:
+            raise ProjectError(422, f"Объём должен быть от {low} до {high} часов: так задано в требованиях к программам")
         if req.template is None:
             req.template, req.template_reason = "dpp_pk", "Тип программы не указан, принят шаблон повышения квалификации."
         self.store.write(pid, "request.json", {"text": p["requestText"], **req.to_dict()})
@@ -730,6 +755,8 @@ class ProjectService(RegenerateMixin):
     def set_source_decision(self, pid: str, source_id: str, decision: Optional[str]) -> Dict[str, Any]:
         if decision is not None and decision not in DECISIONS:
             raise ProjectError(422, "Неизвестное решение")
+        if not SOURCE_RE.fullmatch(source_id or ""):
+            raise ProjectError(404, "Источник не найден")
 
         def change(p: Dict[str, Any]) -> None:
             src = next((s for s in (p["report"] or {}).get("sources", []) if s["id"] == source_id), None)

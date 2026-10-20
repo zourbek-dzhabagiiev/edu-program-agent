@@ -39,6 +39,7 @@ from app.pipeline.assessment import build_assessment
 from app.pipeline.lectures import build_lectures, lecture_topics
 from app.pipeline.run import run_pipeline
 from app.storage.projects import CorruptFile, ProjectStore
+from app.textsafe import ascii_token, clean_name, clean_text, xml_safe
 from app.validators.competency_map import build_competency_map
 from app.validators.report import build_report
 
@@ -62,9 +63,9 @@ def parse_references(items: List[Any]) -> List[Reference]:
     out: List[Reference] = []
     for it in items:
         if isinstance(it, str):
-            out.append(Reference(name=it, kind="", text="", warnings=["Передано только имя файла, содержимое не загружено."]))
+            out.append(Reference(name=clean_name(it, "референс"), kind="", text="", warnings=["Передано только имя файла, содержимое не загружено."]))
             continue
-        name = str(it.get("name") or "референс") if isinstance(it, dict) else "референс"
+        name = clean_name(str(it.get("name") or ""), "референс") if isinstance(it, dict) else "референс"
         if isinstance(it, dict) and isinstance(it.get("contentBase64"), str):
             try:
                 data = base64.b64decode(it["contentBase64"], validate=True)
@@ -254,7 +255,7 @@ def create_app(
             uploads = form.getlist("files")
             if len(uploads) > MAX_FILES:
                 raise ReferenceRejected(413, f"Можно приложить не больше {MAX_FILES} файлов.")
-            refs = [await run_in_threadpool(extract_text, u.filename or "файл", await u.read()) for u in uploads]
+            refs = [await run_in_threadpool(extract_text, clean_name(u.filename or ""), await u.read()) for u in uploads]
             text = str(form.get("text") or "")
         else:
             try:
@@ -360,8 +361,12 @@ def create_app(
     @app.post("/run")
     def run(body: RunRequest, request: HttpRequest):
         check_rate(request)
-        if not body.text.strip():
+        body.text = clean_text(body.text)
+        if not body.text:
             raise HTTPException(status_code=422, detail="Пустой запрос")
+        limit = get_settings().max_request_chars
+        if len(body.text) > limit:
+            raise HTTPException(status_code=413, detail=f"Запрос длиннее {limit} знаков: сократите текст, подробности приложите файлом.")
         refs = parse_references(body.references)
         with service.heavy_slot() if body.assessment else nullcontext():
             return run_full(body, refs, owner_of(request))
@@ -475,7 +480,7 @@ def create_app(
         data = build_pptx(Skeleton.from_dict(run_data["skeleton"]), Request.from_dict(run_data["request"]), chosen)
         return Response(content=data,
                         media_type="application/vnd.openxmlformats-officedocument.presentationml.presentation",
-                        headers={"Content-Disposition": f'attachment; filename="{project_id}-{chosen["moduleId"]}.pptx"'})
+                        headers={"Content-Disposition": f'attachment; filename="{project_id}-{ascii_token(str(chosen["moduleId"]))}.pptx"'})
 
     @app.get("/projects/{project_id}/export/zip", dependencies=[Depends(owned)])
     def export_zip(project_id: str):
@@ -518,7 +523,7 @@ def create_app(
         run_data = json.loads((folder / "run.json").read_text(encoding="utf-8"))
         titles = {m["id"]: m["title"] for m in (run_data.get("skeleton") or {}).get("modules", [])}
         render, media, name = FORMATS[fmt]
-        body = render(kit, titles)
+        body = render(xml_safe(kit), xml_safe(titles))
         data = body.encode("utf-8-sig") if fmt == "csv" else body.encode("utf-8")
         return Response(content=data, media_type=f"{media}; charset=utf-8",
                         headers={"Content-Disposition": f'attachment; filename="{project_id}-{name}"'})

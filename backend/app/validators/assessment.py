@@ -7,6 +7,7 @@ from collections import Counter
 from typing import Any, Dict, List
 
 from app.config import get_settings
+from app.textsafe import clean_text, too_long
 
 DIFFICULTIES = ("basic", "medium", "advanced")
 JUNK_OPTIONS = {"answer", "ответ", "option", "вариант", "правильный ответ", "верный ответ", "все перечисленное",
@@ -33,18 +34,37 @@ def well_formed_question(q: Any, valid: set) -> bool:
     )
 
 
+MAX_QUESTION_TEXT, MAX_OPTION = 1000, 300
+MAX_TASK_TITLE, MAX_TASK_DESCRIPTION, MAX_MATERIALS, MAX_CRITERION = 300, 4000, 2000, 500
+
+
+def _clean_in_place(obj: Any) -> None:
+    """Строки правки очищаются на месте: вызывающий код дальше берёт уже чистые значения."""
+    items = obj.items() if isinstance(obj, dict) else enumerate(obj) if isinstance(obj, list) else ()
+    for key, value in list(items):
+        if isinstance(value, str):
+            obj[key] = clean_text(value)
+        else:
+            _clean_in_place(value)
+
+
 def question_edit_errors(q: Any, valid: set) -> List[str]:
     """Проверка вопроса, который методист правит вручную; тексты для интерфейса."""
     if not isinstance(q, dict):
         return ["Нет данных вопроса"]
+    _clean_in_place(q)
     errors: List[str] = []
     if not str(q.get("text") or "").strip():
         errors.append("Напишите условие вопроса")
+    elif too_long(q["text"], MAX_QUESTION_TEXT, "Условие вопроса"):
+        errors.append(too_long(q["text"], MAX_QUESTION_TEXT, "Условие вопроса"))
     opts = q.get("options")
     if not isinstance(opts, list) or len(opts) != 4 or not all(isinstance(o, str) and o.strip() for o in opts):
         errors.append("Нужно ровно четыре непустых варианта ответа")
     elif len({o.strip() for o in opts}) != 4:
         errors.append("Варианты ответа не должны повторяться")
+    elif any(len(o) > MAX_OPTION for o in opts):
+        errors.append(too_long(max(opts, key=len), MAX_OPTION, "Вариант ответа"))
     ans = q.get("answer")
     if not isinstance(ans, int) or isinstance(ans, bool) or not 0 <= ans < 4:
         errors.append("Отметьте верный вариант")
@@ -59,11 +79,18 @@ def task_edit_errors(t: Any, valid: set) -> List[str]:
     """Проверка задания, которое методист правит вручную."""
     if not isinstance(t, dict):
         return ["Нет данных задания"]
+    _clean_in_place(t)
     errors: List[str] = []
     if not str(t.get("title") or "").strip():
         errors.append("Напишите название задания")
+    elif too_long(t["title"], MAX_TASK_TITLE, "Название задания"):
+        errors.append(too_long(t["title"], MAX_TASK_TITLE, "Название задания"))
     if not str(t.get("description") or "").strip():
         errors.append("Напишите условие задания")
+    elif too_long(t["description"], MAX_TASK_DESCRIPTION, "Условие задания"):
+        errors.append(too_long(t["description"], MAX_TASK_DESCRIPTION, "Условие задания"))
+    if isinstance(t.get("materials"), str) and too_long(t["materials"], MAX_MATERIALS, "Материалы задания"):
+        errors.append(too_long(t["materials"], MAX_MATERIALS, "Материалы задания"))
     crit = t.get("criteria")
     if not isinstance(crit, list) or not 3 <= len(crit) <= 5:
         errors.append("Нужно от трёх до пяти критериев")
@@ -72,6 +99,8 @@ def task_edit_errors(t: Any, valid: set) -> List[str]:
             if not isinstance(c, dict) or not str(c.get("text") or "").strip():
                 errors.append("Каждый критерий должен быть заполнен")
                 break
+        if any(isinstance(c, dict) and len(str(c.get("text") or "")) > MAX_CRITERION for c in crit):
+            errors.append(f"Критерий длиннее {MAX_CRITERION} знаков: сократите текст")
         for c in crit:
             w = c.get("weight") if isinstance(c, dict) else None
             if not isinstance(w, int) or isinstance(w, bool) or not 1 <= w <= 5:

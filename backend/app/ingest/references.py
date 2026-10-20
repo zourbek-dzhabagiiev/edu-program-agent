@@ -6,6 +6,8 @@ import re
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 
+from app.textsafe import clean_name, clean_text
+
 MAX_FILES = 5
 MAX_BYTES = 10 * 1024 * 1024
 MAX_PDF_PAGES = 200
@@ -113,6 +115,7 @@ def _plain_text(data: bytes) -> str:
 
 
 def extract_text(name: str, data: bytes) -> Reference:
+    name = clean_name(name)
     if len(data) > MAX_BYTES:
         raise TooLargeReference(f"Файл «{name}» больше {MAX_BYTES // (1024 * 1024)} МБ.")
     kind = _kind(name)
@@ -133,6 +136,7 @@ def extract_text(name: str, data: bytes) -> Reference:
         raise UnsupportedReference(f"Файл «{name}»: не удалось прочитать, возможно, он повреждён.")
     if not text.strip() and not warnings:
         warnings.append("В файле не нашлось текста.")
+    text = clean_text(text)
     ref = Reference(name=name, kind=kind, text=text, pages=pages, warnings=warnings, standards=_standards(text))
     _fill_standard(ref)
     return ref
@@ -313,6 +317,7 @@ def hours_mismatches(ref: Reference) -> List[str]:
 
 def from_text(name: str, text: str) -> Reference:
     """Референс, переданный готовым текстом (например, в теле /run)."""
+    name, text = clean_name(name), clean_text(text)
     if len(text.encode("utf-8")) > MAX_BYTES:
         raise TooLargeReference(f"Текст «{name}» больше {MAX_BYTES // (1024 * 1024)} МБ.")
     ref = Reference(name=name, kind="txt", text=text, warnings=[] if text.strip() else ["В файле не нашлось текста."],

@@ -85,6 +85,8 @@ class Settings:
     reference_text_ttl_hours: int = 24
     data_retention_days: int = 0
     llm_cache_ttl_hours: int = 24
+    max_request_chars: int = 20000
+    max_answer_chars: int = 500
 
     @property
     def review_uses_reasoning(self) -> bool:
@@ -126,4 +128,6 @@ def get_settings() -> Settings:
         reference_text_ttl_hours=max(1, int(os.environ.get("REFERENCE_TEXT_TTL_HOURS", "24"))),
         data_retention_days=max(0, int(os.environ.get("DATA_RETENTION_DAYS", "0"))),
         llm_cache_ttl_hours=max(1, int(os.environ.get("LLM_CACHE_TTL_HOURS", "24"))),
+        max_request_chars=max(100, int(os.environ.get("MAX_REQUEST_CHARS", "20000"))),
+        max_answer_chars=max(10, int(os.environ.get("MAX_ANSWER_CHARS", "500"))),
     )

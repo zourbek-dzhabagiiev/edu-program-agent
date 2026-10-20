@@ -9,8 +9,12 @@ from app.llm import LLMClient, parse_json
 from app.config import get_settings
 from app.models import Request
 from app.skills.loader import load_skill
+from app.textsafe import clean_text
 from app.templates.registry import first_keyword, matching_templates, template_by_hint
 
+
+MAX_VOLUME = 1000  # жёсткий предел против случайной стоимости; диапазон кейса 16–500 проверяют вызывающие
+VOLUME_RANGE = (16, 500)
 
 QUESTIONS: Dict[str, Dict[str, object]] = {
     "template": {
@@ -106,7 +110,7 @@ def parse_request(client: LLMClient, text: str, references: Optional[List[Refere
     template, reason = select_template(text, data.get("kindHint"))
     request = Request(
         topic=_text(data.get("topic")),
-        volume=_num(data.get("volume")),
+        volume=_bounded(data.get("volume"), 1, MAX_VOLUME),
         audience=_text(data.get("audience")),
         entry_level=_text(data.get("entryLevel")),
         form=_text(data.get("form")),
@@ -145,7 +149,7 @@ def apply_answers(request: Request, answers: Dict[str, str]) -> Request:
     """Ответы методиста по id вопроса. Пустой ответ не меняет запрос."""
     r = Request.from_dict(request.to_dict())
     for key, raw in answers.items():
-        value = _text(raw)
+        value = clean_text(raw) if isinstance(raw, str) else ""
         if not value:
             continue
         if key == "template":
@@ -153,8 +157,8 @@ def apply_answers(request: Request, answers: Dict[str, str]) -> Request:
             if chosen:
                 r.template, r.template_reason = chosen[0]["id"], "Выбрано методистом."
         elif key == "volume":
-            digits = "".join(ch for ch in value.split()[0] if ch.isdigit())
-            if digits:
+            digits = "".join(ch for ch in value.split()[0] if ch.isdecimal())
+            if digits and 1 <= int(digits) <= MAX_VOLUME:
                 r.volume = float(digits)
         elif key == "entryLevel":
             r.entry_level = value

@@ -12,6 +12,7 @@ from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from pptx.util import Inches, Pt
 
 from app.models import Request, Skeleton
+from app.textsafe import xml_safe
 
 INK = RGBColor(0x17, 0x1F, 0x2D)
 MUTED = RGBColor(0x5B, 0x64, 0x72)
@@ -66,6 +67,8 @@ def _bullet_size(bullets) -> int:
 
 
 def build_pptx(sk: Skeleton, req: Request, module_result: Dict[str, Any]) -> bytes:
+    sk, req = Skeleton.from_dict(xml_safe(sk.to_dict())), Request.from_dict(xml_safe(req.to_dict()))
+    module_result = xml_safe(module_result)
     prs = Presentation()
     prs.slide_width, prs.slide_height = WIDTH, HEIGHT
     blank = prs.slide_layouts[6]

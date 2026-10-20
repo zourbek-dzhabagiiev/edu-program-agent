@@ -4,6 +4,8 @@ from __future__ import annotations
 import re
 from typing import Any, Dict, Optional
 
+from app.textsafe import clean_text
+
 MAX_GOAL = 2000
 MAX_OUTCOME = 600
 MAX_TITLE = 300
@@ -14,6 +16,23 @@ MAX_TOPICS = 60
 MAX_HOURS = 999
 ID = re.compile(r"^[\wА-Яа-яЁё-]{1,20}$")
 HOUR_KEYS = ("lec", "pr", "lab", "srs")
+
+
+TEXT_KEYS = ("goal", "text", "title", "laborFunctionNote")
+
+
+def _clean_strings(obj: Any) -> None:
+    """Текстовые поля каркаса очищаются на месте до проверок длины; идентификаторы не трогаются."""
+    if isinstance(obj, dict):
+        for key, value in list(obj.items()):
+            if isinstance(value, str):
+                if key in TEXT_KEYS:
+                    obj[key] = clean_text(value)
+            else:
+                _clean_strings(value)
+    elif isinstance(obj, list):
+        for item in obj:
+            _clean_strings(item)
 
 
 def _long(value: Any, limit: int) -> bool:
@@ -37,6 +56,7 @@ def _bad_hours(value: Any) -> bool:
 def validate_skeleton_payload(d: Dict[str, Any]) -> Optional[str]:
     if not isinstance(d, dict):
         return "Каркас должен быть объектом"
+    _clean_strings(d)
     if d.get("goal") is None:
         d["goal"] = ""
     if _not_text(d, "goal"):
