@@ -1,29 +1,40 @@
-import { useState } from 'react';
+import { createContext, useContext, useState } from 'react';
 import type { ReactNode } from 'react';
-import { Badge, Button, Dialog, Logo, Step } from '../ui/kit';
+import { Badge, Logo, Step } from '../ui/kit';
 import { Icon } from '../ui/Icon';
 import { STEPS } from '../domain/types';
 import type { Project, StepId } from '../domain/types';
 import { stepDetail, stepStates } from '../domain/status';
 import { go } from '../hooks/useRoute';
 
-export function Header() {
+export function Header({ crumb }: { crumb?: string }) {
   return (
     <header className="topbar">
       <Logo />
-      <div className="topbar__right">
-        <Button className="topbar__projects" onClick={() => go('/projects')}>
-          Мои программы
-        </Button>
-        <button type="button" className="topbar__menu" aria-label="Мои программы" onClick={() => go('/projects')}>
-          <Icon name="Menu" />
-        </button>
-        <span className="user-pill">
-          <Icon name="ProfileOutline" />
-          <span className="user-pill__text">Методист</span>
-        </span>
-      </div>
+      {crumb !== undefined && (
+        <>
+          <span className="topbar__div" aria-hidden="true" />
+          <Crumbs title={crumb} className="crumbs--header" />
+        </>
+      )}
+      <span className="topbar__gap" />
+      <span className="user-pill">
+        <Icon name="ProfileOutline" />
+        <span className="user-pill__text">Методист</span>
+      </span>
     </header>
+  );
+}
+
+function Crumbs({ title, className = '' }: { title: string; className?: string }) {
+  return (
+    <nav className={`crumbs ${className}`} aria-label="Путь">
+      <a className="crumbs__link" href="#/projects">
+        Мои программы
+      </a>
+      <Icon name="ChevronRight" />
+      <span className="crumbs__current">{title}</span>
+    </nav>
   );
 }
 
@@ -45,6 +56,13 @@ export function PageShell({ children }: { children: ReactNode }) {
   );
 }
 
+const NavCtx = createContext<ReactNode>(null);
+
+/** Строка «Назад» и «К текущему этапу»: стоит первой в колонке экрана, как в макете. */
+export function NavSlot() {
+  return <>{useContext(NavCtx)}</>;
+}
+
 function Ribbon({ project, view, onPick }: { project: Project; view: StepId; onPick: (id: StepId) => void }) {
   const states = stepStates(project);
   return (
@@ -57,8 +75,8 @@ function Ribbon({ project, view, onPick }: { project: Project; view: StepId; onP
           executor={s.executor}
           state={states[i]}
           detail={stepDetail(states[i], s.id)}
-          hasLine={i < STEPS.length - 1}
-          current={view === s.id}
+          current={project.stage === s.id}
+          viewing={view === s.id}
           onClick={() => onPick(s.id)}
         />
       ))}
@@ -82,62 +100,73 @@ export function ProjectShell({
   view: StepId;
   children: ReactNode;
 }) {
-  const [menu, setMenu] = useState(false);
-  const states = stepStates(project);
-  const idx = STEPS.findIndex((s) => s.id === project.stage);
+  const [open, setOpen] = useState(false);
+  const viewIdx = STEPS.findIndex((s) => s.id === view);
+  const curIdx = STEPS.findIndex((s) => s.id === project.stage);
   const pick = (id: StepId) => {
-    setMenu(false);
+    setOpen(false);
     go(`/p/${project.id}/${id}`);
   };
-  const stateBadge =
-    states[idx] === 'running' ? (
-      <Badge state="running">Выполняется</Badge>
-    ) : states[idx] === 'error' ? (
-      <Badge state="error">Ошибка проверки</Badge>
-    ) : states[idx] === 'decision' ? (
-      <Badge state="decision">Нужно ваше решение</Badge>
-    ) : (
-      <Badge state="done">Готово</Badge>
-    );
+  const crumb = `${project.title}${project.params.volume ? `, ${project.params.volume} ч` : ''}`;
+  // «Запрос» и «Уточнения» живут на одном экране: назад с уточнений вести некуда
+  const prev = viewIdx > 1 ? STEPS[viewIdx - 1] : null;
+  const browsing = viewIdx < curIdx;
 
   return (
     <div className="page">
-      <Header />
+      <Header crumb={crumb} />
       <div className="pbody">
         <aside className="sidebar">
-          <div className="project-card">
-            <span className="t-caption t-muted">Проект</span>
-            <span className="t-strong">
-              {project.title}
-              {project.params.volume ? `, ${project.params.volume} ч` : ''}
-            </span>
-          </div>
+          <p className="t-caption">Ход работы</p>
           <Ribbon project={project} view={view} onPick={pick} />
         </aside>
 
-        <button type="button" className="stepcard" onClick={() => setMenu(true)} aria-label="Открыть список шагов">
-          <span className="stepcard__text">
-            <span className="t-caption t-muted">
-              Шаг {idx + 1} из {STEPS.length}
-            </span>
-            <span className="t-strong">{STEPS[idx].title}</span>
-          </span>
-          {stateBadge}
-          <Icon name="Menu" />
-        </button>
+        <Crumbs title={crumb} className="crumbs--page" />
 
-        <main className="work">{children}</main>
+        <div className="stepcompact">
+          <button type="button" className="stepcard" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
+            <span className="stepcard__text">
+              <span className="t-caption t-muted">
+                Шаг {viewIdx + 1} из {STEPS.length}
+              </span>
+              <span className="t-strong">{STEPS[viewIdx].title}</span>
+            </span>
+            <span className="stepcard__all">
+              Все шаги
+              <Icon name="ChevronDown" className={open ? 'icon--up' : ''} />
+            </span>
+          </button>
+          {open && <Ribbon project={project} view={view} onPick={pick} />}
+        </div>
+
+        <main className="work">
+          <NavCtx.Provider
+            value={
+              (prev || browsing) && (
+            <div className="navbar">
+              {prev ? (
+                <button type="button" className="navbtn" onClick={() => pick(prev.id)}>
+                  <Icon name="ChevronRight" className="icon--flip" />
+                  Назад: {prev.title}
+                </button>
+              ) : (
+                <span />
+              )}
+              {browsing && (
+                <button type="button" className="navbtn navbtn--dark" onClick={() => pick(project.stage)}>
+                  К текущему этапу: {STEPS[curIdx].title}
+                  <Icon name="ChevronRight" />
+                </button>
+              )}
+            </div>
+              )
+            }
+          >
+            {children}
+          </NavCtx.Provider>
+        </main>
       </div>
       <Footer />
-
-      <Dialog
-        open={menu}
-        title={`${project.title}, ${project.params.volume} ч`}
-        onClose={() => setMenu(false)}
-        actions={<Button onClick={() => setMenu(false)}>Закрыть</Button>}
-      >
-        <Ribbon project={project} view={view} onPick={pick} />
-      </Dialog>
     </div>
   );
 }
@@ -145,6 +174,7 @@ export function ProjectShell({
 export function RunningPanel({ title, lines, queued }: { title: string; lines: string[]; queued?: boolean }) {
   return (
     <section className="col">
+      <NavSlot />
       <div className="head">
         <h1 className="t-h2">{title}</h1>
         <Badge state="running">{queued ? 'В очереди' : 'Выполняется'}</Badge>

@@ -119,10 +119,11 @@ function QuestionCard({ q, n, removed, view }: { q: KitQuestion; n: number; remo
       ) : (
         <>
           <QuestionText text={q.text} />
-          <ol className="kitq__list" type="A">
+          <ul className="kitq__opts">
             {q.options.map((o, i) => (
               <li key={i} className={i === q.answer ? 'kitq__right' : undefined}>
-                <span>{o}</span>
+                <span className="kitq__letter">{LETTERS[i]}.</span>
+                <span className="kitq__opt">{o}</span>
                 {i === q.answer && (
                   <span className="kitq__mark">
                     <Icon name="Done" /> верный
@@ -130,7 +131,7 @@ function QuestionCard({ q, n, removed, view }: { q: KitQuestion; n: number; remo
                 )}
               </li>
             ))}
-          </ol>
+          </ul>
           {q.review && !removed && <Note kind="warn" title="Сомнение в ключе">{q.review}</Note>}
           {removed && (
             <p className="t-caption t-secondary">{q.excludedBy === 'methodist' ? 'Вы исключили этот вопрос.' : `Исключён агентом из-за сомнения в ключе${q.review ? `: ${q.review}` : ''}.`}</p>

@@ -1,3 +1,4 @@
+import { NavSlot } from './Layout';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
 import type { ExportFormat } from '../api';
@@ -6,13 +7,12 @@ import type { Metrics, Project } from '../domain/types';
 import { TEMPLATE_NAMES } from '../domain/types';
 import { saveBlob } from '../ui/download';
 import { Badge, Button, Note } from '../ui/kit';
+import { Icon } from '../ui/Icon';
 
-const FORMATS: { id: ExportFormat; ext: string; title: (p: Project) => string; note: (p: Project) => string }[] = [
-  { id: 'docx', ext: '.docx', title: () => 'Программа', note: (p) => `По шаблону АЦР (${TEMPLATE_NAMES[p.template ?? 'dpp_pk']}). Реквизиты, ФИО и подписи пустые.` },
-  { id: 'gift', ext: '.gift', title: () => 'Тесты для LMS: GIFT', note: () => 'Вопросы с ключами и привязкой к результатам.' },
-  { id: 'moodle-xml', ext: '.xml', title: () => 'Тесты для LMS: Moodle XML', note: () => 'Тот же набор вопросов в формате Moodle.' },
-  { id: 'csv', ext: '.csv', title: () => 'Тесты для LMS: таблица', note: () => 'Тот же набор вопросов в таблице.' },
-  { id: 'json', ext: '.json', title: () => 'Данные проекта', note: () => 'Каркас, комплект, отчёт самопроверки, расход токенов.' },
+const LMS: { id: ExportFormat; label: string }[] = [
+  { id: 'gift', label: 'GIFT' },
+  { id: 'moodle-xml', label: 'Moodle XML' },
+  { id: 'csv', label: 'CSV' },
 ];
 
 interface Row {
@@ -23,6 +23,8 @@ interface Row {
   note: string;
   module?: string;
   disabled?: boolean;
+  /** Несколько кнопок формата в одной строке (тесты для LMS). */
+  group?: { id: ExportFormat; label: string }[];
 }
 
 /** Слайды выгружаются по одному модулю: строка на каждый готовый модуль или одна неактивная, если лекций ещё нет. */
@@ -32,8 +34,12 @@ function exportRows(project: Project): Row[] {
   const slides: Row[] = ready.length
     ? ready.map((m) => ({ key: `pptx-${m.id}`, id: 'pptx', ext: '.pptx', title: 'Слайды', note: `${m.title}. Содержание составлено ИИ, проверьте его перед занятием.`, module: m.id }))
     : [{ key: 'pptx', id: 'pptx', ext: '.pptx', title: 'Слайды', note: 'Лекции ещё не созданы: создайте их на шаге «Комплект».', disabled: true }];
-  const base: Row[] = FORMATS.map((f) => ({ key: f.id, id: f.id, ext: f.ext, title: f.title(project), note: f.note(project) }));
-  return [base[0], ...slides, ...base.slice(1)];
+  return [
+    { key: 'docx', id: 'docx', ext: '.docx', title: 'Программа', note: `По шаблону АЦР (${TEMPLATE_NAMES[project.template ?? 'dpp_pk']}). Реквизиты, ФИО и подписи пустые.` },
+    ...slides,
+    { key: 'lms', id: 'gift', ext: 'LMS', title: 'Тесты для LMS', note: 'Вопросы с ключами и привязкой к результатам, один набор в трёх форматах.', group: LMS },
+    { key: 'json', id: 'json', ext: '.json', title: 'Данные проекта', note: 'Каркас, комплект, отчёт самопроверки, расход токенов.' },
+  ];
 }
 
 export function ExportScreen({ project }: { project: Project }) {
@@ -56,9 +62,21 @@ export function ExportScreen({ project }: { project: Project }) {
     setBusy(null);
   };
 
+  const fileButton = (row: Row, id: ExportFormat, label: string) =>
+    api.formats.includes(id) && !row.disabled ? (
+      <Button key={id} disabled={busy === row.key} onClick={() => download({ ...row, id })} aria-label={`Скачать: ${row.title}${row.group ? `, ${label}` : ''}`}>
+        {row.group ? label : 'Скачать'}
+      </Button>
+    ) : (
+      <Button key={id} disabled title={row.disabled ? 'Сначала создайте лекции' : 'В этой версии не создаётся'} aria-label={`${row.title}: ${row.disabled ? 'ещё не создан' : 'не создаётся'}`}>
+        {row.group ? label : row.disabled ? 'Не создан' : 'Не создаётся'}
+      </Button>
+    );
+
   return (
     <div className="work__grid">
       <section className="col">
+        <NavSlot />
         <div className="head">
           <h1 className="t-h2">Выгрузка</h1>
           <Badge state="done">Комплект готов</Badge>
@@ -70,21 +88,13 @@ export function ExportScreen({ project }: { project: Project }) {
           <h2 className="t-title">Форматы выгрузки</h2>
           <ul className="rows">
             {exportRows(project).map((f) => (
-              <li key={f.key} className="rows__item rows__item--soft">
+              <li key={f.key} className="rows__item rows__item--soft rows__item--export">
                 <span className="ext">{f.ext}</span>
                 <span className="rows__text">
                   <span className="t-strong">{f.title}</span>
                   <span className="t-caption t-secondary">{f.note}</span>
                 </span>
-                {api.formats.includes(f.id) && !f.disabled ? (
-                  <Button disabled={busy === f.key} onClick={() => download(f)} aria-label={`Скачать: ${f.title}`}>
-                    Скачать
-                  </Button>
-                ) : (
-                  <Button disabled title={f.disabled ? 'Сначала создайте лекции' : 'В этой версии не создаётся'} aria-label={`${f.title}: ${f.disabled ? 'ещё не создан' : 'не создаётся'}`}>
-                    {f.disabled ? 'Не создан' : 'Не создаётся'}
-                  </Button>
-                )}
+                <span className="rows__actions">{(f.group ?? [{ id: f.id, label: '' }]).map((g) => fileButton(f, g.id, g.label))}</span>
               </li>
             ))}
           </ul>
@@ -93,6 +103,11 @@ export function ExportScreen({ project }: { project: Project }) {
       </section>
 
       <aside className="aside">
+        <div className="card">
+          <Button variant="primary" block disabled={busy === 'zip' || !api.formats.includes('zip')} onClick={() => download({ key: 'zip', id: 'zip', ext: '.zip', title: 'Архив', note: '' })}>
+            Скачать всё архивом
+          </Button>
+        </div>
         <h2 className="t-title">Перед выгрузкой</h2>
         {project.knownIssues.length === 0 ? (
           <Note kind="ok" title="Проверка пройдена">
@@ -112,11 +127,6 @@ export function ExportScreen({ project }: { project: Project }) {
         )}
         {excluded > 0 && <Note title={`Убрано из литературы: ${excluded}`}>Решение принято вами на самопроверке.</Note>}
         <ProjectSummary project={project} />
-        <div className="card">
-          <Button variant="primary" block disabled={busy === 'zip' || !api.formats.includes('zip')} onClick={() => download({ key: 'zip', id: 'zip', ext: '.zip', title: 'Архив', note: '' })}>
-            Скачать всё архивом
-          </Button>
-        </div>
       </aside>
     </div>
   );
@@ -146,33 +156,58 @@ function ProjectSummary({ project }: { project: Project }) {
     );
   }
   const g = metrics.generation;
+  const rub = (n: number) => `${n.toLocaleString('ru-RU', { minimumFractionDigits: 2 })} ₽`;
+  const mine = metrics.methodist.skeletonMinutes === null || metrics.methodist.kitMinutes === null ? null : metrics.methodist.skeletonMinutes + metrics.methodist.kitMinutes;
   return (
     <div className="card">
       <h2 className="t-title">Итоги проекта</h2>
-      <h3 className="t-strong">Время и стоимость</h3>
-      <dl className="usage">
-        <div>
-          <dt>Агент работал</dt>
-          <dd>{formatDuration(g.seconds)}</dd>
+      <div className="saving">
+        <p className="t-muted">Оценка эффекта</p>
+        <p className="saving__value">Экономия {savedRange(metrics.effect)}</p>
+        <p className="t-caption t-secondary">
+          Вручную {formatNumber(metrics.effect.manualHoursMin)}–{formatNumber(metrics.effect.manualHoursMax)} ч, с агентом {formatNumber(metrics.effect.agentHours)} ч
+        </p>
+        <p className="t-caption t-muted">{metrics.effect.basis}</p>
+      </div>
+      <div className="tiles">
+        <div className="tiles__row">
+          <div className="tile">
+            <span className="t-muted">Агент</span>
+            <span className="t-strong">{formatDuration(g.seconds)}</span>
+          </div>
+          <div className="tile">
+            <span className="t-muted">Вы</span>
+            <span className="t-strong">{formatMinutes(mine)}</span>
+          </div>
         </div>
-        <div>
-          <dt>Ваша проверка</dt>
-          <dd>{formatMinutes(metrics.methodist.skeletonMinutes === null || metrics.methodist.kitMinutes === null ? null : metrics.methodist.skeletonMinutes + metrics.methodist.kitMinutes)}</dd>
+        <div className="tile">
+          <span className="t-muted">Стоимость</span>
+          <span className="t-strong">{rub(g.rub)}</span>
         </div>
-        <div>
-          <dt>Токены (вход / выход)</dt>
-          <dd>
-            {g.tokensIn.toLocaleString('ru-RU')} / {g.tokensOut.toLocaleString('ru-RU')}
-          </dd>
-        </div>
-        <div>
-          <dt>Стоимость</dt>
-          <dd>{g.rub.toLocaleString('ru-RU', { minimumFractionDigits: 2 })} ₽</dd>
-        </div>
+      </div>
+      <h3 className="t-strong">Качество черновика</h3>
+      <dl className="metrics">
+        {qualityRows(metrics.quality).map((r) => (
+          <div key={r.label}>
+            <dt>{r.label}</dt>
+            <dd>{r.value}</dd>
+          </div>
+        ))}
       </dl>
-      {g.steps.length > 0 && (
-        <details>
-          <summary className="t-caption">По шагам</summary>
+      <details className="more">
+        <summary>
+          <Icon name="ChevronDown" />
+          Расход по шагам и токены
+        </summary>
+        <dl className="metrics">
+          <div>
+            <dt>Токены (вход / выход)</dt>
+            <dd>
+              {g.tokensIn.toLocaleString('ru-RU')} / {g.tokensOut.toLocaleString('ru-RU')}
+            </dd>
+          </div>
+        </dl>
+        {g.steps.length > 0 && (
           <table className="steps-table t-caption">
             <thead>
               <tr>
@@ -193,23 +228,8 @@ function ProjectSummary({ project }: { project: Project }) {
               ))}
             </tbody>
           </table>
-        </details>
-      )}
-      <h3 className="t-strong">Качество черновика</h3>
-      <dl className="usage">
-        {qualityRows(metrics.quality).map((r) => (
-          <div key={r.label}>
-            <dt>{r.label}</dt>
-            <dd>{r.value}</dd>
-          </div>
-        ))}
-      </dl>
-      <h3 className="t-strong">Оценка эффекта</h3>
-      <p className="t-h2">Экономия {savedRange(metrics.effect)}</p>
-      <p className="t-caption t-secondary">
-        Вручную: {formatNumber(metrics.effect.manualHoursMin)}–{formatNumber(metrics.effect.manualHoursMax)} ч, с агентом: {formatNumber(metrics.effect.agentHours)} ч.
-      </p>
-      <p className="t-caption t-muted">{metrics.effect.basis}</p>
+        )}
+      </details>
     </div>
   );
 }

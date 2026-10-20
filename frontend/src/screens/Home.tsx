@@ -13,7 +13,7 @@ const HOW: { icon: IconName; title: string; text: string }[] = [
   { icon: 'ProfileOutline', title: 'Вы описываете', text: 'Свободный запрос и референсы, если они есть.' },
   { icon: 'RobotOutline', title: 'Агент строит каркас', text: 'Цель, результаты обучения и план с часами.' },
   { icon: 'HandActionOutline', title: 'Вы утверждаете', text: 'Содержание создаётся только после вашего решения.' },
-  { icon: 'Code', title: 'Агент проверяет', text: 'Часы, покрытие и источники проверяет код.' },
+  { icon: 'Code', title: 'Код проверяет', text: 'Часы, покрытие и источники.' },
 ];
 
 const MAX_FILES = 5;
@@ -34,7 +34,9 @@ export function ProjectList({ projects }: { projects: Project[] }) {
                 <span className="t-strong">{p.title}</span>
                 <span className="t-caption t-muted">{projectSubtitle(p)}</span>
               </span>
-              <Badge state={b.state}>{b.label}</Badge>
+              <Badge state={b.state} quiet>
+                {b.label}
+              </Badge>
             </a>
           </li>
         );
@@ -154,12 +156,12 @@ export function Home() {
                     e.target.value = '';
                   }}
                 />
-                <Button icon="Clip" onClick={() => fileRef.current?.click()}>
+                <Button className="btn--m" icon="Clip" onClick={() => fileRef.current?.click()}>
                   Прикрепить референсы
                 </Button>
                 <span className="t-caption t-muted">.docx, .pdf, .txt, до {MAX_FILES} файлов по {MAX_MB} МБ. Сканы не распознаются</span>
               </div>
-              <Button variant="primary" onClick={start} disabled={busy}>
+              <Button variant="primary" className="btn--m" onClick={start} disabled={busy}>
                 Начать
               </Button>
             </div>
@@ -190,10 +192,12 @@ export function Home() {
             <ul className="how">
               {HOW.map((h) => (
                 <li key={h.title} className="how__item">
-                  <span className="how__icon">
-                    <Icon name={h.icon} />
+                  <span className="how__head">
+                    <span className="how__icon">
+                      <Icon name={h.icon} />
+                    </span>
+                    <span className="t-strong">{h.title}</span>
                   </span>
-                  <span className="t-strong">{h.title}</span>
                   <span className="t-caption t-secondary">{h.text}</span>
                 </li>
               ))}
@@ -212,6 +216,15 @@ export function Home() {
   );
 }
 
+export function Loading() {
+  return (
+    <p className="loading t-secondary" role="status">
+      <Icon name="InProgressOutline" className="icon--spin" />
+      Загрузка…
+    </p>
+  );
+}
+
 export function Projects() {
   const [projects, setProjects] = useState<Project[] | null>(null);
   const load = () => void api.listProjects().then(setProjects);
@@ -222,14 +235,18 @@ export function Projects() {
         <div className="home__col">
           <div className="head">
             <h1 className="t-h2">Мои программы</h1>
-            <Button variant="primary" icon="Plus" onClick={() => go('/')}>
+            <Button variant="primary" className="btn--m" onClick={() => go('/')}>
               Новая программа
             </Button>
           </div>
           {projects && projects.length > 0 ? (
             <ProjectList projects={projects} />
           ) : (
-            <p className="t-secondary">{projects ? 'Программ пока нет.' : 'Загрузка…'}</p>
+            projects ? (
+            <p className="t-secondary">Программ пока нет.</p>
+          ) : (
+            <Loading />
+          )
           )}
         </div>
       </main>

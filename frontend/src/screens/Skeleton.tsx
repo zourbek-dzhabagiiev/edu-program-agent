@@ -7,10 +7,12 @@ import { createSaveQueue } from '../domain/saveQueue';
 import type { SaveQueue, SaveState } from '../domain/saveQueue';
 import { addModule, addOutcome, removeModule, removeOutcome, renameModule, topicsWithOutcome } from '../domain/skeletonEdit';
 import { STEPS } from '../domain/types';
-import { AutoCheckBanner, Badge, Button, Dialog, Field, Note, TrustBadge } from '../ui/kit';
+import { AutoCheckBanner, Badge, Button, CheckList, Dialog, Field, Note, TrustBadge } from '../ui/kit';
 import { Icon } from '../ui/Icon';
+import type { IconName } from '../ui/Icon';
 import { go } from '../hooks/useRoute';
-import { RunningPanel } from './Layout';
+import { NavSlot, RunningPanel } from './Layout';
+import { plural } from '../domain/plural';
 
 const KIND_TITLE: Record<OutcomeKind, string> = { knowledge: 'Знания', ability: 'Умения', skill: 'Навыки' };
 const HOURS_FIELDS: { key: HoursField; label: string; short: string }[] = [
@@ -185,7 +187,7 @@ function CompetenciesCard({ skel, readOnly, withFunction, standards, change, onA
     <div className="card">
       <div className="card__head">
         <h2 className="t-title">Карта компетенций</h2>
-        <span className="t-caption t-muted">{comps.length} компетенций</span>
+        <span className="t-caption t-muted">{comps.length} {plural(comps.length, 'компетенция', 'компетенции', 'компетенций')}</span>
       </div>
       <div className="comps">
         {comps.map((c) => (
@@ -392,48 +394,43 @@ export function SkeletonScreen({ project, readOnly, reload }: { project: Project
   const checkTotal = project.constraints.minPracticeHours ? 3 : 2;
   const checkFailed = [hoursIssues.length > 0, practiceFailed, coverageIssues.length > 0].filter(Boolean).length;
 
+  const okItems: { icon: IconName; title: string; body: ReactNode }[] = [];
+  if (hoursIssues.length === 0)
+    okItems.push({ icon: 'Done', title: 'Часы сходятся', body: `Модули и аттестация вместе дают ${checks.totals.sum} ч из запрошенных ${checks.totals.requested}.` });
+  if (project.constraints.minPracticeHours !== undefined && !practiceIssue)
+    okItems.push({
+      icon: 'Done',
+      title: 'Условие запроса выполнено',
+      body: `Практики и лабораторные дают ${checks.totals.practice} ч, нужно не меньше ${project.constraints.minPracticeHours} ч.`,
+    });
+  if (coverageIssues.length === 0)
+    okItems.push({ icon: 'Done', title: 'Покрытие полное', body: `Каждый из ${checks.coverage.total} ${plural(checks.coverage.total, 'результата', 'результатов', 'результатов')} раскрыт хотя бы в одной теме.` });
+  if (looseTopics.length > 0)
+    okItems.push({ icon: 'InfoCircleOutline', title: 'Темы без результатов', body: looseTopics.map((i, k) => <p key={k}>{i.message}</p>) });
+  okItems.push({ icon: 'InfoCircleOutline', title: 'Что ещё проверим позже', body: 'Оценочные средства и источники проверяются после создания содержания.' });
+
   const issueNotes: ReactNode = (
     <>
-      {hoursIssues.length > 0 ? (
+      {hoursIssues.length > 0 && (
         <Note kind="err" title="Часы не сходятся" role="alert">
           {hoursIssues.map((i: Issue, k) => (
             <p key={k}>{i.message}</p>
           ))}
         </Note>
-      ) : (
-        <Note kind="ok" title="Часы сходятся">
-          Модули и аттестация вместе дают {checks.totals.sum} ч из запрошенных {checks.totals.requested}.
+      )}
+      {practiceIssue && project.constraints.minPracticeHours !== undefined && (
+        <Note kind="err" title="Не выполнено условие запроса" role="alert">
+          <p>{practiceIssue.message}</p>
         </Note>
       )}
-      {project.constraints.minPracticeHours !== undefined &&
-        (practiceIssue ? (
-          <Note kind="err" title="Не выполнено условие запроса" role="alert">
-            <p>{practiceIssue.message}</p>
-          </Note>
-        ) : (
-          <Note kind="ok" title="Условие запроса выполнено">
-            Практики и лабораторные дают {checks.totals.practice} ч, нужно не меньше {project.constraints.minPracticeHours} ч.
-          </Note>
-        ))}
-      {coverageIssues.length > 0 ? (
+      {coverageIssues.length > 0 && (
         <Note kind="err" title="Покрытие неполное" role="alert">
           {coverageIssues.map((i, k) => (
             <p key={k}>{i.message}</p>
           ))}
         </Note>
-      ) : (
-        <Note kind="ok" title="Покрытие полное">
-          Каждый из {checks.coverage.total} результатов раскрыт хотя бы в одной теме.
-        </Note>
       )}
-      {looseTopics.length > 0 && (
-        <Note title="Темы без результатов">
-          {looseTopics.map((i, k) => (
-            <p key={k}>{i.message}</p>
-          ))}
-        </Note>
-      )}
-      <Note title="Что ещё проверим позже">Оценочные средства и источники проверяются после создания содержания.</Note>
+      <CheckList items={okItems} />
     </>
   );
 
@@ -446,6 +443,7 @@ export function SkeletonScreen({ project, readOnly, reload }: { project: Project
   return (
     <div className="work__grid">
       <section className="col">
+        <NavSlot />
         <div className="head">
           <h1 className="t-h2">Каркас программы</h1>
           {statusBadge}
@@ -456,7 +454,7 @@ export function SkeletonScreen({ project, readOnly, reload }: { project: Project
             : 'Проверьте цель, результаты обучения и часы. Правки пересчитываются сразу. Содержание программы создаётся только после утверждения.'}
         </p>
         {!readOnly && (
-          <div className="editbar">
+          <div className={`editbar${saveState === 'error' ? ' editbar--err' : ''}`}>
             <span className={`save-state save-state--${saveState}`} role="status" aria-live="polite">
               {saveState === 'pending' || saveState === 'saving'
                 ? 'Сохраняется…'
@@ -464,12 +462,14 @@ export function SkeletonScreen({ project, readOnly, reload }: { project: Project
                   ? `Правка не сохранена: ${saveError}`
                   : 'Все правки сохранены'}
             </span>
-            {saveState === 'error' && <Button onClick={() => void queue.retry()}>Сохранить ещё раз</Button>}
             <span className="editbar__gap" />
-            <Button disabled={undoCount === 0} onClick={undo}>
-              Отменить правку
-            </Button>
-            <Button onClick={() => setConfirmReset(true)}>Вернуть вариант агента</Button>
+            <div className="editbar__buttons">
+              {saveState === 'error' && <Button onClick={() => void queue.retry()}>Сохранить ещё раз</Button>}
+              <Button disabled={undoCount === 0} onClick={undo}>
+                Отменить правку
+              </Button>
+              <Button onClick={() => setConfirmReset(true)}>Вернуть вариант агента</Button>
+            </div>
           </div>
         )}
         {assumptions}
@@ -491,7 +491,7 @@ export function SkeletonScreen({ project, readOnly, reload }: { project: Project
           <div className="card__head">
             <h2 className="t-title">Результаты обучения</h2>
             <TrustBadge provenance={skel.outcomes.some((o) => o.provenance === 'methodist') ? 'methodist' : skel.outcomes[0]?.provenance} />
-            <span className="t-caption t-muted">{skel.outcomes.length} результатов</span>
+            <span className="t-caption t-muted">{skel.outcomes.length} {plural(skel.outcomes.length, 'результат', 'результата', 'результатов')}</span>
           </div>
           <div className="outcomes">
             {(['knowledge', 'ability', 'skill'] as OutcomeKind[]).map((k) => (
@@ -538,6 +538,8 @@ export function SkeletonScreen({ project, readOnly, reload }: { project: Project
             <TrustBadge provenance="code" />
           </div>
 
+          <p className="plan-hint t-caption t-muted">Таблица шире экрана, листайте вбок →</p>
+          <div className="plan-scroll">
           <div className="plan" role="table" aria-label="Учебно-тематический план">
             <div className="plan__row plan__head" role="row">
               <span className="t-caption t-muted">Тема</span>
@@ -685,15 +687,11 @@ export function SkeletonScreen({ project, readOnly, reload }: { project: Project
               <span />
             </div>
           </div>
+          </div>
         </div>
       </section>
 
       <aside className="aside">
-        <h2 className="t-title">Автопроверка</h2>
-        <AutoCheckBanner total={checkTotal} failed={checkFailed} targetId="skeleton-checks" />
-        <div id="skeleton-checks" className="aside__items">
-          {issueNotes}
-        </div>
         {!readOnly && (
           <div className="card approve">
             <h2 className="t-title">Утверждение</h2>
@@ -702,16 +700,21 @@ export function SkeletonScreen({ project, readOnly, reload }: { project: Project
                 ? 'Каркас можно утвердить с ошибкой: она попадёт в отчёт самопроверки.'
                 : 'Утверждение запускает создание содержания. После него каркас закрыт для правок.'}
             </p>
-            <Button variant="primary" block disabled={busy} onClick={() => (hasErrors ? setConfirm(true) : approve(false))}>
+            <Button variant="primary" block className="btn--l" disabled={busy} onClick={() => (hasErrors ? setConfirm(true) : approve(false))}>
               {hasErrors ? 'Утвердить с ошибкой' : 'Утвердить каркас'}
             </Button>
             {hasErrors && (
-              <Button block onClick={fixHours}>
+              <Button block className="btn--l" onClick={fixHours}>
                 Исправить часы
               </Button>
             )}
           </div>
         )}
+        <h2 className="t-title aside__title">Автопроверка</h2>
+        <AutoCheckBanner total={checkTotal} failed={checkFailed} targetId="skeleton-checks" />
+        <div id="skeleton-checks" className="aside__items">
+          {issueNotes}
+        </div>
         {readOnly && project.knownIssues.length > 0 && (
           <Note kind="err" title="Утверждено с ошибками">
             {project.knownIssues.map((i, k) => (

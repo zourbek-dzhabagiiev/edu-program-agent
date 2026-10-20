@@ -1,3 +1,4 @@
+import { NavSlot } from './Layout';
 import { Fragment, useState } from 'react';
 import { api } from '../api';
 import type { Project, SourceDecision } from '../domain/types';
@@ -6,7 +7,9 @@ import type { Provenance } from '../domain/types';
 import { checkSkeleton } from '../domain/validators';
 import { AutoCheckBanner, Badge, Button, Note, TrustBadge } from '../ui/kit';
 import type { BadgeState } from '../ui/kit';
+import { Icon } from '../ui/Icon';
 import { go } from '../hooks/useRoute';
+import { plural } from '../domain/plural';
 
 const SRC_BADGE: Record<string, { state: BadgeState; label: string }> = {
   confirmed: { state: 'source-confirmed', label: 'Подтверждён' },
@@ -66,6 +69,7 @@ export function CheckScreen({ project, readOnly, reload }: { project: Project; r
   const bannerFailed = full?.summary ? full.summary.total - full.summary.ok : passes.length - passed;
   const toConfirm = full?.toConfirm ?? [];
 
+  const confirmedSources = report.sources.filter((x) => x.status === 'confirmed' && !x.decision);
   const decide = async (sourceId: string, decision: SourceDecision | null) => {
     await api.setSourceDecision(project.id, sourceId, decision);
     reload();
@@ -81,6 +85,7 @@ export function CheckScreen({ project, readOnly, reload }: { project: Project; r
   return (
     <div className="work__grid">
       <section className="col">
+        <NavSlot />
         <div className="head">
           <h1 className="t-h2">Самопроверка</h1>
           {readOnly ? <Badge state="done">Проверено</Badge> : <Badge state="decision">Нужно ваше решение</Badge>}
@@ -88,8 +93,11 @@ export function CheckScreen({ project, readOnly, reload }: { project: Project; r
         <p className="t-secondary">
           Отчёт построен кодом по утверждённому каркасу и созданному содержанию. Часы и покрытие посчитаны без участия модели.
         </p>
-        <details className="legend">
-          <summary>Что значат метки</summary>
+        <details className="legend more">
+          <summary>
+            <Icon name="ChevronDown" />
+            Что значат метки
+          </summary>
           <ul>
             {(Object.keys(PROVENANCE_LABELS) as Provenance[]).map((k) => (
               <li key={k}>
@@ -124,15 +132,17 @@ export function CheckScreen({ project, readOnly, reload }: { project: Project; r
               <h2 className="t-title">Карта компетенций</h2>
               <TrustBadge provenance="code" />
               <span className="t-caption t-muted">
-                {report.competencyMap.summary.competencies} компетенций, {report.competencyMap.summary.outcomes} результатов
+                {report.competencyMap.summary.competencies} {plural(report.competencyMap.summary.competencies, 'компетенция', 'компетенции', 'компетенций')}, {report.competencyMap.summary.outcomes} {plural(report.competencyMap.summary.outcomes, 'результат', 'результата', 'результатов')}
               </span>
             </div>
             <div className="cmap" role="table" aria-label="Карта компетенций">
               <div className="cmap__row cmap__head" role="row">
                 <span className="t-caption t-muted">Компетенция / результат</span>
-                <span className="t-caption t-muted">Темы</span>
-                <span className="t-caption t-muted">Вопросы</span>
-                <span className="t-caption t-muted">Задания</span>
+                <span className="cmap__counts t-caption t-muted">
+                  <span>Темы</span>
+                  <span>Вопросы</span>
+                  <span>Задания</span>
+                </span>
                 <span className="t-caption t-muted">Статус</span>
               </div>
               {report.competencyMap.competencies.map((c) => (
@@ -153,9 +163,11 @@ export function CheckScreen({ project, readOnly, reload }: { project: Project; r
                       <span className="t-secondary">
                         {o.id}. {o.text}
                       </span>
-                      <span>{o.topics.length}</span>
-                      <span>{o.questions.length}</span>
-                      <span>{o.tasks.length}</span>
+                      <span className="cmap__counts">
+                        <span data-label="Темы">{o.topics.length}</span>
+                        <span data-label="Вопросы">{o.questions.length}</span>
+                        <span data-label="Задания">{o.tasks.length}</span>
+                      </span>
                       <Badge state={o.status === 'ok' ? 'done' : o.status === 'error' ? 'error' : 'pending'} small>
                         {o.status === 'ok' ? 'Есть' : o.status === 'error' ? 'Пробел' : 'Ждёт комплект'}
                       </Badge>
@@ -179,7 +191,7 @@ export function CheckScreen({ project, readOnly, reload }: { project: Project; r
             )}
           </div>
           <p className="t-secondary">
-            Каждый из {checks.coverage.total} результатов раскрыт хотя бы в одной теме: {checks.coverage.covered} из {checks.coverage.total}.
+            Каждый из {checks.coverage.total} {plural(checks.coverage.total, 'результата', 'результатов', 'результатов')} раскрыт хотя бы в одной теме: {checks.coverage.covered} из {checks.coverage.total}.
           </p>
           <p className="t-secondary">
             Каждый результат проверяется минимум двумя оценочными средствами: {report.assessmentCoverage.covered} из {report.assessmentCoverage.total}.
@@ -199,35 +211,50 @@ export function CheckScreen({ project, readOnly, reload }: { project: Project; r
           )}
         </div>
 
-        {originality && (
-          <div className="card">
-            <div className="card__head">
-              <h2 className="t-title">Копирование материалов методиста</h2>
-              {originality.status === 'ok' ? <Badge state="done">Не найдено</Badge> : <Badge state="error">Есть совпадения</Badge>}
-            </div>
-            <p className="t-secondary">{originality.message}</p>
-            {copied.length > 0 && (
-              <ul className="rows">
-                {copied.map((c) => (
-                  <li key={c.id} className="rows__item">
-                    <p className={c.status === 'error' ? 'err-text' : 't-secondary'}>
-                      {c.id}: совпадает {Math.round(c.share * 100)} %
-                    </p>
-                    {c.fragments.map((f, k) => (
-                      <p key={k} className="t-secondary">«{f}»</p>
-                    ))}
-                  </li>
-                ))}
-              </ul>
+        <div className="card">
+          <h2 className="t-title">Ещё проверено</h2>
+          <ul className="checked">
+            {originality && (
+              <li>
+                <Icon name={originality.status === 'ok' ? 'Done' : 'CloseCircleOutline'} />
+                <div className="stack-12">
+                  <p className={originality.status === 'ok' ? 't-secondary' : 'err-text'}>Копирование материалов методиста: {originality.message}</p>
+                  {copied.map((c) => (
+                    <div key={c.id}>
+                      <p className={c.status === 'error' ? 'err-text' : 't-secondary'}>
+                        {c.id}: совпадает {Math.round(c.share * 100)} %
+                      </p>
+                      {c.fragments.map((f, k) => (
+                        <p key={k} className="t-secondary">«{f}»</p>
+                      ))}
+                    </div>
+                  ))}
+                </div>
+              </li>
             )}
-          </div>
-        )}
+            <li>
+              <Icon name={project.knownIssues.length === 0 ? 'Done' : 'CloseCircleOutline'} />
+              {project.knownIssues.length === 0 ? (
+                <p className="t-secondary">Принятые ошибки: при утверждении каркаса ошибки не принимались.</p>
+              ) : (
+                <div>
+                  <p className="err-text t-strong">Принятые ошибки: {project.knownIssues.length}</p>
+                  {project.knownIssues.map((i, k) => (
+                    <p key={k} className="err-text">
+                      {i.message}
+                    </p>
+                  ))}
+                </div>
+              )}
+            </li>
+          </ul>
+        </div>
 
         {textProblems > 0 && (
           <div className="card">
             <div className="card__head">
               <h2 className="t-title">Проверка текста комплекта</h2>
-              <Badge state="decision">Проверьте</Badge>
+              <Badge state="decision" attention>Проверьте</Badge>
             </div>
             <ul className="rows">
               {people.map((m, k) => (
@@ -247,7 +274,7 @@ export function CheckScreen({ project, readOnly, reload }: { project: Project; r
         <div className="card">
           <div className="card__head">
             <h2 className="t-title">Полнота разделов шаблона «{TEMPLATE_NAMES[tpl]}»</h2>
-            {report.templateSections.filled ? <Badge state="done">Заполнены</Badge> : <Badge state="decision">Заполнены не все</Badge>}
+            {report.templateSections.filled ? <Badge state="done">Заполнены</Badge> : <Badge state="decision" attention>Заполнены не все</Badge>}
           </div>
           {report.templateSections.filled ? (
             <p className="t-secondary">Все обязательные разделы заполнены. Реквизиты приказа, фамилии преподавателей и подписи агент не заполняет.</p>
@@ -278,7 +305,7 @@ export function CheckScreen({ project, readOnly, reload }: { project: Project; r
           <div className="card">
             <div className="card__head">
               <h2 className="t-title">Пожелания из вашего запроса</h2>
-              {requirements.every((r) => r.status === 'done') ? <Badge state="done">Все выполнены</Badge> : <Badge state="decision">Есть невыполненные</Badge>}
+              {requirements.every((r) => r.status === 'done') ? <Badge state="done">Все выполнены</Badge> : <Badge state="decision" attention>Есть невыполненные</Badge>}
             </div>
             <ul className="rows">
               {requirements.map((r) => (
@@ -287,7 +314,7 @@ export function CheckScreen({ project, readOnly, reload }: { project: Project; r
                     <span className="t-strong">{r.text}</span>
                     <span className="t-caption t-secondary">{r.note}</span>
                   </span>
-                  <Badge state={r.status === 'done' ? 'done' : r.status === 'manual' || r.status === 'partial' ? 'decision' : 'pending'}>
+                  <Badge attention state={r.status === 'done' ? 'done' : r.status === 'manual' || r.status === 'partial' ? 'decision' : 'pending'}>
                     {REQUIREMENT_LABEL[r.status]}
                   </Badge>
                 </li>
@@ -300,7 +327,7 @@ export function CheckScreen({ project, readOnly, reload }: { project: Project; r
           <div className="card__head">
             <h2 className="t-title">Источники</h2>
             {badSources.length > 0 ? (
-              <Badge state="decision">{badSources.length} ждут вашего решения</Badge>
+              <Badge state="decision" attention>{badSources.length} {badSources.length === 1 ? 'ждёт' : 'ждут'} вашего решения</Badge>
             ) : marked.length > 0 ? (
               <Badge state="source-unconfirmed">{marked.length} с пометкой в документе</Badge>
             ) : (
@@ -312,8 +339,32 @@ export function CheckScreen({ project, readOnly, reload }: { project: Project; r
               Агент не выдумывает источники и не может проверить их без доступа к справочникам. Всё, что он не нашёл, он помечает, а решение принимаете вы.
             </p>
           )}
+          {confirmedSources.length > 0 && (
+            <details className="more more--row">
+              <summary>
+                <Icon name="Done" />
+                <span className="t-strong">Подтверждены кодом: {confirmedSources.length} {sourceWord(confirmedSources.length)}</span>
+                <span className="more__show">
+                  <span className="more__show-closed">Показать</span>
+                  <span className="more__show-open">Скрыть</span>
+                  <Icon name="ChevronDown" />
+                </span>
+              </summary>
+              <ul className="rows">
+                {confirmedSources.map((s) => (
+                  <li key={s.id} className="rows__item rows__item--soft">
+                    <span className="rows__text">
+                      <span className="t-strong">{s.title}</span>
+                      <span className="t-caption t-secondary">{s.note}</span>
+                    </span>
+                    <Badge state="source-confirmed">Подтверждён</Badge>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
           <ul className="rows">
-            {report.sources.map((s) => {
+            {report.sources.filter((x) => x.status !== 'confirmed' || x.decision).map((s) => {
               const b = s.decision ? DECISION_BADGE[s.decision] : SRC_BADGE[s.status];
               const open = s.status !== 'confirmed';
               return (
@@ -363,30 +414,21 @@ export function CheckScreen({ project, readOnly, reload }: { project: Project; r
             </>
           )}
         </div>
-
-        <div className="card">
-          <div className="card__head">
-            <h2 className="t-title">Принятые ошибки</h2>
-            {project.knownIssues.length === 0 ? <Badge state="done">Нет</Badge> : <Badge state="error">{project.knownIssues.length}</Badge>}
-          </div>
-          {project.knownIssues.length === 0 ? (
-            <p className="t-secondary">При утверждении каркаса ошибки не принимались.</p>
-          ) : (
-            project.knownIssues.map((i, k) => (
-              <p key={k} className="err-text">
-                {i.message}
-              </p>
-            ))
-          )}
-        </div>
       </section>
 
       <aside className="aside">
         <h2 className="t-title">Итог проверки</h2>
+        {!readOnly && (
+          <div className="card">
+            <Button variant="primary" block disabled={busy} onClick={next}>
+              Перейти к выгрузке
+            </Button>
+            <Button block onClick={() => { go(`/p/${project.id}/kit`); setTimeout(() => document.getElementById('edit-parts')?.scrollIntoView({ behavior: 'smooth' }), 300); }}>
+              Править часть комплекта
+            </Button>
+          </div>
+        )}
         <AutoCheckBanner total={bannerTotal} failed={bannerFailed} targetId="check-confirm" />
-        <Note kind={passed === passes.length ? 'ok' : 'info'} title={`Пройдено ${passed} из ${passes.length}`}>
-          Часы, покрытие, полнота, источники и принятые ошибки.
-        </Note>
         {badSources.length > 0 && (
           <Note title="Источники ждут вашего решения">
             {badSources.length} из {report.sources.length} агент не смог подтвердить. Проверьте их сами, оставьте с пометкой или уберите. Если ничего не выбирать, в документе они останутся с пометкой «не подтверждён».
@@ -397,7 +439,7 @@ export function CheckScreen({ project, readOnly, reload }: { project: Project; r
             <h2 className="t-title">Что подтвердить методисту</h2>
             <ul className="rows">
               {toConfirm.map((c) => (
-                <li key={c.kind} className="rows__item">
+                <li key={c.kind} className="rows__item rows__item--soft">
                   <span className="t-secondary">{c.text}</span>
                 </li>
               ))}
@@ -409,20 +451,12 @@ export function CheckScreen({ project, readOnly, reload }: { project: Project; r
             {n}
           </Note>
         ))}
-        {!readOnly && (
-          <div className="card">
-            <Button variant="primary" block disabled={busy} onClick={next}>
-              Перейти к выгрузке
-            </Button>
-            <Button block onClick={() => { go(`/p/${project.id}/kit`); setTimeout(() => document.getElementById('edit-parts')?.scrollIntoView({ behavior: 'smooth' }), 300); }}>
-              Править часть комплекта
-            </Button>
-          </div>
-        )}
       </aside>
     </div>
   );
 }
+
+const sourceWord = (n: number) => (n % 10 === 1 && n % 100 !== 11 ? 'источник' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? 'источника' : 'источников');
 
 const REQUIREMENT_LABEL: Record<string, string> = {
   done: 'Выполнено',

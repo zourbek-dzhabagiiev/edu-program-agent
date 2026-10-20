@@ -22,16 +22,16 @@ export function savedRange(effect: Metrics['effect']): string {
 
 const of = (a: number | null, b: number | null) => (a === null || b === null ? 'не посчитано' : `${a} из ${b}`);
 
-/** Пять строк блока «Качество черновика». */
+/** Шесть строк блока «Качество черновика». */
 export function qualityRows(q: Metrics['quality']): { label: string; value: string }[] {
-  const keys = q.keysTotal === null ? 'не посчитано' : `${q.keysConfirmed} из ${q.keysTotal} подтверждены второй проверкой${q.quarantined ? `, выведено из комплекта: ${q.quarantined}` : ''}`;
+  const keys = q.keysTotal === null ? 'не посчитано' : `${q.keysConfirmed} из ${q.keysTotal}${q.quarantined ? `, исключено: ${q.quarantined}` : ''}`;
   return [
-    { label: 'Проверки самопроверки', value: of(q.checksOk, q.checksTotal) + (q.checksTotal === null ? '' : ' пройдено') },
+    { label: 'Проверки', value: of(q.checksOk, q.checksTotal) },
     { label: 'Результаты с темой', value: of(q.outcomesWithTopic, q.outcomesTotal) },
-    { label: 'Результаты проверяются двумя средствами', value: of(q.outcomesWithEnoughMeans, q.outcomesTotal) },
-    { label: 'Ключи вопросов', value: keys },
+    { label: 'Две оценки на результат', value: of(q.outcomesWithEnoughMeans, q.outcomesTotal) },
+    { label: 'Ключи подтверждены', value: keys },
     { label: 'Источники подтверждены', value: of(q.sourcesConfirmed, q.sourcesTotal) },
-    { label: 'Вам предстоит подтвердить', value: q.toConfirm === null ? 'не посчитано' : `пунктов: ${q.toConfirm}` },
+    { label: 'Вам подтвердить', value: q.toConfirm === null ? 'не посчитано' : String(q.toConfirm) },
   ];
 }
 

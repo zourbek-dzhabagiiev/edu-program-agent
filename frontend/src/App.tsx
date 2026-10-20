@@ -5,7 +5,7 @@ import { useRoute } from './hooks/useRoute';
 import { useProject } from './hooks/useProject';
 import { STEPS } from './domain/types';
 import type { StepId } from './domain/types';
-import { Home, Projects } from './screens/Home';
+import { Home, Loading, Projects } from './screens/Home';
 import { PageShell, ProjectShell, screenOf } from './screens/Layout';
 import { ClarifyScreen } from './screens/Clarify';
 import { SkeletonScreen } from './screens/Skeleton';
@@ -49,8 +49,10 @@ function ProjectPage({ id, step }: { id: string; step: StepId | null }) {
   if (error) {
     return (
       <PageShell>
-        <main className="home">
-          <p className="err-text">{error}. <a href="#/projects">К списку программ</a></p>
+        <main className="home home--top">
+          <div className="home__col">
+            <p className="err-text">{error}. <a href="#/projects">К списку программ</a></p>
+          </div>
         </main>
       </PageShell>
     );
@@ -58,8 +60,10 @@ function ProjectPage({ id, step }: { id: string; step: StepId | null }) {
   if (!project) {
     return (
       <PageShell>
-        <main className="home">
-          <p className="t-secondary">Загрузка…</p>
+        <main className="home home--top">
+          <div className="home__col">
+            <Loading />
+          </div>
         </main>
       </PageShell>
     );

@@ -134,7 +134,7 @@ export function EditPartsCard({ project, reload }: { project: Project; reload: (
           const mine = same(r.target, regen);
           const edit = lastEdit(r.target);
           return (
-            <li key={`${r.target.kind}:${r.target.id}`} className="rows__item rows__item--soft rows__item--stack">
+            <li key={`${r.target.kind}:${r.target.id}`} className="rows__item rows__item--soft rows__item--inline">
               <div className="rows__line">
                 <span className="rows__text">
                   <span className="t-strong">{r.title}</span>

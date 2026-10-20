@@ -3,8 +3,10 @@ import { api } from '../api';
 import type { ModuleLectures, Project, Provenance } from '../domain/types';
 import { saveBlob } from '../ui/download';
 import { AutoCheckBanner, Badge, Button, Note, TrustBadge } from '../ui/kit';
+import { Icon } from '../ui/Icon';
 import { EditPartsCard } from './EditParts';
-import { RunningPanel } from './Layout';
+import { NavSlot, RunningPanel } from './Layout';
+import { plural } from '../domain/plural';
 
 function lecturesPart(project: Project): { title: string; note: string; done: boolean } {
   const modules = (project.skeleton?.modules ?? []).filter(hasLectures);
@@ -93,7 +95,7 @@ function LecturesCard({ project, reload }: { project: Project; reload: () => voi
                   <span className="t-strong">{m.title}</span>
                   <span className="t-caption t-secondary">
                     {st?.status === 'running' && (st.queued ? 'В очереди: другой комплект уже собирается' : 'Агент составляет планы лекций и слайды…')}
-                    {st?.status === 'done' && `${st.topics} лекций, ${st.slides} слайдов${st.ok ? '' : `. Есть замечания проверки: ${st.error}`}`}
+                    {st?.status === 'done' && `${st.topics} ${plural(st.topics ?? 0, 'лекция', 'лекции', 'лекций')}, ${st.slides} ${plural(st.slides ?? 0, 'слайд', 'слайда', 'слайдов')}${st.ok ? '' : `. Есть замечания проверки: ${st.error}`}`}
                     {st?.status === 'error' && `Не создано: ${st.error}`}
                     {!st && 'Не создано'}
                   </span>
@@ -101,7 +103,7 @@ function LecturesCard({ project, reload }: { project: Project; reload: () => voi
                 {st?.status === 'running' ? (
                   <Badge state="running">{st.queued ? 'В очереди' : 'Создаются'}</Badge>
                 ) : st?.status === 'done' ? (
-                  <Badge state={st.ok ? 'done' : 'decision'}>{st.ok ? 'Готово' : 'Проверьте'}</Badge>
+                  <Badge state={st.ok ? 'done' : 'decision'} attention>{st.ok ? 'Готово' : 'Проверьте'}</Badge>
                 ) : (
                   <Badge state={st ? 'error' : 'pending'}>{st ? 'Ошибка' : 'Нет'}</Badge>
                 )}
@@ -119,8 +121,11 @@ function LecturesCard({ project, reload }: { project: Project; reload: () => voi
                 )}
               </div>
               {plan && plan.lectures.length > 0 && (
-                <details className="lecplan">
-                  <summary>План лекций по темам</summary>
+                <details className="lecplan more">
+                  <summary>
+                    <Icon name="ChevronDown" />
+                    План лекций по темам
+                  </summary>
                   {plan.lectures.map((l) => (
                     <div key={l.topicId} className="lecplan__topic">
                       <p className="t-strong">
@@ -170,10 +175,10 @@ export function KitScreen({ project, reload }: { project: Project; reload: () =>
   const auto = project.report?.fullReport?.summary;
   if (summary) {
     const real = [
-      { title: 'Тесты с ключами', note: `${summary.questions} вопросов, каждый привязан к результату обучения`, done: true, trust: (summary.keyDoubts > 0 ? 'model' : 'model_reviewed') as Provenance },
-      { title: 'Задания семинаров с критериями', note: `${summary.tasks} заданий, баллы критериев в сумме 100`, done: true, trust: 'model' as Provenance },
+      { title: 'Тесты с ключами', note: `${summary.questions} ${plural(summary.questions, 'вопрос', 'вопроса', 'вопросов')}, каждый привязан к результату обучения`, done: true, trust: (summary.keyDoubts > 0 ? 'model' : 'model_reviewed') as Provenance },
+      { title: 'Задания семинаров с критериями', note: `${summary.tasks} ${plural(summary.tasks, 'задание', 'задания', 'заданий')}, баллы критериев в сумме 100`, done: true, trust: 'model' as Provenance },
       ...(summary.finalTest
-        ? [{ title: 'Итоговый тест', note: `${summary.finalTest.size} вопросов из ${summary.finalTest.requested} запрошенных, собраны из проверенных`, done: summary.finalTest.size > 0, trust: 'code' as Provenance }]
+        ? [{ title: 'Итоговый тест', note: `${summary.finalTest.size} ${plural(summary.finalTest.size, 'вопрос', 'вопроса', 'вопросов')} из ${summary.finalTest.requested} запрошенных, собраны из проверенных`, done: summary.finalTest.size > 0, trust: 'code' as Provenance }]
         : []),
       { title: 'Критерии итоговой аттестации', note: summary.attestationCriteria ? 'Баллы критериев в сумме 100, порог зачёта задаёт методист' : 'Не сформированы, составьте их сами', done: !!summary.attestationCriteria, trust: summary.attestationCriteria ? ('model' as Provenance) : undefined },
       extras.workprograms > 0
@@ -186,6 +191,7 @@ export function KitScreen({ project, reload }: { project: Project; reload: () =>
     ];
     return (
       <section className="col col--narrow">
+        <NavSlot />
         <div className="head">
           <h1 className="t-h2">Комплект</h1>
           <Badge state="done">Готово</Badge>
@@ -202,16 +208,21 @@ export function KitScreen({ project, reload }: { project: Project; reload: () =>
           {summary.keyDoubts > 0 && ` Вопросов с сомнением в ключе: ${summary.keyDoubts}.`} Ключи составлены ИИ, их подтверждает методист.
         </p>
         <div className="card" id="kit-parts">
-          <h2 className="t-title">Части комплекта</h2>
+          <div className="card__head">
+            <h2 className="t-title">Части комплекта</h2>
+            <Badge state={real.every((p) => p.done) ? 'done' : 'pending'}>
+              {real.filter((p) => p.done).length} из {real.length} создано
+            </Badge>
+          </div>
           <ul className="rows">
             {real.map((p) => (
-              <li key={p.title} className="rows__item">
+              <li key={p.title} className="rows__item rows__item--soft rows__item--part">
+                <Icon name={p.done ? 'Done' : 'ClockCircleOutline'} />
                 <span className="rows__text">
                   <span className="t-strong">{p.title}</span>
                   <span className="t-caption t-secondary">{p.note}</span>
                   <TrustBadge provenance={p.trust} />
                 </span>
-                <Badge state={p.done ? 'done' : 'pending'}>{p.done ? 'Создано' : 'Не создаётся'}</Badge>
               </li>
             ))}
           </ul>
@@ -230,6 +241,7 @@ export function KitScreen({ project, reload }: { project: Project; reload: () =>
   ];
   return (
     <section className="col col--narrow">
+      <NavSlot />
       <div className="head">
         <h1 className="t-h2">Комплект</h1>
         <Badge state="done">Готово</Badge>

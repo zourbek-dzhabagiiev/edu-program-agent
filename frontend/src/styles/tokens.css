@@ -5,6 +5,7 @@
   --color-bg-soft: #eef0f3;
   --color-bg-inverse: #171f2d;
   --color-bg-error-field: #fff7f8;
+  --color-bg-attention: #fff1d6;
 
   --color-text-primary: #171f2d;
   --color-text-secondary: #4a5361;
@@ -12,6 +13,7 @@
   --color-text-inverse: #ffffff;
   --color-text-inverse-secondary: #f1f3f5;
   --color-text-danger: #b42318;
+  --color-text-attention: #6b3f00;
 
   --color-border-default: #d5dae0;
   --color-border-soft: #e0e3e8;
@@ -19,11 +21,13 @@
   --color-border-hover: #8c949e;
   --color-border-focus: #171f2d;
   --color-border-danger: #b42318;
+  --color-border-attention: #e8a83a;
 
   --color-icon-primary: #171f2d;
   --color-icon-muted: #6b7482;
   --color-icon-success: #1e7a3a;
   --color-icon-danger: #b42318;
+  --color-icon-attention: #9a5b00;
   --color-icon-inverse: #ffffff;
 
   --space-xs: 4px;

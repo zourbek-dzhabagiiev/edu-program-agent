@@ -33,9 +33,9 @@ describe('qualityRows', () => {
   });
   it('собирает строки по данным', () => {
     const rows = qualityRows({ ...empty, checksOk: 5, checksTotal: 7, keysConfirmed: 2, keysTotal: 3, quarantined: 1, toConfirm: 4 });
-    expect(rows[0].value).toBe('5 из 7 пройдено');
+    expect(rows[0].value).toBe('5 из 7');
     expect(rows[3].value).toContain('2 из 3');
-    expect(rows[3].value).toContain('выведено из комплекта: 1');
-    expect(rows[5].value).toBe('пунктов: 4');
+    expect(rows[3].value).toContain('исключено: 1');
+    expect(rows[5].value).toBe('4');
   });
 });

@@ -5,7 +5,8 @@ import { TEMPLATE_FULL_NAMES, TEMPLATE_NAMES } from '../domain/types';
 import { Badge, Button, Field, Note } from '../ui/kit';
 import { Icon } from '../ui/Icon';
 import { go } from '../hooks/useRoute';
-import { RunningPanel } from './Layout';
+import { NavSlot, RunningPanel } from './Layout';
+import { plural } from '../domain/plural';
 
 /** Вопрос, ответ на который заполняет поле параметров запроса. */
 const QUESTION_TO_PARAM: Record<string, keyof Params> = {
@@ -123,6 +124,7 @@ export function ClarifyScreen({ project, readOnly, reload }: { project: Project;
 
   return (
     <section className="col col--narrow">
+      <NavSlot />
       <div className="head">
         <h1 className="t-h2">{readOnly ? 'Запрос и уточнения' : 'Уточнения'}</h1>
         {readOnly && <Badge state="done">Готово</Badge>}
@@ -213,7 +215,7 @@ export function ClarifyScreen({ project, readOnly, reload }: { project: Project;
           <div className="card__head">
             <h2 className="t-title">Вопросы агента</h2>
             <span className="t-caption t-muted">
-              {questions.length} {questions.length === 1 ? 'вопрос' : questions.length < 5 ? 'вопроса' : 'вопросов'}, не больше пяти
+              {questions.length} {plural(questions.length, 'вопрос', 'вопроса', 'вопросов')}, не больше пяти
             </span>
           </div>
           {!readOnly && (
