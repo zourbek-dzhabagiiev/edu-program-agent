@@ -1,4 +1,7 @@
-"""Запись файлов проекта: атомарная замена и блокировка на путь (поток и процесс)."""
+"""Запись файлов проекта: атомарная замена и блокировка на путь (поток и процесс).
+
+Блокировки файлов: fcntl на Linux и macOS, msvcrt на Windows. Служба работает одним процессом uvicorn,
+несколько процессов не поддерживаются. Основная платформа: Linux (ВМ, контейнер)."""
 from __future__ import annotations
 
 import json
@@ -17,6 +20,11 @@ try:
 except ImportError:  # pragma: no cover  Windows
     fcntl = None  # type: ignore[assignment]
 
+try:
+    import msvcrt
+except ImportError:
+    msvcrt = None  # type: ignore[assignment]
+
 _LOCKS: Dict[str, threading.Lock] = {}
 _LOCKS_GUARD = threading.Lock()
 
@@ -32,16 +40,32 @@ def locked(path: Path) -> Iterator[None]:
     """Исключительная блокировка на путь: для потоков процесса и для других процессов (flock на <path>.lock).
     Не вкладывать locked() для одного и того же пути: flock на втором дескрипторе в том же процессе зависнет."""
     with _path_lock(path):
-        if fcntl is None:
+        if fcntl is None and msvcrt is None:
             yield
             return
         path.parent.mkdir(parents=True, exist_ok=True)
-        with open(path.parent / (path.name + ".lock"), "a") as f:
-            fcntl.flock(f, fcntl.LOCK_EX)
+        with open(path.parent / (path.name + ".lock"), "a+b") as f:
+            _lock_file(f)
             try:
                 yield
             finally:
-                fcntl.flock(f, fcntl.LOCK_UN)
+                _unlock_file(f)
+
+
+def _lock_file(f) -> None:
+    if fcntl is not None:
+        fcntl.flock(f, fcntl.LOCK_EX)
+    else:
+        f.seek(0)
+        msvcrt.locking(f.fileno(), msvcrt.LK_LOCK, 1)
+
+
+def _unlock_file(f) -> None:
+    if fcntl is not None:
+        fcntl.flock(f, fcntl.LOCK_UN)
+    else:
+        f.seek(0)
+        msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
 
 
 def quarantine(path: Path, reason: str) -> Path:

@@ -316,3 +316,17 @@ def test_new_lectures_enter_the_workprogram(tmp_path, monkeypatch):
     c.post(f"/projects/{pid}/lectures", json={"moduleId": "m2"})
     kit = json.loads(path.read_text(encoding="utf-8"))
     assert all("lecturePlan" in t for t in kit["workprograms"]["modules"][0]["topics"])
+
+
+def test_locked_uses_msvcrt_without_fcntl(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    from app.storage import files
+
+    calls = []
+    fake = SimpleNamespace(LK_LOCK=1, LK_UNLCK=2, locking=lambda fd, mode, n: calls.append((mode, n)))
+    monkeypatch.setattr(files, "fcntl", None)
+    monkeypatch.setattr(files, "msvcrt", fake)
+    with files.locked(tmp_path / "x.json"):
+        assert calls == [(1, 1)]
+    assert calls == [(1, 1), (2, 1)]

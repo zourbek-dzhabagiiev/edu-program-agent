@@ -47,9 +47,19 @@ def test_deadline_stops_model_calls():
         raise AssertionError("срок вышел, а вызов не остановлен")
 
 
-def test_kit_timeout_keeps_ready_modules(tmp_path, monkeypatch):
-    monkeypatch.setenv("STEP_TIMEOUT_KIT", "1")
+def short_timeouts(monkeypatch, **fields):
+    """Сроки короче допустимого в окружении: подменяем готовые настройки."""
+    import dataclasses
+
+    from app import config
+
+    base = config._load_settings()
+    monkeypatch.setattr(config, "_load_settings", lambda: dataclasses.replace(base, **fields))
     get_settings.cache_clear()
+
+
+def test_kit_timeout_keeps_ready_modules(tmp_path, monkeypatch):
+    short_timeouts(monkeypatch, step_timeout_kit=1)
     # вызов 3 (проверка ключей первого модуля) идёт дольше срока: второй модуль уже не стартует
     backend = SlowBackend([intake_reply(audience="школьники"), draft(), reply(M1), OK], slow_call=3, pause=1.2)
     _, c = make(tmp_path, backend)
@@ -125,9 +135,7 @@ def test_gateway_budget_and_timeout_codes(tmp_path):
 
 
 def test_run_timeout_returns_partial_assessment(tmp_path, monkeypatch):
-    for name in ("STEP_TIMEOUT_INTAKE", "STEP_TIMEOUT_SKELETON", "STEP_TIMEOUT_KIT"):
-        monkeypatch.setenv(name, "1")
-    get_settings.cache_clear()
+    short_timeouts(monkeypatch, step_timeout_intake=1, step_timeout_skeleton=1, step_timeout_kit=1)
     backend = SlowBackend([intake_reply(audience="школьники"), draft(), reply(M1), OK], slow_call=3, pause=3.2)
     _, c = make(tmp_path, backend)
     r = c.post("/run", json={"text": "Программа по Python для школьников, 16 часов", "assessment": True, "answers": ANSWERS})

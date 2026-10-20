@@ -281,7 +281,7 @@ scripts/run_server.sh        # порт 8000 в этом окне
 scripts/run_server.sh bg     # в фоне, лог в logs/server.log
 ```
 
-На ВМ сервис стоит как служба systemd (`deploy/hackathon.service`) и поднимается сам после перезагрузки. Обновление: `git pull origin main && sudo systemctl restart hackathon`.
+На ВМ сервис стоит как служба systemd (шаблон `deploy/hackathon.service.in`, установка `scripts/install_service.sh`) и поднимается сам после перезагрузки. Обновление: `git pull origin main && sudo systemctl restart hackathon`.
 
 Пробный прогон на настоящей модели (стоит около рубля):
 
@@ -311,9 +311,24 @@ npm run build    # сборка в frontend/dist
 
 Ключи и пароли в репозиторий не вносятся, ключ шлюза берётся из окружения.
 
+Неверное значение любой настройки останавливает запуск с текстом, в котором названа переменная. Адрес, порт и пределы приёма задаются в `.env` (остальные настройки и пояснения: `.env.example`):
+
+| Настройка | По умолчанию | Допустимо |
+| --- | --- | --- |
+| `HOST` | `0.0.0.0` | адрес |
+| `PORT` | 8000 | 1–65535 |
+| `LOG_LEVEL` | `info` | `debug`, `info`, `warning`, `error` |
+| `MAX_REFERENCE_FILES` | 5 | 1–20 |
+| `MAX_REFERENCE_MB` | 10 | 1–50 |
+| `MAX_PDF_PAGES` | 200 | 1–1000 |
+| `WATCHDOG_PERIOD_S` | 15 | 5–300 |
+| `WATCHDOG_GRACE_S` | 60 | 0–600 |
+
+Блокировки файлов: `fcntl` на Linux и macOS, `msvcrt` на Windows; служба работает одним процессом uvicorn, несколько процессов не поддерживаются. Основная платформа — Linux (ВМ, контейнер).
+
 ## Развёртывание
 
-Службу на чистой машине поднимает `deploy/hackathon.service` (systemd), в контейнере её запускают `Dockerfile` и `docker-compose.yml`.
+Службу на чистой машине поднимает `scripts/install_service.sh` (шаблон `deploy/hackathon.service.in`, systemd), в контейнере её запускают `Dockerfile` и `docker-compose.yml`.
 Проверка сборки: тесты бэкенда (`pytest -q`), тесты и сборка фронтенда (`npm test`, `npm run build`), сборка образа и запрос `/health`; команды в `deploy/README.md`.
 Пошаговая инструкция (установка, обновление, откат, журнал, резервная копия): [`deploy/README.md`](deploy/README.md).
 

@@ -6,11 +6,9 @@ import re
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 
+from app.config import get_settings
 from app.textsafe import clean_name, clean_text
 
-MAX_FILES = 5
-MAX_BYTES = 10 * 1024 * 1024
-MAX_PDF_PAGES = 200
 MIN_CHARS_PER_PAGE = 200
 KINDS = ("docx", "pdf", "txt", "md")
 KEYWORDS = ("час", "модул", "тема", "аттестац", "профстандарт", "трудов", "аудитор", "форма обучения")
@@ -101,8 +99,9 @@ def _pdf_text(name: str, data: bytes):
 
     reader = PdfReader(io.BytesIO(data))
     n = len(reader.pages)
-    if n > MAX_PDF_PAGES:
-        raise TooLargeReference(f"Файл «{name}»: {n} страниц, можно не больше {MAX_PDF_PAGES}.")
+    max_pages = get_settings().max_pdf_pages
+    if n > max_pages:
+        raise TooLargeReference(f"Файл «{name}»: {n} страниц, можно не больше {max_pages}.")
     pages = [(p.extract_text() or "").strip() for p in reader.pages]
     return "\n".join(t for t in pages if t), n
 
@@ -116,8 +115,9 @@ def _plain_text(data: bytes) -> str:
 
 def extract_text(name: str, data: bytes) -> Reference:
     name = clean_name(name)
-    if len(data) > MAX_BYTES:
-        raise TooLargeReference(f"Файл «{name}» больше {MAX_BYTES // (1024 * 1024)} МБ.")
+    max_mb = get_settings().max_reference_mb
+    if len(data) > max_mb * 1024 * 1024:
+        raise TooLargeReference(f"Файл «{name}» больше {max_mb} МБ.")
     kind = _kind(name)
     pages: Optional[int] = None
     warnings: List[str] = []
@@ -318,8 +318,9 @@ def hours_mismatches(ref: Reference) -> List[str]:
 def from_text(name: str, text: str) -> Reference:
     """Референс, переданный готовым текстом (например, в теле /run)."""
     name, text = clean_name(name), clean_text(text)
-    if len(text.encode("utf-8")) > MAX_BYTES:
-        raise TooLargeReference(f"Текст «{name}» больше {MAX_BYTES // (1024 * 1024)} МБ.")
+    max_mb = get_settings().max_reference_mb
+    if len(text.encode("utf-8")) > max_mb * 1024 * 1024:
+        raise TooLargeReference(f"Текст «{name}» больше {max_mb} МБ.")
     ref = Reference(name=name, kind="txt", text=text, warnings=[] if text.strip() else ["В файле не нашлось текста."],
                     standards=_standards(text))
     _fill_standard(ref)

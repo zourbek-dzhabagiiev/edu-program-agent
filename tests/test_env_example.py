@@ -2,7 +2,7 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-PATTERN = re.compile(r"""environ(?:\.get)?\s*[\[(]\s*["']([A-Z][A-Z0-9_]+)["']""")
+PATTERN = re.compile(r"""(?:environ(?:\.get)?\s*[\[(]|\b_(?:int|float|bool|choice|str)\()\s*["']([A-Z][A-Z0-9_]+)["']""")
 
 
 def test_every_env_variable_is_documented():

@@ -13,7 +13,7 @@ from typing import Any, Callable, Dict, Iterator, List, Optional
 from app.api.access import OWNER_FILE
 from app.api.messages import budget_failure, gateway_failure, internal_failure
 from app.api.regenerate import RegenerateMixin
-from app.ingest import MAX_FILES, Reference
+from app.ingest import Reference
 from app.config import get_settings
 from app.llm import BudgetExceeded, Deadline, LLMClient, LLMError, StepTimeout
 from app.logs import log
@@ -41,9 +41,6 @@ ID_RE = re.compile(r"[0-9a-f]{8}")
 MODULE_RE = re.compile(r"[A-Za-z0-9_-]{1,40}")
 SOURCE_RE = re.compile(r"src-(\d{1,3}|lit)")
 DECISIONS = ("verified", "keep", "exclude")
-WATCHDOG_PERIOD_S = 15
-WATCHDOG_GRACE_S = 60
-PURGE_EVERY = 3600 // WATCHDOG_PERIOD_S
 
 
 class ProjectError(Exception):
@@ -119,7 +116,7 @@ class ProjectService(RegenerateMixin):
         except Exception:  # noqa: BLE001  сторож не должен падать
             self.watchdog_errors += 1
             log.exception("Сторож шагов: обход не выполнен")
-        if passes % PURGE_EVERY == 0:
+        if passes % max(1, 3600 // get_settings().watchdog_period_s) == 0:
             try:
                 self.purge_expired()
             except Exception:  # noqa: BLE001
@@ -128,7 +125,7 @@ class ProjectService(RegenerateMixin):
     def _watchdog(self) -> None:
         passes = 0
         while True:
-            time.sleep(WATCHDOG_PERIOD_S)
+            time.sleep(get_settings().watchdog_period_s)
             passes += 1
             self._watchdog_once(passes)
 
@@ -187,7 +184,7 @@ class ProjectService(RegenerateMixin):
     def sweep(self) -> None:
         """Переводит в «ошибку» шаги, у которых срок вышел больше минуты назад: поток мог зависнуть внутри вызова модели."""
         now = time.time() * 1000
-        grace = WATCHDOG_GRACE_S * 1000
+        grace = get_settings().watchdog_grace_s * 1000
         with self._guard:
             keys = list(self._active)
         for key in keys:
@@ -388,8 +385,9 @@ class ProjectService(RegenerateMixin):
         limit = get_settings().max_request_chars
         if len(text) > limit:
             raise ProjectError(413, f"Запрос длиннее {limit} знаков: сократите текст, подробности приложите файлом.")
-        if len(references) > MAX_FILES:
-            raise ProjectError(413, f"Можно приложить не больше {MAX_FILES} файлов.")
+        max_files = get_settings().max_reference_files
+        if len(references) > max_files:
+            raise ProjectError(413, f"Можно приложить не больше {max_files} файлов.")
         pid = self.store.new_id()
         if owner:
             self.store.write(pid, OWNER_FILE, {"owner": owner})

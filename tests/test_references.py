@@ -8,7 +8,8 @@ from docx import Document
 from fastapi.testclient import TestClient
 
 from app.api.app import create_app
-from app.ingest import (MAX_BYTES, Reference, TooLargeReference, UnsupportedReference, digest, extract_text,
+from app.config import get_settings
+from app.ingest import (Reference, TooLargeReference, UnsupportedReference, digest, extract_text,
                         hours_mismatches, topic_titles)
 from app.llm import LLMClient
 from fakes import FakeBackend
@@ -19,6 +20,8 @@ from app.pipeline.skeleton import build_skeleton
 from test_pipeline_steps import draft, intake_reply
 
 FIXTURES = Path(__file__).parent / "fixtures"
+
+MAX_BYTES = get_settings().max_reference_mb * 1024 * 1024
 
 
 def make_docx(rows, paragraphs=("Образец программы", "Профстандарт 06.015, аудитория: аналитики")):
@@ -149,6 +152,14 @@ def test_post_projects_limits_and_formats(tmp_path):
     assert c.post("/projects", data={"text": "x"}, files=six).status_code == 413
     big = [("files", ("big.txt", b"a" * (MAX_BYTES + 1), "text/plain"))]
     assert c.post("/projects", data={"text": "x"}, files=big).status_code == 413
+
+
+def test_max_reference_files_setting(tmp_path, monkeypatch):
+    monkeypatch.setenv("MAX_REFERENCE_FILES", "1")
+    get_settings.cache_clear()
+    c, _ = make_client(tmp_path)
+    two = [("files", (f"{i}.txt", b"abc", "text/plain")) for i in range(2)]
+    assert c.post("/projects", data={"text": "x"}, files=two).status_code == 413
 
 
 def test_post_projects_json_accepts_text_references_and_old_names(tmp_path):

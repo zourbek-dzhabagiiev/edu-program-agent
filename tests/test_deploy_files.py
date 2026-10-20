@@ -23,12 +23,25 @@ def test_dockerignore_excludes_secrets_and_data():
     assert "data" in lines
 
 
-def test_systemd_unit_restarts_and_keeps_home_writable():
-    text = _read("deploy/hackathon.service")
-    assert "Restart=always" in text
-    assert "NoNewPrivileges=true" in text
+def test_systemd_unit_template_has_no_hardcoded_paths():
+    text = _read("deploy/hackathon.service.in")
+    for needle in ("app.serve", "@PROJECT_DIR@", "@USER@", "@ENV_FILE@", "Restart=always", "NoNewPrivileges=true"):
+        assert needle in text
+    assert "tochka-sborki" not in text
+    assert "--port" not in text
     assert "ProtectHome" not in text
     assert "ProtectSystem" not in text
+    assert not (ROOT / "deploy" / "hackathon.service").exists()
+
+
+def test_install_service_script_is_executable():
+    script = ROOT / "scripts" / "install_service.sh"
+    assert os.access(script, os.X_OK)
+    assert "hackathon.service.in" in script.read_text(encoding="utf-8")
+
+
+def test_dockerfile_healthcheck_follows_port():
+    assert "os.environ.get('PORT'" in _read("Dockerfile")
 
 
 def test_compose_exists():

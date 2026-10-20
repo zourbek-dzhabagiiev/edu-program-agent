@@ -22,7 +22,7 @@ from starlette.requests import Request as HttpRequest
 
 from app.selfcheck import check_static_data
 from app.config import ROOT, env_file_warning, get_settings
-from app.ingest import MAX_FILES, Reference, ReferenceRejected, UnsupportedReference, extract_text, from_text
+from app.ingest import Reference, ReferenceRejected, UnsupportedReference, extract_text, from_text
 from app.llm.catalog import ensure_allowed_base_url, gateway_settings
 from app.llm import BudgetExceeded, Deadline, ForbiddenProvider, LLMClient, LLMError, StepTimeout, UsageTracker, client_from_env
 from app.api.access import (MUTATING, OWNER_COOKIE, OWNER_FILE, OWNER_MAX_AGE, RateLimiter, client_address, is_https,
@@ -59,8 +59,9 @@ def code_for_status(status: int) -> str:
 
 def parse_references(items: List[Any]) -> List[Reference]:
     """Референсы из JSON: {"name", "text"} или {"name", "contentBase64"}. Голая строка это старое поле «только имя»."""
-    if len(items) > MAX_FILES:
-        raise ReferenceRejected(413, f"Можно приложить не больше {MAX_FILES} файлов.")
+    max_files = get_settings().max_reference_files
+    if len(items) > max_files:
+        raise ReferenceRejected(413, f"Можно приложить не больше {max_files} файлов.")
     out: List[Reference] = []
     for it in items:
         if isinstance(it, str):
@@ -138,6 +139,7 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):
+        get_settings()
         install_thread_hook()
         check_static_data()
         if client_factory is None:
@@ -255,8 +257,9 @@ def create_app(
         if request.headers.get("content-type", "").startswith("multipart/form-data"):
             form = await request.form()
             uploads = form.getlist("files")
-            if len(uploads) > MAX_FILES:
-                raise ReferenceRejected(413, f"Можно приложить не больше {MAX_FILES} файлов.")
+            max_files = get_settings().max_reference_files
+            if len(uploads) > max_files:
+                raise ReferenceRejected(413, f"Можно приложить не больше {max_files} файлов.")
             refs = [await run_in_threadpool(extract_text, clean_name(u.filename or ""), await u.read()) for u in uploads]
             text = str(form.get("text") or "")
         else:
