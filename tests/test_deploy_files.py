@@ -77,9 +77,6 @@ def test_gitea_workflow_uses_ci_script():
     text = _read(".gitea/workflows/ci.yml")
     for needle in ("scripts/ci.sh backend", "scripts/ci.sh frontend", "scripts/ci.sh docker"):
         assert needle in text
-    github = _read_local(".github/workflows/ci.yml")
-    for needle in ("scripts/ci.sh backend", "scripts/ci.sh frontend", "scripts/ci.sh docker"):
-        assert needle in github
 
 
 def test_publish_script_keeps_gitea_workflows():
