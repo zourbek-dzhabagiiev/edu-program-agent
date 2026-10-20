@@ -38,7 +38,6 @@ from app.validators import check_for_constraints, check_for_request, errors_of
 from app.validators.patch import validate_skeleton_payload
 from app.validators.report import build_report
 
-ID_RE = re.compile(r"[0-9a-f]{8}")
 MODULE_RE = re.compile(r"[A-Za-z0-9_-]{1,40}")
 SOURCE_RE = re.compile(r"src-(\d{1,3}|lit)")
 DECISIONS = ("verified", "keep", "exclude")
@@ -149,7 +148,7 @@ class ProjectService(RegenerateMixin):
             if st.data_retention_days > 0:
                 project_limit = now - st.data_retention_days * 86400
                 for d in root.iterdir():
-                    if not d.is_dir() or not ID_RE.fullmatch(d.name) or self._busy(d.name):
+                    if not d.is_dir() or not self.store.valid_id(d.name) or self._busy(d.name):
                         continue
                     newest = max((f.stat().st_mtime for f in d.rglob("*") if f.is_file()), default=d.stat().st_mtime)
                     if newest < project_limit:
@@ -171,7 +170,7 @@ class ProjectService(RegenerateMixin):
         return counts
 
     def delete(self, pid: str) -> None:
-        if not ID_RE.fullmatch(pid) or not (self.store.root / pid).is_dir():
+        if not self.store.valid_id(pid) or not (self.store.root / pid).is_dir():
             raise ProjectError(404, "Проект не найден")
         p = self.store.read(pid, "project.json") or {}
         lectures_running = any(st.get("status") == "running" for st in (p.get("lectures") or {}).values())
@@ -253,7 +252,7 @@ class ProjectService(RegenerateMixin):
             return self._locks.setdefault(pid, threading.RLock())
 
     def _load(self, pid: str) -> Dict[str, Any]:
-        if not ID_RE.fullmatch(pid):
+        if not self.store.valid_id(pid):
             raise ProjectError(404, "Проект не найден")
         p = self.store.read(pid, "project.json")
         if p is None:

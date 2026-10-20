@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 import uuid
 from pathlib import Path
 from typing import Any, List
@@ -11,6 +12,7 @@ from app.validators.originality import FINGERPRINT_VERSION, fingerprint
 from .files import atomic_write_json, atomic_write_text
 
 PRIVATE_DIR = 0o700
+ID_RE = re.compile(r"[0-9a-f]{8}")
 
 
 class CorruptFile(ValueError):
@@ -33,6 +35,11 @@ class ProjectStore:
 
     def new_id(self) -> str:
         return uuid.uuid4().hex[:8]
+
+    @staticmethod
+    def valid_id(project_id: str) -> bool:
+        """Номер проекта: 8 шестнадцатеричных знаков. Всё прочее (в том числе «..» и пути) отклоняется до обращения к диску."""
+        return bool(ID_RE.fullmatch(project_id))
 
     def dir(self, project_id: str) -> Path:
         d = self.root / project_id
