@@ -1,6 +1,7 @@
 """Шаг «Аннотация и оборудование»: модель пишет аннотацию и предлагает перечень программного обеспечения, код проверяет."""
 from __future__ import annotations
 
+import re
 from typing import Any, Dict, List, Optional
 
 from app.config import get_settings
@@ -11,6 +12,21 @@ from app.validators.context import MAX_SOFTWARE, check_context
 
 from .assessment import _clean
 from .retry import generate_validated
+
+
+# Утверждения, которые агент проверить не может: язык интерфейса, доступность, цена, лицензия
+UNVERIFIABLE = re.compile(r"русск\w*|интерфейс\w*\s+на|доступн\w*|в\s+росси|бесплатн\w*|лиценз\w*|официальн\w+\s+сайт|отечественн\w*",
+                          re.IGNORECASE)
+
+
+def _plain_purpose(text: str) -> str:
+    """Из назначения убираются части с непроверяемыми утверждениями, остальное сохраняется как было."""
+    kept = []
+    for part in text.split(";"):
+        pieces = [p.strip() for p in part.split(",") if p.strip() and not UNVERIFIABLE.search(p)]
+        if pieces:
+            kept.append(", ".join(pieces))
+    return "; ".join(kept).strip(" .")
 
 
 def _brief(sk: Skeleton, request: Request) -> str:
@@ -47,6 +63,7 @@ def build_context(client: LLMClient, sk: Skeleton, request: Request, max_attempt
     if res.value is None or res.errors:
         return None
     data = res.value
-    software = [{"name": _clean(str(s["name"])).strip(), "purpose": _clean(str(s["purpose"])).strip()}
+    software = [{"name": _clean(str(s["name"])).strip(), "purpose": _plain_purpose(_clean(str(s["purpose"])))}
                 for s in data["software"]][:MAX_SOFTWARE]
+    software = [s for s in software if s["purpose"]]
     return {"annotation": _clean(str(data["annotation"])).strip(), "software": software, "provenance": "model"}

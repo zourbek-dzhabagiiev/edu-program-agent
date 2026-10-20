@@ -120,14 +120,19 @@ def _tokens(text: str) -> set:
 
 
 CODE_LIKE = re.compile(r"[\d\-+*/=<>\[\]{}%_#\\|&^~@$]")
+CYRILLIC = re.compile(r"[а-яё]", re.IGNORECASE)
 
 
 def _same_meaning(a: str, b: str) -> bool:
     """Варианты совпадают, если после снятия регистра, знаков и пояснений в скобках остаётся одно и то же.
-    В вариантах с цифрами и знаками операций («1» и «-1», «1-2-3» и «1 2 3») знаки значимы: сравнивается только текст без учёта регистра и пробелов."""
+    В вариантах с цифрами и знаками операций («1» и «-1», «1-2-3» и «1 2 3») знаки значимы: сравнивается только текст без учёта регистра и пробелов.
+    В вариантах без кириллицы («Aa» и «aa», «True» и «true») это значения кода: значим и регистр."""
     def norm(x: str) -> str:
+        latin = not CYRILLIC.search(x)
         if CODE_LIKE.search(x):
-            return "".join(x.lower().split())
+            return "".join(x.split()) if latin else "".join(x.lower().split())
+        if latin:
+            return " ".join(x.strip().rstrip(".").split())
         x = re.sub(r"\s*\([^)]*\)", "", x.lower()).strip()
         return " ".join(re.sub(r"[^\w]+", " ", x).split()) or x
     return bool(norm(a)) and norm(a) == norm(b)

@@ -378,4 +378,8 @@ def test_code_like_options_differing_by_signs_are_not_duplicates():
     assert not _same_meaning("1-2-3", "1 2 3")
     assert not _same_meaning("Python3.11", "Python3 11")
     assert _same_meaning("Список.", "список")
+    assert not _same_meaning("Aa", "aa")
+    assert not _same_meaning("True", "true")
+    assert not _same_meaning("'Hello'", "'hello'")
+    assert _same_meaning("Hello world.", "Hello  world")
     assert _same_meaning("[1, 2]", "[1,2]")

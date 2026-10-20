@@ -120,6 +120,25 @@ def _check_volume(request: Request, text: str) -> None:
         request.parse_notes.append(f"Объём взят из текста запроса: {in_text[0]} ч.")
 
 
+# Пожелания, по которым код потом строит части комплекта: модель их иногда склеивает с аттестацией или теряет
+_WISHES = (
+    (re.compile(r"(?:итогов\w*\s+)?тест\w*\s+(?:на|из)\s+\d+\s+(?:тестов\w*\s+)?вопрос\w*", re.IGNORECASE),
+     re.compile(r"тест.*\d+\s+(?:тестов\w*\s+)?вопрос", re.IGNORECASE)),
+    (re.compile(r"(?:слайд|презентац)\w*(?:(?!\s+и\s+(?:итогов|тест))[^.;!?\n,])*", re.IGNORECASE),
+     re.compile(r"слайд|презентац", re.IGNORECASE)),
+)
+
+
+def _restore_wishes(request: Request, text: str) -> None:
+    """Итоговый тест с числом вопросов и слайды, названные в тексте, попадают в пожелания, если модель их не записала."""
+    for find, named in _WISHES:
+        if any(named.search(w) for w in request.extra_requirements):
+            continue
+        m = find.search(text)
+        if m:
+            request.extra_requirements.append(m.group(0).strip())
+
+
 REFERENCE_FIELDS = ("volume", "audience", "entryLevel", "form", "attestation")
 
 
@@ -168,6 +187,7 @@ def parse_request(client: LLMClient, text: str, references: Optional[List[Refere
         request.param_sources = {f: "reference" for f in _texts(data.get("fromReference"))
                                  if f in REFERENCE_FIELDS and filled[f] and _shown_only_in_files(filled[f], low)}
     _check_volume(request, text)
+    _restore_wishes(request, text)
     return request
 
 

@@ -92,3 +92,21 @@ def test_report_has_no_empty_sections_with_full_kit():
     run = {"skeleton": sk.to_dict(), "request": req.to_dict(), "assumptions": [], "errors": [], "notes": []}
     secs = {i["number"]: i for i in build_report(run, kit)["checklist"]}[2]["details"]["sections"]
     assert [s["title"] for s in secs if s["status"] == "empty" and s["title"] != "Литература"] == []
+
+
+def test_unverifiable_claims_are_cut_from_software_purpose():
+    sk, req = skeleton()
+    soft = [{"name": "Python 3", "purpose": "Среда для запуска кода; доступна для скачивания с официального сайта, полностью на русском языке"},
+            {"name": "Replit", "purpose": "Онлайн-редактор без установки ПО, доступна в России, интерфейс на русском языке"},
+            {"name": "Бесплатный сервис", "purpose": "бесплатно и доступна в России"},
+            {"name": "VS Code", "purpose": "Редактор кода"}]
+    ctx = build_context(LLMClient(FakeBackend([context_reply(software=soft)])), sk, req)
+    assert ctx["software"] == [{"name": "Python 3", "purpose": "Среда для запуска кода"},
+                               {"name": "Replit", "purpose": "Онлайн-редактор без установки ПО"},
+                               {"name": "VS Code", "purpose": "Редактор кода"}]
+
+
+def test_context_skill_forbids_claims_about_language_and_availability():
+    from app.skills.loader import load_skill
+    body = load_skill("context").body
+    assert "языке интерфейса" in body and "доступности" in body

@@ -105,3 +105,28 @@ def test_answer_on_volume_drops_note_in_run(tmp_path):
 ])
 def test_template_reason_shows_whole_word(text, expected):
     assert select_template(text, None)[1] == expected
+
+
+REQUEST_01 = ("Подготовьте общеразвивающую программу «Первые шаги в Python» для школьников из 8 и 9 классов. "
+              "Объем 16 часов. Финал курса: защита мини-проекта. "
+              "Добавьте итоговый тест на 10 вопросов, а также слайды для первых двух занятий.")
+
+
+def test_wishes_lost_by_model_are_taken_from_text():
+    from app.pipeline.extras import final_test_size, requirement_status
+    req = _parse(REQUEST_01, volume=16, attestation="защита проекта, итоговый тест",
+                 extraRequirements=["защита проекта (игра или чат-бот)"])
+    assert req.extra_requirements == ["защита проекта (игра или чат-бот)", "итоговый тест на 10 вопросов",
+                                      "слайды для первых двух занятий"]
+    assert final_test_size(req) == 10
+    kinds = [r["note"].split(" ")[0] for r in requirement_status(req, None)]
+    assert kinds == ["Учтено", "Итоговый", "Слайды"]
+
+
+def test_wishes_named_by_model_are_not_duplicated():
+    req = _parse("Слайды нужны для модуля про pandas. Итоговый тест из 20 вопросов.",
+                 extraRequirements=["слайды для модуля про pandas", "итоговый тест на 20 вопросов"])
+    assert req.extra_requirements == ["слайды для модуля про pandas", "итоговый тест на 20 вопросов"]
+    req = _parse("Слайды нужны для модуля про pandas.", extraRequirements=[])
+    assert req.extra_requirements == ["Слайды нужны для модуля про pandas"]
+    assert _parse("Программа на 16 часов, зачёт.", extraRequirements=[]).extra_requirements == []
