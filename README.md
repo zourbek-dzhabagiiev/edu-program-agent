@@ -323,6 +323,10 @@ npm run build    # сборка в frontend/dist
 - **Живые тесты на настоящем шлюзе** (`.venv/bin/python scripts/live_check.py`, около рубля, нужны `LLM_BASE_URL` и `LLM_API_KEY`). Проверяют список моделей, вызов в `json_mode` и сквозной `POST /run` на запросе 01. Результат последнего запуска: [`examples/live_check.json`](examples/live_check.json).
 - **Фронтенд:** `npm test` в `frontend/`.
 
+### Проверки (CI)
+
+Набор проверок один, он описан в [`scripts/ci.sh`](scripts/ci.sh): тесты бэкенда без сети, проверка шаблонов, справочника профстандартов и навыков (`scripts/check_data.py`), тесты и сборка фронтенда, сборка образа и ответ `/health`. Запуск всего набора одной командой: `scripts/ci.sh` (или по частям: `scripts/ci.sh backend`, `frontend`, `docker`). Те же шаги вызывают [`.gitea/workflows/ci.yml`](.gitea/workflows/ci.yml) и `.github/workflows/ci.yml`. Если раннер Gitea не подключён, тот же набор запускается локально одной командой.
+
 ## Источники стороннего кода и материалов
 
 - Иконки интерфейса: открытая дизайн-система Plasma (Сбер), лицензия MIT.

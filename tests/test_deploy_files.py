@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -38,3 +39,27 @@ def test_deploy_readme_covers_operations():
     text = _read("deploy/README.md")
     for word in ("Откат", "Резервная копия", "journalctl", "Контейнер"):
         assert word in text
+
+
+def test_ci_script_is_executable_and_has_all_commands():
+    script = ROOT / "scripts" / "ci.sh"
+    assert os.access(script, os.X_OK)
+    text = script.read_text(encoding="utf-8")
+    for name in ("backend)", "frontend)", "docker)", "all)"):
+        assert name in text
+    assert "scripts/check_data.py" in text
+
+
+def test_gitea_workflow_uses_ci_script():
+    text = _read(".gitea/workflows/ci.yml")
+    for needle in ("scripts/ci.sh backend", "scripts/ci.sh frontend", "scripts/ci.sh docker"):
+        assert needle in text
+    github = _read(".github/workflows/ci.yml")
+    for needle in ("scripts/ci.sh backend", "scripts/ci.sh frontend", "scripts/ci.sh docker"):
+        assert needle in github
+
+
+def test_publish_script_keeps_gitea_workflows():
+    text = _read("scripts/publish_gitea.sh")
+    exclude = next(line for line in text.splitlines() if line.startswith("EXCLUDE="))
+    assert ".gitea" not in exclude
