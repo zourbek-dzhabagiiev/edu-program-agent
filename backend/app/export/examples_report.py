@@ -4,8 +4,10 @@ from __future__ import annotations
 import json
 from typing import Any, Dict, List
 
+from app.templates.registry import all_templates
+
 KIND = {"knowledge": "знание", "ability": "умение", "skill": "навык"}
-TEMPLATE = {"dpp_pk": "Повышение квалификации", "dop": "Общеразвивающая"}
+TEMPLATE = {t["id"]: t["title"] for t in all_templates()}
 
 
 def _n(x: Any) -> str:

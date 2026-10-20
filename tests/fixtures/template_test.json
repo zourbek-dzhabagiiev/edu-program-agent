@@ -25,17 +25,37 @@
     },
     {
       "number": "2",
+      "title": "Результаты",
+      "key": "outcomes"
+    },
+    {
+      "number": "3",
+      "title": "Объём",
+      "key": "volume"
+    },
+    {
+      "number": "4",
       "title": "Учебный план",
       "key": "plan"
     },
     {
-      "number": "3",
+      "number": "5",
+      "title": "Тематический план",
+      "key": "thematic"
+    },
+    {
+      "number": "6",
+      "title": "Аттестация",
+      "key": "attestation"
+    },
+    {
+      "number": "7",
       "title": "Кадры",
       "key": "staff"
     }
   ],
   "order": 50,
-  "kindHint": "general",
+  "kindHint": "custom",
   "hintReason": "По смыслу запроса это общеразвивающая программа.",
   "approvalBlock": false,
   "documentNote": ""

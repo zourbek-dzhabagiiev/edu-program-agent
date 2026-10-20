@@ -4,7 +4,6 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 
-TEMPLATES = ("dpp_pk", "dop")
 # Поля, которые можно спросить у методиста, в порядке важности.
 ASKABLE_FIELDS = ("template", "volume", "entryLevel", "attestation", "form", "audience")
 

@@ -74,7 +74,7 @@ def test_section_keys_match_writers():
     bad = {**all_templates()[0], "sections": [{"number": "1", "title": "Раздел", "key": "nonsense"}]}
     with pytest.raises(TemplateError, match="неизвестный ключ"):
         validate_template(bad, "bad.json")
-    ok = {**all_templates()[0], "sections": [{"number": "1", "title": "Раздел", "key": None}]}
+    ok = {**all_templates()[0], "sections": all_templates()[0]["sections"] + [{"number": "99", "title": "Раздел", "key": None}]}
     assert validate_template(ok, "ok.json")
 
 

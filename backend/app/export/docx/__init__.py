@@ -11,6 +11,7 @@ from docx.shared import Pt
 
 from app.metrics import build_metrics
 from app.models import Request, Skeleton
+from app.templates.registry import default_template_id
 from app.textsafe import xml_safe
 from app.validators.report import build_report
 
@@ -27,7 +28,7 @@ def build_docx(sk: Skeleton, req: Request, kit: Optional[Dict[str, Any]] = None,
     doc = Document()
     doc.styles["Normal"].font.name = "Times New Roman"
     doc.styles["Normal"].font.size = Pt(12)
-    ctx = DocContext(doc, sk, req, req.template or "dpp_pk", kit, lectures, report, references, metrics)
+    ctx = DocContext(doc, sk, req, req.template or default_template_id(), kit, lectures, report, references, metrics)
     write_title(ctx)
     missing = write_sections(ctx)
     write_appendices(ctx)

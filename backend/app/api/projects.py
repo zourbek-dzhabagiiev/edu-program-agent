@@ -32,6 +32,7 @@ from app.provenance import apply_methodist_edits
 from app.storage.files import atomic_write_text
 from app.textsafe import clean_text
 from app.storage.projects import CorruptFile, ProjectStore
+from app.templates.registry import default_template_id
 from app.validators import check_for_constraints, check_for_request, errors_of
 from app.validators.patch import validate_skeleton_payload
 from app.validators.report import build_report
@@ -464,7 +465,7 @@ class ProjectService(RegenerateMixin):
         if merged.get("volume") and not low <= req.volume <= high:
             raise ProjectError(422, f"Объём должен быть от {low} до {high} часов: так задано в требованиях к программам")
         if req.template is None:
-            req.template, req.template_reason = "dpp_pk", "Тип программы не указан, принят шаблон повышения квалификации."
+            req.template, req.template_reason = default_template_id(), "Тип программы не указан, принят шаблон повышения квалификации."
         self.store.write(pid, "request.json", {"text": p["requestText"], **req.to_dict()})
         self.store.write(pid, "assumptions.json", assumptions)
 
@@ -590,7 +591,7 @@ class ProjectService(RegenerateMixin):
         self.store.write(pid, "report.json", full)
 
         def change(p: Dict[str, Any]) -> None:
-            p["report"] = frontend_report(full, kit, sk, req.template or "dpp_pk")
+            p["report"] = frontend_report(full, kit, sk, req.template or default_template_id())
             p.update({"stage": "check", "running": False, "queued": False, "nextStage": None, "runningUntil": 0})
             self._milestone(p, "kitReadyAt")
             p["milestones"].pop("checkedAt", None)
@@ -715,7 +716,7 @@ class ProjectService(RegenerateMixin):
 
         def change(p: Dict[str, Any]) -> None:
             old = p.get("report") or {}
-            report = frontend_report(full, kit, sk, req.template or "dpp_pk")
+            report = frontend_report(full, kit, sk, req.template or default_template_id())
             report["sources"] = old.get("sources", report["sources"])  # решения методиста по источникам не теряются
             p["report"] = report
 

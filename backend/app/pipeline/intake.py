@@ -52,7 +52,8 @@ def select_template(text: str, kind_hint: Optional[str]) -> Tuple[Optional[str],
     """Шаблон выбирает код по признакам в запросе. Если признаки спорят или их нет, берётся подсказка модели; без неё шаблон не выбран."""
     found = matching_templates(text)
     if len(found) == 1:
-        return found[0]["id"], f"В запросе сказано: «{first_keyword(found[0], text)}»."
+        word = first_keyword(found[0], text)
+        return found[0]["id"], f"В запросе сказано: «{word}»." if word else "В запросе есть признаки этого шаблона."
     hinted = template_by_hint(kind_hint)
     if hinted:
         return hinted["id"], hinted.get("hintReason", "По смыслу запроса выбран этот шаблон.")

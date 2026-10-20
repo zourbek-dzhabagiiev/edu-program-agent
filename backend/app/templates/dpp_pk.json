@@ -134,6 +134,7 @@
     }
   ],
   "order": 0,
+  "default": true,
   "kindHint": "professional",
   "hintReason": "По смыслу запроса это программа профессиональной подготовки.",
   "approvalBlock": true,

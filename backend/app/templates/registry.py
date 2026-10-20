@@ -10,41 +10,129 @@ from typing import Any, Dict, List, Optional
 
 TEMPLATES_DIR = Path(__file__).parent
 REQUIRED = ("id", "title", "fullTitle", "documentKind", "sections", "selectionKeywords", "normativeBase",
-            "issuedDocument", "requiresProfStandards", "defaults")
+            "issuedDocument", "requiresProfStandards", "defaults", "documentNote", "approvalBlock")
+OPTIONAL = ("order", "kindHint", "hintReason", "normativePlacement", "default")
 SECTION_KEYS = frozenset({"goal", "audience", "form", "volume", "outcomes", "plan", "thematic", "attestation", "basis",
                           "document", "staff", "calendar", "methods", "literature"})
+MANDATORY_SECTIONS = ("goal", "outcomes", "plan", "thematic", "volume", "attestation")
+ID_RE = re.compile(r"^[a-z][a-z0-9_]{1,30}$")
+NUMBER_RE = re.compile(r"^\d+(\.\d+)*$")
 
 
 class TemplateError(ValueError):
     pass
 
 
+def _text(value: Any) -> bool:
+    return isinstance(value, str) and bool(value.strip())
+
+
+def template_problems(data: Dict[str, Any]) -> List[str]:
+    """Все нарушения схемы шаблона, по строке на каждое."""
+    from app.models.request import ASKABLE_FIELDS
+
+    out: List[str] = []
+    missing = [f for f in REQUIRED if f not in data]
+    if missing:
+        out.append(f"нет обязательных полей: {', '.join(missing)}")
+    known = set(REQUIRED) | set(OPTIONAL)
+    for name in data:
+        if name not in known:
+            out.append(f"неизвестное поле «{name}» (опечатка?), допустимы: {', '.join(sorted(known))}")
+    if "id" in data and not (isinstance(data["id"], str) and ID_RE.match(data["id"])):
+        out.append("id: строка из латинских букв, цифр и «_», начинается с буквы")
+    for f in ("title", "fullTitle", "documentKind", "issuedDocument"):
+        if f in data and not _text(data[f]):
+            out.append(f"{f}: нужна непустая строка")
+    if "documentNote" in data and not isinstance(data["documentNote"], str):
+        out.append("documentNote: нужна строка")
+    for f in ("approvalBlock", "requiresProfStandards"):
+        if f in data and not isinstance(data[f], bool):
+            out.append(f"{f}: нужно true или false")
+    if "default" in data and not isinstance(data["default"], bool):
+        out.append("default: нужно true или false")
+    if "order" in data and (not isinstance(data["order"], int) or isinstance(data["order"], bool)):
+        out.append("order: нужно целое число")
+    for f in ("kindHint", "hintReason"):
+        if f in data and not _text(data[f]):
+            out.append(f"{f}: нужна непустая строка")
+    kw = data.get("selectionKeywords")
+    if "selectionKeywords" in data:
+        if not isinstance(kw, list) or not kw or not all(_text(w) for w in kw):
+            out.append("selectionKeywords: нужен непустой список непустых строк")
+        elif any(w != w.lower() for w in kw):
+            out.append("selectionKeywords: слова пишутся в нижнем регистре")
+    if "normativeBase" in data:
+        out.extend(_normative_problems(data["normativeBase"]))
+    if data.get("normativePlacement", "section") not in ("section", "preamble"):
+        out.append("normativePlacement: должен быть section или preamble")
+    if "defaults" in data:
+        out.extend(_defaults_problems(data["defaults"], ASKABLE_FIELDS))
+    if "sections" in data:
+        out.extend(_section_problems(data["sections"], data.get("documentNote")))
+    return out
+
+
+def _normative_problems(base: Any) -> List[str]:
+    if not isinstance(base, list):
+        return ["normativeBase: нужен список актов"]
+    out: List[str] = []
+    for act in base:
+        if not isinstance(act, dict) or not act.get("title") or act.get("status") not in ("confirmed", "unconfirmed"):
+            out.append(f"normativeBase: у акта нужны title и status (confirmed или unconfirmed): {act}")
+        elif act["status"] == "confirmed" and not (act.get("source") and act.get("checkedAt")):
+            out.append(f"normativeBase: акт «{str(act['title'])[:50]}» подтверждён без ссылки на источник и даты сверки")
+    return out
+
+
+def _defaults_problems(defaults: Any, fields: Any) -> List[str]:
+    if not isinstance(defaults, dict):
+        return ["defaults: нужен объект"]
+    out = [f"defaults: нет значения для «{f}»" for f in fields if f not in defaults]
+    out += [f"defaults.{k}: нужна непустая строка" for k, v in defaults.items() if not _text(v)]
+    vol = defaults.get("volume")
+    if _text(vol) and not (vol.strip().isdigit() and 16 <= int(vol) <= 500):
+        out.append("defaults.volume: целое число часов строкой от 16 до 500")
+    return out
+
+
+def _section_problems(sections: Any, note: Any) -> List[str]:
+    if not isinstance(sections, list) or not sections:
+        return ["sections: нужен непустой список"]
+    out: List[str] = []
+    numbers: List[str] = []
+    keys: List[str] = []
+    for s in sections:
+        if not isinstance(s, dict) or "key" not in s or not _text(s.get("title")) or not _text(s.get("number")):
+            out.append(f"sections: у раздела нужны number, title и key (может быть null): {s}")
+            continue
+        if not NUMBER_RE.match(s["number"]):
+            out.append(f"sections: number «{s['number']}» не вида 1 или 1.2")
+        if s["key"] is not None and s["key"] not in SECTION_KEYS:
+            out.append(f"sections: неизвестный ключ раздела «{s['key']}» (допустимы: {', '.join(sorted(SECTION_KEYS))} или null)")
+        numbers.append(s["number"])
+        if s["key"] is not None:
+            keys.append(s["key"])
+    dup = sorted({n for n in numbers if numbers.count(n) > 1})
+    if dup:
+        out.append(f"sections: повторяются номера разделов: {', '.join(dup)}")
+    dup_keys = sorted({k for k in keys if keys.count(k) > 1})
+    if dup_keys:
+        out.append(f"sections: ключ раздела повторяется: {', '.join(dup_keys)}")
+    lost = [k for k in MANDATORY_SECTIONS if k not in keys]
+    if lost:
+        out.append(f"sections: нет обязательных разделов с ключами: {', '.join(lost)}")
+    if "document" in keys and not _text(note):
+        out.append("documentNote: нужен текст, потому что в шаблоне есть раздел «document»")
+    return out
+
+
 def validate_template(data: Any, source: str) -> Dict[str, Any]:
     if not isinstance(data, dict):
         raise TemplateError(f"Шаблон {source}: ожидался объект JSON")
-    missing = [f for f in REQUIRED if f not in data]
-    if missing:
-        raise TemplateError(f"Шаблон {source}: нет обязательных полей: {', '.join(missing)}")
-    sections = data["sections"]
-    if not isinstance(sections, list) or not sections:
-        raise TemplateError(f"Шаблон {source}: поле sections должно быть непустым списком")
-    numbers = []
-    for s in sections:
-        if not isinstance(s, dict) or not s.get("number") or not s.get("title") or "key" not in s:
-            raise TemplateError(f"Шаблон {source}: у раздела нужны number, title и key (может быть null): {s}")
-        if s["key"] is not None and s["key"] not in SECTION_KEYS:
-            raise TemplateError(f"Шаблон {source}: неизвестный ключ раздела «{s['key']}» (допустимы: {', '.join(sorted(SECTION_KEYS))} или null)")
-        numbers.append(s["number"])
-    dup = sorted({n for n in numbers if numbers.count(n) > 1})
-    if dup:
-        raise TemplateError(f"Шаблон {source}: повторяются номера разделов: {', '.join(dup)}")
-    for act in data["normativeBase"]:
-        if not isinstance(act, dict) or not act.get("title") or act.get("status") not in ("confirmed", "unconfirmed"):
-            raise TemplateError(f"Шаблон {source}: у акта нужны title и status (confirmed или unconfirmed): {act}")
-        if act["status"] == "confirmed" and not (act.get("source") and act.get("checkedAt")):
-            raise TemplateError(f"Шаблон {source}: акт «{act['title'][:50]}» подтверждён без ссылки на источник и даты сверки")
-    if data.get("normativePlacement", "section") not in ("section", "preamble"):
-        raise TemplateError(f"Шаблон {source}: normativePlacement должен быть section или preamble")
+    problems = template_problems(data)
+    if problems:
+        raise TemplateError("\n".join(f"Шаблон {source}: {p}" for p in problems))
     return data
 
 
@@ -62,6 +150,14 @@ def load_templates(directory: Optional[Path] = None) -> Dict[str, Dict[str, Any]
     out = dict(sorted(out.items(), key=lambda kv: (kv[1].get("order", 100), kv[0])))
     if not out:
         raise TemplateError("Не найдено ни одного шаблона программы")
+    defaults = [i for i, t in out.items() if t.get("default")]
+    if len(defaults) != 1:
+        raise TemplateError("Шаблон по умолчанию (поле default: true) должен быть ровно один, найдено: "
+                            + (", ".join(defaults) or "ни одного"))
+    hints = [t["kindHint"] for t in out.values() if t.get("kindHint")]
+    dup = sorted({h for h in hints if hints.count(h) > 1})
+    if dup:
+        raise TemplateError(f"Поле kindHint повторяется у разных шаблонов: {', '.join(dup)}")
     return out
 
 
@@ -74,10 +170,14 @@ def all_templates() -> List[Dict[str, Any]]:
     return list(_templates().values())
 
 
+def default_template_id() -> str:
+    return next(i for i, t in _templates().items() if t.get("default"))
+
+
 def get_template(template_id: Optional[str]) -> Dict[str, Any]:
-    """Неизвестный или пустой id даёт повышение квалификации, как и раньше."""
+    """Неизвестный или пустой id даёт шаблон по умолчанию."""
     t = _templates()
-    return t.get(template_id or "") or t["dpp_pk"]
+    return t.get(template_id or "") or t[default_template_id()]
 
 
 def matching_templates(text: str) -> List[Dict[str, Any]]:
@@ -88,7 +188,7 @@ def matching_templates(text: str) -> List[Dict[str, Any]]:
 
 def first_keyword(template: Dict[str, Any], text: str) -> str:
     low = text.lower()
-    return next(w for w in template["selectionKeywords"] if w in low)
+    return next((w for w in template["selectionKeywords"] if w in low), "")
 
 
 def template_by_hint(kind_hint: Optional[str]) -> Optional[Dict[str, Any]]:

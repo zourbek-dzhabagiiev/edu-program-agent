@@ -9,7 +9,7 @@ from app.models import Request, Skeleton
 from app.normative import CONFIRMED, normative_items
 from app.pipeline.extras import calendar_plan, requirement_status
 from app.pipeline.lectures import lecture_topics, lectures_coverage
-from app.templates.registry import get_template
+from app.templates.registry import default_template_id, get_template
 from app.templates.sections import section_status
 
 from .competency_map import build_competency_map
@@ -125,7 +125,7 @@ def build_report(run: Dict[str, Any], kit: Optional[Dict[str, Any]], lectures: O
                  reference_prints: Optional[List[List[str]]] = None) -> Dict[str, Any]:
     sk = Skeleton.from_dict(run["skeleton"])
     req = Request.from_dict(run["request"])
-    template = req.template or "dpp_pk"
+    template = req.template or default_template_id()
 
     checks = check_for_request(sk, req)
     errors = [i for i in checks.issues if i.severity == "error"]

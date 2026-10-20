@@ -20,6 +20,7 @@ from pydantic import BaseModel
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.requests import Request as HttpRequest
 
+from app.selfcheck import check_static_data
 from app.config import ROOT, env_file_warning, get_settings
 from app.ingest import MAX_FILES, Reference, ReferenceRejected, UnsupportedReference, extract_text, from_text
 from app.llm.catalog import ensure_allowed_base_url, gateway_settings
@@ -138,6 +139,7 @@ def create_app(
     @asynccontextmanager
     async def lifespan(_: FastAPI):
         install_thread_hook()
+        check_static_data()
         if client_factory is None:
             # Боевой режим: служба не стартует без шлюза Cloud.ru (импорт модуля в тестах это не затрагивает)
             ensure_allowed_base_url(gateway_settings()[0])
