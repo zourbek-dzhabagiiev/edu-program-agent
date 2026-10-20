@@ -36,8 +36,8 @@ def build_docx(sk: Skeleton, req: Request, kit: Optional[Dict[str, Any]] = None,
 
 
 def build_from_run(run: Dict[str, Any], kit: Optional[Dict[str, Any]] = None, lectures: Optional[List[Dict[str, Any]]] = None,
-                   reference_texts: Optional[List[str]] = None, project: Optional[Dict[str, Any]] = None,
+                   reference_prints: Optional[List[List[str]]] = None, project: Optional[Dict[str, Any]] = None,
                    usage: Optional[Dict[str, Any]] = None) -> bytes:
-    report = build_report(run, kit, lectures, reference_texts)
+    report = build_report(run, kit, lectures, reference_prints)
     metrics = build_metrics(project, report, kit, usage)
     return build_docx(Skeleton.from_dict(run["skeleton"]), Request.from_dict(run["request"]), kit, lectures, report, run.get("references"), metrics)

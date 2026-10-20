@@ -63,6 +63,8 @@ sudo journalctl -u hackathon -f
 
 Состояние лежит в файлах: проекты в `data/projects`, дневной расход в `data/llm_budget.json`.
 
+Копия содержит проекты и отпечатки материалов, текстов файлов методиста в ней нет (см. `SECURITY.md`).
+
 ```
 mkdir -p ~/backup
 tar czf ~/backup/data-$(date +%F).tgz data/projects data/llm_budget.json

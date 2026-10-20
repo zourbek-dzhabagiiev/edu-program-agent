@@ -49,6 +49,7 @@ def atomic_write_text(path: Path, text: str) -> None:
             f.write(text)
             f.flush()
             os.fsync(f.fileno())
+        os.chmod(tmp_name, 0o600)
         os.replace(tmp_name, path)
     except BaseException:
         try:

@@ -1,4 +1,4 @@
-from app.validators.originality import check_originality, collect_items, shingles
+from app.validators.originality import check_originality, collect_items, fingerprint, shingles
 from app.validators.report import build_report
 
 from test_report import run_data
@@ -87,3 +87,14 @@ def test_report_has_originality_item_when_references_present():
 def test_report_without_references_has_no_originality_item():
     run, _, _ = run_data()
     assert 9 not in {i["number"] for i in build_report(run, None)["checklist"]}
+
+
+def test_fingerprint_gives_same_result_as_text():
+    own = " ".join(f"слово{i}" for i in range(20))
+    items = [("Цель", REF), ("Тема", own + " " + " ".join(REF.split()[:14])), ("Задание", own)]
+    by_text, by_print = check_originality(items, [REF]), check_originality(items, [fingerprint(REF)])
+    assert [(r["status"], r["share"], r["fragments"]) for r in by_text["items"]] == \
+           [(r["status"], r["share"], r["fragments"]) for r in by_print["items"]]
+    assert by_text["fragments"] == by_print["fragments"] and by_text["status"] == by_print["status"]
+    fp = fingerprint(REF)
+    assert fp == sorted(set(fp)) and all(len(h) == 16 for h in fp) and not any(w in " ".join(fp) for w in REF.split()[:5])

@@ -1,14 +1,17 @@
 """Проверка дословного копирования: сравнение текстов комплекта с материалами методиста (референсами проекта).
-Тексты приводятся к списку слов, сравниваются шинглы по 8 слов. Модель не участвует."""
+Тексты приводятся к списку слов, сравниваются шинглы по 8 слов. Модель не участвует.
+Материал методиста хранится не текстом, а отпечатком: хэши его шинглов (восстановить текст по ним нельзя)."""
 from __future__ import annotations
 
+import hashlib
 import re
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
 
 from app.config import get_settings
 from app.models import Skeleton
 
 SHINGLE = 8
+FINGERPRINT_VERSION = 1
 MIN_FRAGMENT_WORDS = 12
 MAX_FRAGMENTS = 3
 WORD = re.compile(r"[a-zа-яё0-9]+", re.IGNORECASE)
@@ -77,13 +80,23 @@ def shingles(text: str, n: int = SHINGLE) -> set:
     return {g for g in _grams(text, n)[1] if g is not None}
 
 
+def _hash(gram: tuple) -> str:
+    return hashlib.blake2b(" ".join(gram).encode("utf-8"), digest_size=8).hexdigest()
+
+
+def fingerprint(text: str) -> List[str]:
+    """Отпечаток материала: отсортированные хэши его шинглов без повторов."""
+    return sorted({_hash(g) for g in shingles(text)})
+
+
 def _fragments(text: str, toks: List[Tuple[str, int, int]], grams: List[Optional[tuple]], ref: set) -> List[str]:
+    hashes = [_hash(g) if g is not None else None for g in grams]
     out: List[str] = []
     i = 0
     while i < len(grams):
-        if grams[i] is not None and grams[i] in ref:
+        if hashes[i] is not None and hashes[i] in ref:
             j = i
-            while j + 1 < len(grams) and grams[j + 1] is not None and grams[j + 1] in ref:
+            while j + 1 < len(grams) and hashes[j + 1] is not None and hashes[j + 1] in ref:
                 j += 1
             first, last = i, j + SHINGLE - 1
             if last - first + 1 >= MIN_FRAGMENT_WORDS:
@@ -94,20 +107,21 @@ def _fragments(text: str, toks: List[Tuple[str, int, int]], grams: List[Optional
     return out
 
 
-def check_originality(items: List[Tuple[str, str]], references: List[str]) -> Dict[str, Any]:
+def check_originality(items: List[Tuple[str, str]], references: Sequence[Union[str, List[str]]]) -> Dict[str, Any]:
+    """references: тексты материалов или готовые отпечатки (fingerprint)."""
     warn, error = _thresholds()
-    refs = [r for r in references if r and r.strip()]
+    refs = [r for r in references if r and (not isinstance(r, str) or r.strip())]
     if not refs:
         return {"status": "ok", "checked": False, "message": "Материалов методиста нет, сравнивать не с чем.",
                 "items": [], "warnings": 0, "errors": 0, "fragments": []}
     ref_set: set = set()
     for r in refs:
-        ref_set |= shingles(r)
+        ref_set.update(fingerprint(r) if isinstance(r, str) else r)
     rows: List[Dict[str, Any]] = []
     for item_id, text in items:
         toks, grams = _grams(text)
         valid = [g for g in grams if g is not None]
-        hit = sum(1 for g in valid if g in ref_set)
+        hit = sum(1 for g in valid if _hash(g) in ref_set)
         share = hit / len(valid) if valid else 0.0
         status = "error" if share >= error else ("warn" if share >= warn else "ok")
         rows.append({"id": item_id, "share": round(share, 3), "status": status,

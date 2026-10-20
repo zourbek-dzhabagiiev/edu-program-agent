@@ -82,6 +82,9 @@ class Settings:
     baseline_weeks_min: int = 2
     baseline_weeks_max: int = 8
     work_hours_per_week: int = 40
+    reference_text_ttl_hours: int = 24
+    data_retention_days: int = 0
+    llm_cache_ttl_hours: int = 24
 
     @property
     def review_uses_reasoning(self) -> bool:
@@ -120,4 +123,7 @@ def get_settings() -> Settings:
         baseline_weeks_min=max(1, int(os.environ.get("BASELINE_WEEKS_MIN", "2"))),
         baseline_weeks_max=max(1, int(os.environ.get("BASELINE_WEEKS_MAX", "8"))),
         work_hours_per_week=max(1, int(os.environ.get("WORK_HOURS_PER_WEEK", "40"))),
+        reference_text_ttl_hours=max(1, int(os.environ.get("REFERENCE_TEXT_TTL_HOURS", "24"))),
+        data_retention_days=max(0, int(os.environ.get("DATA_RETENTION_DAYS", "0"))),
+        llm_cache_ttl_hours=max(1, int(os.environ.get("LLM_CACHE_TTL_HOURS", "24"))),
     )

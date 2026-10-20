@@ -3,7 +3,9 @@
 Состояние лежит в data/projects/{id}/project.json; request.json и run.json совместимы с /run, выгрузки и отчёт работают одинаково."""
 from __future__ import annotations
 
+import logging
 import re
+import shutil
 import threading
 import time
 from contextlib import contextmanager
@@ -32,11 +34,13 @@ from app.validators import check_for_constraints, check_for_request, errors_of
 from app.validators.patch import validate_skeleton_payload
 from app.validators.report import build_report
 
+log = logging.getLogger("uvicorn.error")
 ID_RE = re.compile(r"[0-9a-f]{8}")
 MODULE_RE = re.compile(r"[A-Za-z0-9_-]{1,40}")
 DECISIONS = ("verified", "keep", "exclude")
 WATCHDOG_PERIOD_S = 15
 WATCHDOG_GRACE_S = 60
+PURGE_EVERY = 3600 // WATCHDOG_PERIOD_S
 
 
 class ProjectError(Exception):
@@ -102,12 +106,71 @@ class ProjectService(RegenerateMixin):
             threading.Thread(target=self._watchdog, daemon=True).start()
 
     def _watchdog(self) -> None:
+        passes = 0
         while True:
             time.sleep(WATCHDOG_PERIOD_S)
+            passes += 1
             try:
                 self.sweep()
             except Exception:  # noqa: BLE001  сторож не должен падать
                 pass
+            if passes % PURGE_EVERY == 0:
+                try:
+                    self.purge_expired()
+                except Exception:  # noqa: BLE001
+                    log.exception("Очистка по сроку хранения не выполнена")
+
+    def _busy(self, pid: str) -> bool:
+        with self._guard:
+            return any(k == pid or k.startswith((pid + ":", pid + "#")) for k in self._active)
+
+    def purge_expired(self, now: Optional[float] = None) -> Dict[str, int]:
+        """Удаляет то, у чего вышел срок хранения: тексты материалов, проекты (если срок задан), кэш ответов."""
+        st = get_settings()
+        now = time.time() if now is None else now
+        counts = {"texts": 0, "projects": 0, "cache": 0}
+        root = self.store.root
+        if root.is_dir():
+            text_limit = now - st.reference_text_ttl_hours * 3600
+            for txt in root.glob("*/references/*.txt"):
+                if txt.stat().st_mtime < text_limit:
+                    txt.unlink(missing_ok=True)
+                    counts["texts"] += 1
+            if st.data_retention_days > 0:
+                project_limit = now - st.data_retention_days * 86400
+                for d in root.iterdir():
+                    if not d.is_dir() or not ID_RE.fullmatch(d.name) or self._busy(d.name):
+                        continue
+                    newest = max((f.stat().st_mtime for f in d.rglob("*") if f.is_file()), default=d.stat().st_mtime)
+                    if newest < project_limit:
+                        with self._lock(d.name):
+                            shutil.rmtree(d, ignore_errors=True)
+                        with self._guard:
+                            self._locks.pop(d.name, None)
+                        counts["projects"] += 1
+        cache = root.parent / "llm_cache"
+        if cache.is_dir():
+            cache_limit = now - st.llm_cache_ttl_hours * 3600
+            for f in cache.glob("*.json"):
+                if f.stat().st_mtime < cache_limit:
+                    f.unlink(missing_ok=True)
+                    counts["cache"] += 1
+        if any(counts.values()):
+            log.info("Удалено по сроку хранения: тексты материалов %d, проекты %d, кэш %d",
+                     counts["texts"], counts["projects"], counts["cache"])
+        return counts
+
+    def delete(self, pid: str) -> None:
+        if not ID_RE.fullmatch(pid) or not (self.store.root / pid).is_dir():
+            raise ProjectError(404, "Проект не найден")
+        p = self.store.read(pid, "project.json") or {}
+        lectures_running = any(st.get("status") == "running" for st in (p.get("lectures") or {}).values())
+        if p.get("running") or (p.get("regen") or {}).get("status") == "running" or lectures_running or self._busy(pid):
+            raise ProjectError(409, "Сейчас идёт работа над программой, дождитесь окончания")
+        with self._lock(pid):
+            shutil.rmtree(self.store.root / pid)
+        with self._guard:
+            self._locks.pop(pid, None)
 
     def sweep(self) -> None:
         """Переводит в «ошибку» шаги, у которых срок вышел больше минуты назад: поток мог зависнуть внутри вызова модели."""
@@ -278,13 +341,14 @@ class ProjectService(RegenerateMixin):
     # --- шаги -----------------------------------------------------------------------------------
 
     def _save_references(self, pid: str, refs: List[Reference]) -> List[Dict[str, Any]]:
-        """Исходные файлы не хранятся: только извлечённый текст references/<n>.txt и описание references.json."""
+        """Исходные файлы не хранятся. Извлечённый текст references/<n>.txt живёт до конца приёма запроса,
+        для проверки копирования остаётся отпечаток references/<n>.fp.json."""
         meta = references_meta(refs)
-        folder = self.store.dir(pid) / "references"
         if refs:
-            folder.mkdir(exist_ok=True)
-        for n, r in enumerate(refs, 1):
-            atomic_write_text(folder / f"{n}.txt", r.text)
+            folder = self.store.references_dir(pid)
+            for n, r in enumerate(refs, 1):
+                atomic_write_text(folder / f"{n}.txt", r.text)
+            self.store.write_reference_prints(pid, [r.text for r in refs])
         self.store.write(pid, "references.json", meta)
         return meta
 
@@ -335,6 +399,10 @@ class ProjectService(RegenerateMixin):
             self._record_step(p, "intake", "Приём запроса", client, started)
 
         self._update(pid, change)
+        if refs:
+            self.store.delete_reference_texts(pid)
+            meta = self.store.read(pid, "references.json") or []
+            self.store.write(pid, "references.json", [{**m, "textStored": False} for m in meta])
 
     def submit_answers(self, pid: str, params: Dict[str, Any], answers: Dict[str, str], skip: bool) -> Dict[str, Any]:
         p = self.get(pid)
@@ -478,7 +546,7 @@ class ProjectService(RegenerateMixin):
             self._run_lectures(pid, sk, req, first)
         self._add_extras(pid, sk, req, kit, deadline)
         run = self.store.read(pid, "run.json") or {}
-        full = build_report(run, kit, self.store.read_lectures(pid), self.store.read_reference_texts(pid))
+        full = build_report(run, kit, self.store.read_lectures(pid), self.store.read_reference_prints(pid))
         self.store.write(pid, "report.json", full)
 
         def change(p: Dict[str, Any]) -> None:
@@ -602,7 +670,7 @@ class ProjectService(RegenerateMixin):
         run = self.store.read(pid, "run.json")
         if kit is None or run is None:
             return
-        full = build_report(run, kit, self.store.read_lectures(pid), self.store.read_reference_texts(pid))
+        full = build_report(run, kit, self.store.read_lectures(pid), self.store.read_reference_prints(pid))
         self.store.write(pid, "report.json", full)
 
         def change(p: Dict[str, Any]) -> None:

@@ -3,7 +3,7 @@ import { api } from '../api';
 import { EXAMPLES } from '../domain/examples';
 import type { Project } from '../domain/types';
 import { projectBadge, projectSubtitle } from '../domain/status';
-import { Badge, Button } from '../ui/kit';
+import { Badge, Button, Dialog } from '../ui/kit';
 import { Icon } from '../ui/Icon';
 import type { IconName } from '../ui/Icon';
 import { go } from '../hooks/useRoute';
@@ -22,13 +22,13 @@ const EXTENSIONS = ['.docx', '.pdf', '.txt', '.md'];
 
 const size = (bytes: number) => (bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} КБ` : `${(bytes / 1024 / 1024).toFixed(1)} МБ`);
 
-export function ProjectList({ projects }: { projects: Project[] }) {
+export function ProjectList({ projects, onDelete }: { projects: Project[]; onDelete?: (p: Project) => void }) {
   return (
     <ul className="plist">
       {projects.map((p) => {
         const b = projectBadge(p);
         return (
-          <li key={p.id}>
+          <li key={p.id} className={onDelete ? 'plist__row' : undefined}>
             <a className="plist__item" href={`#/p/${p.id}`}>
               <span className="plist__text">
                 <span className="t-strong">{p.title}</span>
@@ -38,6 +38,11 @@ export function ProjectList({ projects }: { projects: Project[] }) {
                 {b.label}
               </Badge>
             </a>
+            {onDelete && (
+              <button type="button" className="plist__delete" aria-label={`Удалить «${p.title}»`} onClick={() => onDelete(p)}>
+                <Icon name="TrashOutline" />
+              </button>
+            )}
           </li>
         );
       })}
@@ -227,8 +232,20 @@ export function Loading() {
 
 export function Projects() {
   const [projects, setProjects] = useState<Project[] | null>(null);
+  const [removing, setRemoving] = useState<Project | null>(null);
+  const [failure, setFailure] = useState('');
   const load = () => void api.listProjects().then(setProjects);
   useEffect(load, []);
+  const remove = async (p: Project) => {
+    setRemoving(null);
+    setFailure('');
+    try {
+      await api.deleteProject(p.id);
+    } catch (e) {
+      setFailure(e instanceof Error ? e.message : 'Программу не удалось удалить.');
+    }
+    load();
+  };
   return (
     <PageShell>
       <main className="home">
@@ -239,8 +256,13 @@ export function Projects() {
               Новая программа
             </Button>
           </div>
+          {failure && (
+            <p className="t-caption err-text" role="alert">
+              {failure}
+            </p>
+          )}
           {projects && projects.length > 0 ? (
-            <ProjectList projects={projects} />
+            <ProjectList projects={projects} onDelete={setRemoving} />
           ) : (
             projects ? (
             <p className="t-secondary">Программ пока нет.</p>
@@ -250,6 +272,23 @@ export function Projects() {
           )}
         </div>
       </main>
+      <Dialog
+        open={removing !== null}
+        title="Удалить программу?"
+        onClose={() => setRemoving(null)}
+        actions={
+          <>
+            <Button variant="primary" onClick={() => removing && void remove(removing)}>
+              Удалить
+            </Button>
+            <Button onClick={() => setRemoving(null)}>Отмена</Button>
+          </>
+        }
+      >
+        <p>
+          Удалятся каркас, комплект, отчёт и история правок программы «{removing?.title}». Восстановить нельзя.
+        </p>
+      </Dialog>
     </PageShell>
   );
 }

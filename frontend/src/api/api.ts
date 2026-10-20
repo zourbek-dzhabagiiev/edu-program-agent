@@ -6,6 +6,8 @@ export type ExportFormat = 'docx' | 'pptx' | 'gift' | 'moodle-xml' | 'csv' | 'js
 export interface Api {
   listProjects(): Promise<Project[]>;
   getProject(id: string): Promise<Project>;
+  /** Удалить программу целиком: каркас, комплект, отчёт и историю правок. */
+  deleteProject(id: string): Promise<void>;
   createProject(input: { text: string; files: File[] }): Promise<Project>;
   submitAnswers(
     id: string,

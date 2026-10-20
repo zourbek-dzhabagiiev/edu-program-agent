@@ -142,6 +142,8 @@ def create_app(
             warning = env_file_warning(ROOT / ".env")
             if warning:
                 print(f"[config] {warning}", file=sys.stderr)
+        if data_dir.is_dir() and data_dir.stat().st_mode & 0o077:
+            log.warning("Папка данных доступна другим пользователям: выполните chmod 700 %s", data_dir)
         yield
 
     app = FastAPI(title="Агент образовательных программ", lifespan=lifespan)
@@ -262,6 +264,11 @@ def create_app(
     def get_project(project_id: str):
         return service.get(project_id)
 
+    @app.delete("/projects/{project_id}", status_code=204, dependencies=[Depends(owned)])
+    def delete_project(project_id: str):
+        service.delete(project_id)
+        return Response(status_code=204)
+
     @app.post("/projects/{project_id}/answers", dependencies=[Depends(owned)])
     def submit_answers(project_id: str, body: AnswersBody):
         return service.submit_answers(project_id, body.params, body.answers, body.skip)
@@ -353,7 +360,7 @@ def create_app(
         if result["skeleton"]:
             store.write(project_id, "skeleton.json", result["skeleton"])
         store.write(project_id, "run.json", result)
-        store.write_reference_texts(project_id, [r.text for r in refs])
+        store.write_reference_prints(project_id, [r.text for r in refs])
         if body.assessment and result["skeleton"]:
             try:
                 result["assessment"] = run_assessment(project_id, result, client)
@@ -369,7 +376,7 @@ def create_app(
             if timed_out:
                 return fail(504, "step_timeout", client.deadline.message(), partial=result)
         kit = result.get("assessment") if (result.get("assessment") or {}).get("modules") is not None else None
-        report = (build_report(result, kit, store.read_lectures(project_id), store.read_reference_texts(project_id))
+        report = (build_report(result, kit, store.read_lectures(project_id), store.read_reference_prints(project_id))
                   if result["skeleton"] else None)
         result["metrics"] = build_metrics(None, report, kit, {**client.usage.summary(), "seconds": time.time() - started})
         return result
@@ -390,7 +397,7 @@ def create_app(
         kit_path = store.root / project_id / "assessment.json"
         kit = json.loads(kit_path.read_text(encoding="utf-8")) if kit_path.is_file() else None
         return Response(
-            content=build_from_run(run_data, kit, store.read_lectures(project_id), store.read_reference_texts(project_id), *spending(project_id)),
+            content=build_from_run(run_data, kit, store.read_lectures(project_id), store.read_reference_prints(project_id), *spending(project_id)),
             media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
             headers={"Content-Disposition": f'attachment; filename="program-{project_id}.docx"'},
         )
@@ -405,7 +412,7 @@ def create_app(
             raise HTTPException(status_code=409, detail="В проекте нет каркаса")
         kit_path = folder / "assessment.json"
         kit = json.loads(kit_path.read_text(encoding="utf-8")) if kit_path.is_file() else None
-        return build_report(run_data, kit, store.read_lectures(project_id), store.read_reference_texts(project_id))
+        return build_report(run_data, kit, store.read_lectures(project_id), store.read_reference_prints(project_id))
 
     @app.get("/projects/{project_id}/metrics", dependencies=[Depends(owned)])
     def metrics(project_id: str):
@@ -415,7 +422,7 @@ def create_app(
         run_data = json.loads((folder / "run.json").read_text(encoding="utf-8"))
         kit_path = folder / "assessment.json"
         kit = json.loads(kit_path.read_text(encoding="utf-8")) if kit_path.is_file() else None
-        report = (build_report(run_data, kit, store.read_lectures(project_id), store.read_reference_texts(project_id))
+        report = (build_report(run_data, kit, store.read_lectures(project_id), store.read_reference_prints(project_id))
                   if run_data.get("skeleton") else None)
         project, usage = spending(project_id)
         return build_metrics(project, report, kit, usage)
@@ -458,7 +465,7 @@ def create_app(
             raise HTTPException(status_code=409, detail="В проекте нет каркаса")
         kit_path = folder / "assessment.json"
         kit = json.loads(kit_path.read_text(encoding="utf-8")) if kit_path.is_file() else None
-        data = build_archive(run_data, kit, store.read_lectures(project_id), store.read_reference_texts(project_id), *spending(project_id))
+        data = build_archive(run_data, kit, store.read_lectures(project_id), store.read_reference_prints(project_id), *spending(project_id))
         return Response(content=data, media_type="application/zip",
                         headers={"Content-Disposition": f'attachment; filename="program-{project_id}.zip"'})
 
@@ -475,7 +482,7 @@ def create_app(
             cmap = (build_competency_map(Skeleton.from_dict(run_data["skeleton"]), kit, lectures,
                                          (run_data.get("request") or {}).get("profstandardCandidates"))
                     if run_data.get("skeleton") else None)
-            report = (build_report(run_data, kit, lectures, store.read_reference_texts(project_id))
+            report = (build_report(run_data, kit, lectures, store.read_reference_prints(project_id))
                       if run_data.get("skeleton") else None)
             project, usage = spending(project_id)
             return JSONResponse({"run": run_data, "assessment": kit, "lectures": lectures, "competencyMap": cmap,

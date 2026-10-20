@@ -127,7 +127,7 @@ def make_client(tmp_path, *responses):
     return TestClient(app), backend
 
 
-def test_post_projects_multipart_stores_text_but_not_the_file(tmp_path):
+def test_post_projects_multipart_keeps_prints_not_the_file(tmp_path):
     c, backend = make_client(tmp_path, intake_reply(volume=16, fromReference=["volume"]))
     files = [("files", ("образец.docx", make_docx(WRONG), "application/octet-stream"))]
     p = c.post("/projects", data={"text": "Нужна программа по Python"}, files=files).json()
@@ -135,7 +135,7 @@ def test_post_projects_multipart_stores_text_but_not_the_file(tmp_path):
     assert p["references"][0]["mismatches"] and "text" not in p["references"][0]
     assert p["paramSources"] == {"volume": "образец.docx"}
     folder = tmp_path / "projects" / p["id"]
-    assert (folder / "references" / "1.txt").read_text(encoding="utf-8").startswith("Образец программы")
+    assert not (folder / "references" / "1.txt").exists() and (folder / "references" / "1.fp.json").is_file()
     assert json.loads((folder / "references.json").read_text(encoding="utf-8"))[0]["name"] == "образец.docx"
     assert not list(folder.rglob("*.docx"))
     assert "Материалы методиста" in backend.calls[0]["messages"][1]["content"]

@@ -14,7 +14,7 @@ OWNER_COOKIE = "owner"
 OWNER_MAX_AGE = 30 * 24 * 3600
 OWNER_RE = re.compile(r"[0-9a-f]{32}")
 OWNER_FILE = "owner.json"
-MUTATING = {"POST", "PATCH", "PUT"}
+MUTATING = {"POST", "PATCH", "PUT", "DELETE"}
 
 
 def new_owner() -> str:

@@ -22,11 +22,11 @@ def _json_bytes(data: Any) -> bytes:
 
 
 def build_archive(run: Dict[str, Any], kit: Optional[Dict[str, Any]], lectures: List[Dict[str, Any]],
-                  reference_texts: List[str], project: Optional[Dict[str, Any]] = None,
+                  reference_prints: List[List[str]], project: Optional[Dict[str, Any]] = None,
                   usage: Optional[Dict[str, Any]] = None) -> bytes:
     sk = Skeleton.from_dict(run["skeleton"])
     req = Request.from_dict(run["request"])
-    report = build_report(run, kit, lectures, reference_texts)
+    report = build_report(run, kit, lectures, reference_prints)
     metrics = build_metrics(project, report, kit, usage)
     titles = {m.id: m.title for m in sk.modules}
 

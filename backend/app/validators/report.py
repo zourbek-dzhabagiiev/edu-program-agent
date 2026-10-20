@@ -66,8 +66,8 @@ def _references_item(meta: List[Dict[str, Any]]) -> Dict[str, Any]:
 
 
 def _originality_item(sk: Skeleton, kit: Optional[Dict[str, Any]], lectures: Optional[List[Dict[str, Any]]],
-                      reference_texts: List[str]) -> Dict[str, Any]:
-    res = check_originality(collect_items(sk, kit, lectures), reference_texts)
+                      reference_prints: List[List[str]]) -> Dict[str, Any]:
+    res = check_originality(collect_items(sk, kit, lectures), reference_prints)
     flagged = [{"id": r["id"], "share": r["share"], "status": r["status"], "fragments": r["fragments"]}
                for r in res["items"] if r["status"] != "ok"]
     details = {"checked": res["checked"], "errors": res["errors"], "warnings": res["warnings"], "flagged": flagged,
@@ -122,7 +122,7 @@ def _to_confirm(kit: Optional[Dict[str, Any]], refs: List[Dict[str, Any]], has_l
 
 
 def build_report(run: Dict[str, Any], kit: Optional[Dict[str, Any]], lectures: Optional[List[Dict[str, Any]]] = None,
-                 reference_texts: Optional[List[str]] = None) -> Dict[str, Any]:
+                 reference_prints: Optional[List[List[str]]] = None) -> Dict[str, Any]:
     sk = Skeleton.from_dict(run["skeleton"])
     req = Request.from_dict(run["request"])
     template = req.template or "dpp_pk"
@@ -240,7 +240,7 @@ def build_report(run: Dict[str, Any], kit: Optional[Dict[str, Any]], lectures: O
     checklist = [hours_item, sections_item, outcomes_item, sources_item, requisites_item, export_item, _lectures_item(sk, lectures)]
     if run.get("references"):
         checklist.append(_references_item(run["references"]))
-        checklist.append(_originality_item(sk, kit, lectures, reference_texts or []))
+        checklist.append(_originality_item(sk, kit, lectures, reference_prints or []))
     worst = max(checklist, key=lambda i: STATUS_ORDER[i["status"]])["status"]
     return {
         "verdict": worst,

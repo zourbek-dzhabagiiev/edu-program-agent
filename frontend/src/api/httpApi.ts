@@ -47,6 +47,9 @@ export const httpApi: Api = {
 
   listProjects: () => json<Project[]>('GET', '/projects'),
   getProject: (id) => json<Project>('GET', `/projects/${enc(id)}`),
+  deleteProject: async (id) => {
+    await request('DELETE', `/projects/${enc(id)}`);
+  },
   createProject: ({ text, files }) => {
     const form = new FormData();
     form.append('text', text);

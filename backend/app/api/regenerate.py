@@ -73,7 +73,7 @@ class RegenerateMixin:
 
     def _history_dir(self, pid: str):
         d = self.store.dir(pid) / "history"
-        d.mkdir(exist_ok=True)
+        d.mkdir(mode=0o700, exist_ok=True)
         return d
 
     def _save_history(self, pid: str, kind: str, tid: str, part: Dict[str, Any]) -> int:

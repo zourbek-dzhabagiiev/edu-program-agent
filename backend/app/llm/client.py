@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Dict, List, Optional
@@ -86,14 +87,19 @@ class LLMClient:
     def _cache_read(self, key: str) -> Optional[str]:
         if not self.cache_dir:
             return None
+        path = self.cache_dir / f"{key}.json"
         try:
-            return json.loads((self.cache_dir / f"{key}.json").read_text(encoding="utf-8"))["text"]
+            if path.stat().st_mtime < time.time() - get_settings().llm_cache_ttl_hours * 3600:
+                path.unlink(missing_ok=True)
+                return None
+            return json.loads(path.read_text(encoding="utf-8"))["text"]
         except (FileNotFoundError, ValueError, KeyError):
             return None
 
     def _cache_write(self, key: str, text: str) -> None:
         if not self.cache_dir:
             return
+        self.cache_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
         atomic_write_text(self.cache_dir / f"{key}.json", json.dumps({"text": text}, ensure_ascii=False))
 
 
