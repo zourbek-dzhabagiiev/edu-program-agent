@@ -422,6 +422,8 @@ export interface Project {
   references: ReferenceInfo[];
   /** Поле параметров -> имена файлов, из которых агент его взял. */
   paramSources?: Record<string, string>;
+  /** Что агент поправил при разборе запроса, например объём из текста. */
+  paramNotes?: string[];
   template: TemplateId | null;
   templateReason: string;
   params: Params;

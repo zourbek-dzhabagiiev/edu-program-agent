@@ -408,7 +408,7 @@ class ProjectService(RegenerateMixin):
             self.store.write(pid, OWNER_FILE, {"owner": owner})
         meta = self._save_references(pid, references)
         p = {"id": pid, "title": text[:60], "createdAt": int(time.time() * 1000), "scenario": "",
-             "requestText": text, "references": meta, "paramSources": {}, "template": None, "templateReason": "",
+             "requestText": text, "references": meta, "paramSources": {}, "paramNotes": [], "template": None, "templateReason": "",
              "params": {"volume": 0, "form": "", "attestation": "", "audience": "", "entryLevel": ""},
              "constraints": {}, "questions": [], "answers": {}, "clarifySkipped": False, "skeleton": None,
              "knownIssues": [], "stage": "request", "running": False, "runningUntil": 0, "nextStage": None,
@@ -430,7 +430,7 @@ class ProjectService(RegenerateMixin):
         def change(p: Dict[str, Any]) -> None:
             names = ", ".join(r.name for r in refs)
             p.update({"paramSources": {f: names for f in req.param_sources}, "title": _title(req, text), "template": req.template, "templateReason": req.template_reason,
-                      "params": _params(req), "constraints": _constraints(req),
+                      "params": _params(req), "constraints": _constraints(req), "paramNotes": req.parse_notes,
                       "questions": build_questions(req), "stage": "clarify", "running": False,
                       "nextStage": None, "runningUntil": 0})
             self._record_step(p, "intake", "Приём запроса", client, started)

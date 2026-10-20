@@ -28,6 +28,7 @@ class Request:
     template_reason: str = ""
     param_sources: Dict[str, str] = field(default_factory=dict)  # поле -> "reference", если взято из файла методиста
     reference_topics: List[str] = field(default_factory=list)  # заголовки тем из референсов, только ориентир
+    parse_notes: List[str] = field(default_factory=list)  # что код поправил при разборе запроса
     profstandard_candidates: List[Dict[str, Any]] = field(default_factory=list)  # стандарты с функциями, из которых выбирает модель
 
     @property
@@ -67,6 +68,7 @@ class Request:
             template_reason=d.get("templateReason", ""),
             param_sources=dict(d.get("paramSources", {})),
             reference_topics=list(d.get("referenceTopics", [])),
+            parse_notes=list(d.get("parseNotes", [])),
             profstandard_candidates=list(d.get("profstandardCandidates", [])),
         )
 
@@ -90,5 +92,6 @@ class Request:
             "templateReason": self.template_reason,
             "paramSources": self.param_sources,
             "referenceTopics": self.reference_topics,
+            "parseNotes": self.parse_notes,
             "profstandardCandidates": self.profstandard_candidates,
         }

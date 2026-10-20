@@ -88,6 +88,38 @@ def _weeks_in_text(text: str) -> bool:
     return bool(_WEEKS_NAMED.search(text.lower().replace("ё", "е")))
 
 
+_HOURS = re.compile(
+    r"(?<![\d.,])(\d{1,4})\s*[-–]?\s*(?:академическ\w*\s+|ак\.?\s*)?"
+    r"(?:час(?:а|ов\w*|ам|ами|ах|у|ы)?(?![а-я])|ч(?![а-я]))"
+)
+
+
+def volumes_in_text(text: str) -> List[int]:
+    """Числа, похожие на объём программы. Часы одного занятия («по 2 часа») и часы в неделю или день не считаются."""
+    low = text.lower().replace("ё", "е")
+    found: List[int] = []
+    for m in _HOURS.finditer(low):
+        if low[max(0, m.start() - 3):m.start()] == "по ":
+            continue
+        if re.search(r"в\s+(?:неделю|день)", low[m.end():m.end() + 15]):
+            continue
+        n = int(m.group(1))
+        if n not in found:
+            found.append(n)
+    return found
+
+
+def _check_volume(request: Request, text: str) -> None:
+    """Объём модели сверяется с текстом запроса: единственное число в тексте важнее догадки модели.
+    Объём из файла методиста не трогается."""
+    if "volume" in request.param_sources:
+        return
+    in_text = [n for n in volumes_in_text(text) if 1 <= n <= MAX_VOLUME]
+    if len(in_text) == 1 and request.volume != in_text[0]:
+        request.volume = float(in_text[0])
+        request.parse_notes.append(f"Объём взят из текста запроса: {in_text[0]} ч.")
+
+
 REFERENCE_FIELDS = ("volume", "audience", "entryLevel", "form", "attestation")
 
 
@@ -135,6 +167,7 @@ def parse_request(client: LLMClient, text: str, references: Optional[List[Refere
         # Модель могла приписать файлу то, что методист сам написал в запросе: такие поля не помечаются
         request.param_sources = {f: "reference" for f in _texts(data.get("fromReference"))
                                  if f in REFERENCE_FIELDS and filled[f] and _shown_only_in_files(filled[f], low)}
+    _check_volume(request, text)
     return request
 
 

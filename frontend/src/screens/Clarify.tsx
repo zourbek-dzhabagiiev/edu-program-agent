@@ -167,6 +167,9 @@ export function ClarifyScreen({ project, readOnly, reload }: { project: Project;
 
       <div className="stack-20">
         <h2 className="t-title">Как агент понял запрос</h2>
+        {(project.paramNotes ?? []).map((n) => (
+          <Note key={n} title={n} />
+        ))}
         <div className="grid2">
           <Field
             label="Шаблон"

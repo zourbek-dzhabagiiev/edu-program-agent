@@ -188,8 +188,21 @@ def matching_templates(text: str) -> List[Dict[str, Any]]:
 
 
 def first_keyword(template: Dict[str, Any], text: str) -> str:
+    """Признак шаблона, как он написан в запросе: основа слова («стажировк») дополняется до целого слова."""
     low = text.lower()
-    return next((w for w in template["selectionKeywords"] if w in low), "")
+    for w in template["selectionKeywords"]:
+        i = low.find(w)
+        if i < 0:
+            continue
+        if len(low) != len(text):
+            return w
+        start, end = i, i + len(w)
+        while start > 0 and text[start - 1].isalnum():
+            start -= 1
+        while end < len(text) and text[end].isalnum():
+            end += 1
+        return text[start:end]
+    return ""
 
 
 def template_by_hint(kind_hint: Optional[str]) -> Optional[Dict[str, Any]]:

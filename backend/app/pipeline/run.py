@@ -24,6 +24,7 @@ def references_meta(references: List[Reference]) -> List[Dict[str, Any]]:
 def run_pipeline(client: LLMClient, text: str, answers: Optional[Dict[str, str]] = None,
                  references: Optional[List[Reference]] = None) -> Dict[str, Any]:
     request = parse_request(client, text, references)
+    parsed_volume = request.volume
     if answers:
         request = apply_answers(request, answers)
 
@@ -35,6 +36,8 @@ def run_pipeline(client: LLMClient, text: str, answers: Optional[Dict[str, str]]
          "note": "В запросе не указано, принято по умолчанию. Проверьте."}
         for q in asked
     ]
+    for note in request.parse_notes if request.volume == parsed_volume else []:  # ответ методиста важнее заметки
+        assumptions.append({"field": "volume", "question": "", "value": str(int(request.volume or 0)), "note": note})
     low, high = VOLUME_RANGE
     if request.volume and not low <= request.volume <= high:
         n = int(request.volume) if request.volume == int(request.volume) else request.volume
