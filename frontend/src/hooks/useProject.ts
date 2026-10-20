@@ -1,11 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../api';
+import { chooseMode } from '../domain/liveMode';
 import type { Project } from '../domain/types';
 
-/** Загружает проект и опрашивает статус, пока шаг выполняется (потоковой выдачи нет). */
+const DONE_PREFIX = 'Готово · ';
+
+/** Загружает проект и следит за ним, пока шаг выполняется: поток событий, а при его недоступности опрос. */
 export function useProject(id: string) {
   const [project, setProject] = useState<Project | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [pollOnly, setPollOnly] = useState(false);
   const alive = useRef(true);
 
   const reload = useCallback(async () => {
@@ -25,19 +29,80 @@ export function useProject(id: string) {
   useEffect(() => {
     alive.current = true;
     setProject(null);
+    setPollOnly(false);
     void reload();
     return () => {
       alive.current = false;
     };
   }, [reload]);
 
+  const lecturesRunning = Object.values(project?.lectures ?? {}).some((l) => l.status === 'running');
+  const regenRunning = project?.regen?.status === 'running';
+  const active = Boolean(project?.running) || lecturesRunning || regenRunning;
+  const pollMs = (lecturesRunning || regenRunning) && !project?.running ? 2000 : 700;
+  const supported = typeof window !== 'undefined' && 'EventSource' in window;
+  const streaming = active && !pollOnly && supported;
+
   useEffect(() => {
-    const lecturesRunning = Object.values(project?.lectures ?? {}).some((l) => l.status === 'running');
-    const regenRunning = project?.regen?.status === 'running';
-    if (!project?.running && !lecturesRunning && !regenRunning) return;
-    const t = setInterval(() => void reload(), (lecturesRunning || regenRunning) && !project?.running ? 2000 : 700);
+    if (!streaming) return;
+    const source = new EventSource(`/projects/${encodeURIComponent(id)}/events`);
+    const opened = Date.now();
+    let gotEvent = false;
+    let errors = 0;
+    const fallback = () => {
+      source.close();
+      clearInterval(watch);
+      setPollOnly(true);
+    };
+    const watch = setInterval(() => {
+      if (chooseMode({ supported: true, consecutiveErrors: errors, gotEvent, silentMs: Date.now() - opened }) === 'poll') fallback();
+    }, 1000);
+    source.addEventListener('project', (e) => {
+      gotEvent = true;
+      errors = 0;
+      try {
+        const p = JSON.parse((e as MessageEvent).data) as Project;
+        if (alive.current) {
+          setProject(p);
+          setError(null);
+        }
+      } catch {
+        /* битое событие пропускаем: следующее придёт с актуальным состоянием */
+      }
+    });
+    source.onerror = () => {
+      errors += 1;
+      if (chooseMode({ supported: true, consecutiveErrors: errors, gotEvent, silentMs: Date.now() - opened }) === 'poll') fallback();
+    };
+    return () => {
+      source.close();
+      clearInterval(watch);
+    };
+  }, [streaming, id]);
+
+  useEffect(() => {
+    if (!active || streaming) return;
+    const t = setInterval(() => void reload(), pollMs);
     return () => clearInterval(t);
-  }, [project?.running, project?.lectures, project?.regen, reload]);
+  }, [active, streaming, pollMs, reload]);
+
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState !== 'visible') return;
+      if (document.title.startsWith(DONE_PREFIX)) document.title = document.title.slice(DONE_PREFIX.length);
+      void reload();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, [reload]);
+
+  const wasActive = useRef(false);
+  useEffect(() => {
+    if (wasActive.current && !active && document.visibilityState === 'hidden' && !document.title.startsWith(DONE_PREFIX)) {
+      document.title = DONE_PREFIX + document.title;
+    }
+    wasActive.current = active;
+  }, [active]);
 
   return { project, setProject, error, reload };
 }

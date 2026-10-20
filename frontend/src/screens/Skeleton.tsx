@@ -272,7 +272,7 @@ export function SkeletonScreen({ project, readOnly, reload }: { project: Project
   }, [focusId, skel]);
 
   if (project.stage === 'skeleton' || !skel || !checks) {
-    return <RunningPanel title="Каркас программы" lines={['Формулируем цель и результаты обучения', 'Раскладываем часы по модулям и темам', 'Код проверяет суммы и покрытие']} />;
+    return <RunningPanel title="Каркас программы" project={project} lines={['Формулируем цель и результаты обучения', 'Раскладываем часы по модулям и темам', 'Код проверяет суммы и покрытие']} />;
   }
 
   const snapshot = (force: boolean) => {

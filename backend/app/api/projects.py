@@ -264,6 +264,7 @@ class ProjectService(RegenerateMixin):
         with self._lock(pid):
             p = self._load(pid)
             change(p)
+            p["version"] = int(p.get("version") or 0) + 1
             self.store.write(pid, "project.json", p)
             return p
 
@@ -295,8 +296,21 @@ class ProjectService(RegenerateMixin):
         def change(p: Dict[str, Any]) -> None:
             p["running"], p["nextStage"], p["runningUntil"], p["error"] = False, None, 0, message
             p["queued"] = False
+            p["progress"] = None
 
         self._update(pid, change)
+
+    def _progress(self, pid: str, done: int, total: int, kind: str) -> None:
+        if kind == "module":
+            label = f"Тесты и задания: {done} из {total} модулей"
+        elif kind == "lectures":
+            label = "Лекции и слайды первого модуля"
+        else:
+            label = "Рабочие программы и литература"
+        try:
+            self._update(pid, lambda p: p.update({"progress": {"done": done, "total": total, "label": label}}))
+        except ProjectError:
+            pass
 
     @staticmethod
     def _record_step(p: Dict[str, Any], step: str, label: str, client: LLMClient, started: float) -> None:
@@ -398,7 +412,8 @@ class ProjectService(RegenerateMixin):
              "params": {"volume": 0, "form": "", "attestation": "", "audience": "", "entryLevel": ""},
              "constraints": {}, "questions": [], "answers": {}, "clarifySkipped": False, "skeleton": None,
              "knownIssues": [], "stage": "request", "running": False, "runningUntil": 0, "nextStage": None,
-             "report": None, "usage": {"tokensIn": 0, "tokensOut": 0, "rub": 0}, "steps": [], "milestones": {}, "error": None}
+             "report": None, "usage": {"tokensIn": 0, "tokensOut": 0, "rub": 0}, "steps": [], "milestones": {}, "error": None,
+             "version": 1, "progress": None}
         self._running(p, "clarify", 5, get_settings().step_timeout_intake)
         self.store.write(pid, "project.json", p)
         self._spawn(pid, lambda: self._do_intake(pid, text))
@@ -574,7 +589,8 @@ class ProjectService(RegenerateMixin):
         client = self.make_client(pid, "kit")
         deadline = self._armed(client, get_settings().step_timeout_kit, "Создание тестов и заданий")
         req = Request.from_dict(self.store.read(pid, "request.json") or {})
-        kit = build_assessment(client, sk, req)
+        self._progress(pid, 0, len(sk.modules), "module")
+        kit = build_assessment(client, sk, req, on_progress=lambda done, total: self._progress(pid, done, total, "module"))
         with self._lock(pid):
             self.store.write(pid, "assessment.json", kit)
         self._update(pid, lambda p: self._record_step(p, "kit", "Тесты и задания", client, started))
@@ -582,6 +598,7 @@ class ProjectService(RegenerateMixin):
             raise StepTimeout(deadline.message())
         first = next((m.id for m in sk.modules if lecture_topics(sk, m.id)), None)
         if first:
+            self._progress(pid, 0, 1, "lectures")
             # сбой лекций не роняет комплект: ошибка видна у модуля, остальное сохраняется
             self._run_lectures(pid, sk, req, first)
         self._add_extras(pid, sk, req, kit, deadline)
@@ -591,7 +608,7 @@ class ProjectService(RegenerateMixin):
 
         def change(p: Dict[str, Any]) -> None:
             p["report"] = frontend_report(full, kit, sk, req.template or default_template_id())
-            p.update({"stage": "check", "running": False, "queued": False, "nextStage": None, "runningUntil": 0})
+            p.update({"stage": "check", "running": False, "queued": False, "nextStage": None, "runningUntil": 0, "progress": None})
             self._milestone(p, "kitReadyAt")
             p["milestones"].pop("checkedAt", None)
 
@@ -605,11 +622,13 @@ class ProjectService(RegenerateMixin):
         client = self.make_client(pid, "extras")
         self._armed(client, max(1.0, kit_deadline.until - started), "Рабочие программы и литература")
         errors: List[Dict[str, str]] = []
-        for part, title, build in (
+        parts = (
             ("workprograms", "Рабочие программы", lambda: build_workprograms(client, sk, req, kit, self.store.read_lectures(pid))),
             ("literature", "Литература", lambda: build_literature(client, sk, req)),
             ("context", "Аннотация и оборудование", lambda: build_context(client, sk, req)),
-        ):
+        )
+        for index, (part, title, build) in enumerate(parts):
+            self._progress(pid, index, len(parts), "extras")
             try:
                 kit[part] = build()
                 if kit[part] is None:

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import base64
 import hmac
+import asyncio
 import binascii
 import json
 import re
@@ -15,7 +16,7 @@ from typing import Any, Callable, Dict, List, Optional
 from fastapi import Body, Depends, FastAPI, HTTPException
 from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -270,7 +271,7 @@ def create_app(
                                     samesite="lax", secure=secure(request), path="/")
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["Referrer-Policy"] = "same-origin"
-        if is_api_path(path):
+        if is_api_path(path) and "Cache-Control" not in response.headers:
             response.headers["Cache-Control"] = "no-store"
         return response
 
@@ -329,6 +330,35 @@ def create_app(
     @app.get("/projects/{project_id}", dependencies=[Depends(owned)])
     def get_project(project_id: str):
         return service.get(project_id)
+
+    @app.get("/projects/{project_id}/events", dependencies=[Depends(owned)])
+    async def project_events(project_id: str, request: HttpRequest, maxSeconds: int = 600):
+        limit = min(600, max(1, maxSeconds))
+
+        async def stream():
+            started = time.monotonic()
+            last_sent = time.monotonic()
+            seen = None
+            while time.monotonic() - started < limit:
+                if await request.is_disconnected():
+                    return
+                try:
+                    project = await run_in_threadpool(service.get, project_id)
+                except ProjectError as e:
+                    yield "event: error\ndata: " + json.dumps({"message": e.message}, ensure_ascii=False) + "\n\n"
+                    return
+                version = project.get("version", 0)
+                if version != seen:
+                    seen = version
+                    last_sent = time.monotonic()
+                    yield "event: project\ndata: " + json.dumps(project, ensure_ascii=False) + "\n\n"
+                elif time.monotonic() - last_sent >= 15:
+                    last_sent = time.monotonic()
+                    yield ": ping\n\n"
+                await asyncio.sleep(0.5)
+
+        return StreamingResponse(stream(), media_type="text/event-stream",
+                                 headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
     @app.delete("/projects/{project_id}", status_code=204, dependencies=[Depends(owned)])
     def delete_project(project_id: str):

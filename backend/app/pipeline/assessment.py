@@ -7,7 +7,7 @@ import re
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from app.config import get_settings
 from app.llm import PRO, REASONING, LLMClient, LLMError, StepStopped, StepTimeout, parse_json
@@ -461,13 +461,28 @@ def _module_with_retry(client: LLMClient, sk: Skeleton, m: Module, request: Requ
         return build_module_assessment(client, sk, m, request)
 
 
-def build_assessment(client: LLMClient, sk: Skeleton, request: Request) -> Dict[str, Any]:
+def build_assessment(client: LLMClient, sk: Skeleton, request: Request,
+                     on_progress: Optional[Callable[[int, int], None]] = None) -> Dict[str, Any]:
     """Модули идут параллельно (ASSESSMENT_WORKERS, по умолчанию 3). Сбой модуля или исчерпание бюджета не отменяют
     уже оплаченные модули: они остаются в результате."""
     stop = threading.Event()
     timed_out = threading.Event()
+    counter_lock = threading.Lock()
+    finished = [0]
 
     def one(m: Module) -> Dict[str, Any]:
+        try:
+            return _one(m)
+        finally:
+            if on_progress:
+                with counter_lock:
+                    finished[0] += 1
+                    try:
+                        on_progress(finished[0], len(sk.modules))
+                    except Exception:  # noqa: BLE001  прогресс не должен ронять сборку
+                        log.warning("Не удалось записать прогресс комплекта")
+
+    def _one(m: Module) -> Dict[str, Any]:
         if stop.is_set():
             return _failed_module(m, _STOPPED_TEXT)
         try:

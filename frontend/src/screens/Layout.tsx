@@ -1,10 +1,11 @@
-import { createContext, useContext, useState } from 'react';
+import { createContext, useContext, useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Badge, Logo, Step } from '../ui/kit';
 import { Icon } from '../ui/Icon';
 import { STEPS } from '../domain/types';
 import type { Project, StepId } from '../domain/types';
 import { stepDetail, stepStates } from '../domain/status';
+import { elapsedLabel } from '../domain/liveMode';
 import { go } from '../hooks/useRoute';
 
 export function Header({ crumb }: { crumb?: string }) {
@@ -171,7 +172,14 @@ export function ProjectShell({
   );
 }
 
-export function RunningPanel({ title, lines, queued }: { title: string; lines: string[]; queued?: boolean }) {
+export function RunningPanel({ title, lines, queued, project }: { title: string; lines: string[]; queued?: boolean; project?: Project }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+  const progress = project?.progress;
+  const startedAt = project?.startedAt;
   return (
     <section className="col">
       <NavSlot />
@@ -189,7 +197,15 @@ export function RunningPanel({ title, lines, queued }: { title: string; lines: s
             </li>
           ))}
         </ul>
+        {progress && !queued && (
+          <div className="run-progress">
+            <progress value={progress.done} max={Math.max(1, progress.total)} aria-label={progress.label} />
+            <p className="t-caption t-muted">{progress.label}</p>
+          </div>
+        )}
+        {startedAt && !queued && <p className="t-caption t-muted">Идёт {elapsedLabel(startedAt, now)}</p>}
         <p className="t-caption t-muted">Страница обновится сама, когда шаг закончится.</p>
+        <p className="t-caption t-muted">Можно закрыть вкладку: работа продолжится, программа будет в разделе «Мои программы».</p>
       </div>
     </section>
   );

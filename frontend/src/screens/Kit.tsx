@@ -156,6 +156,7 @@ export function KitScreen({ project, reload }: { project: Project; reload: () =>
     return (
       <RunningPanel
         title="Комплект"
+        project={project}
         queued={project.queued}
         lines={['Тестовые вопросы с ключами', 'Задания семинаров с критериями', 'Второй проход: проверка ключей']}
       />

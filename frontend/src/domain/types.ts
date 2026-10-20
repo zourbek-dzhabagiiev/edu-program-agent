@@ -439,6 +439,10 @@ export interface Project {
   /** Шаг ждёт в очереди: другой комплект уже собирается. */
   queued?: boolean;
   runningUntil: number;
+  /** Когда шаг начался (мс) и прогресс по частям; поля заполняет сервер. */
+  startedAt?: number;
+  progress?: { done: number; total: number; label: string } | null;
+  version?: number;
   nextStage: StepId | null;
   report: Report | null;
   /** Планы лекций и слайды по модулям (ключ: id модуля). */
