@@ -13,7 +13,8 @@ REQUIRED = ("id", "title", "fullTitle", "documentKind", "sections", "selectionKe
             "issuedDocument", "requiresProfStandards", "defaults", "documentNote", "approvalBlock")
 OPTIONAL = ("order", "kindHint", "hintReason", "normativePlacement", "default")
 SECTION_KEYS = frozenset({"goal", "audience", "form", "volume", "outcomes", "plan", "thematic", "attestation", "basis",
-                          "document", "staff", "calendar", "methods", "literature"})
+                          "document", "staff", "calendar", "methods", "literature", "annotation", "competencies",
+                          "equipment", "organization", "resources"})
 MANDATORY_SECTIONS = ("goal", "outcomes", "plan", "thematic", "volume", "attestation")
 ID_RE = re.compile(r"^[a-z][a-z0-9_]{1,30}$")
 NUMBER_RE = re.compile(r"^\d+(\.\d+)*$")

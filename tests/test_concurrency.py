@@ -293,7 +293,7 @@ def test_extras_failure_is_recorded_not_swallowed(tmp_path, monkeypatch):
     done = c.post(f"/projects/{pid}/approve", json={"acceptIssues": False}).json()
     assert done["stage"] == "check"
     kit = c.get(f"/projects/{pid}/kit").json()
-    assert {e["part"] for e in kit["extrasErrors"]} == {"workprograms", "literature"}
+    assert {e["part"] for e in kit["extrasErrors"]} == {"workprograms", "literature", "context"}
     assert all("AssertionError" not in e["message"] and "номер обращения" in e["message"] for e in kit["extrasErrors"])
     item = {i["number"]: i for i in done["report"]["fullReport"]["checklist"]}[3]
     assert item["details"]["extras"]["errors"] == kit["extrasErrors"]

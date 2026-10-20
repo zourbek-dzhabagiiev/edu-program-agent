@@ -5,7 +5,7 @@ import pytest
 from app.skills.checks import CHECKS
 from app.skills.loader import SkillError, all_skill_names, load_skill, parse_skill
 
-EXPECTED = {"assessment", "attestation", "intake", "lectures", "literature", "review", "skeleton", "workprogram"}
+EXPECTED = {"assessment", "attestation", "context", "intake", "lectures", "literature", "review", "skeleton", "workprogram"}
 
 
 def test_all_steps_are_skills():

@@ -134,6 +134,10 @@ def kit_with_extras(sk, req):
     wp = build_workprograms(LLMClient(FakeBackend([summaries_reply([t.id for t in m.topics]) for m in sk.modules])), sk, req, kit, [])
     kit["workprograms"] = wp
     kit["literature"] = build_literature(LLMClient(FakeBackend([lit_reply()])), sk, req, fetch=fetch_by_url, today="01.01.2027")
+    from test_context import context_reply
+    from app.pipeline.context import build_context
+
+    kit["context"] = build_context(LLMClient(FakeBackend([context_reply()])), sk, req)
     return kit
 
 
@@ -182,7 +186,8 @@ def test_kit_stage_builds_extras_and_survives_their_failure(tmp_path, monkeypatc
     skm = Skeleton.from_dict(sk)
     ids = [[t.id for t in m.topics] for m in skm.modules]
     backend._responses.extend([reply(M1), OK, reply(M2), OK, lectures_reply(lecture_topics(skm, "m1")),
-                               summaries_reply(ids[0]), summaries_reply(ids[1]), lit_reply()])
+                               summaries_reply(ids[0]), summaries_reply(ids[1]), lit_reply(),
+                               __import__('test_context').context_reply()])
     done = c.post(f"/projects/{pid}/approve", json={"acceptIssues": False}).json()
     assert done["stage"] == "check" and not done["error"]
     srcs = done["report"]["sources"]

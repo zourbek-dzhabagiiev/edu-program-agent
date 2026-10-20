@@ -37,7 +37,7 @@
     {
       "number": "1.1",
       "title": "Актуальность программы",
-      "key": null
+      "key": "annotation"
     },
     {
       "number": "1.2",
@@ -87,12 +87,12 @@
     {
       "number": "3.1",
       "title": "Материально-технические условия",
-      "key": null
+      "key": "equipment"
     },
     {
       "number": "3.2",
       "title": "Учебно-методическое и информационное обеспечение",
-      "key": null
+      "key": "resources"
     },
     {
       "number": "3.3",

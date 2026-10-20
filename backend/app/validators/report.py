@@ -145,7 +145,9 @@ def build_report(run: Dict[str, Any], kit: Optional[Dict[str, Any]], lectures: O
     refs = normative_items(template, sk, req, run.get("references"))
     sections = section_status(template, bool(kit and kit.get("attestation")), lectures_state,
                               bool((kit or {}).get("workprograms")), has_lit, basis_ok=all(r["status"] == CONFIRMED for r in refs),
-                              calendar_built=calendar_plan(sk, req)["mode"] != "sequence")
+                              calendar_built=calendar_plan(sk, req)["mode"] != "sequence",
+                              has_annotation=bool(((kit or {}).get("context") or {}).get("annotation")),
+                              has_competencies=bool(sk.competencies), has_kit=kit is not None)
     filled = [s for s in sections if s["status"] == "filled"]
     missing = [s for s in sections if s["status"] in ("empty", "partial", "unconfirmed")]
     sections_item = _item(

@@ -45,7 +45,7 @@
     {
       "number": "1.1",
       "title": "Аннотация",
-      "key": null
+      "key": "annotation"
     },
     {
       "number": "1.2",
@@ -65,7 +65,7 @@
     {
       "number": "1.5",
       "title": "Профессиональные компетенции",
-      "key": null
+      "key": "competencies"
     },
     {
       "number": "1.6",
@@ -115,7 +115,7 @@
     {
       "number": "3.1",
       "title": "Материально-техническое обеспечение",
-      "key": null
+      "key": "equipment"
     },
     {
       "number": "3.2",
@@ -125,7 +125,7 @@
     {
       "number": "3.3",
       "title": "Организация образовательного процесса",
-      "key": null
+      "key": "organization"
     },
     {
       "number": "3.4",

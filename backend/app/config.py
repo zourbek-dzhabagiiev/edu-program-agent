@@ -139,6 +139,7 @@ class Settings:
     max_tokens_review_reasoning: int = 9000
     max_tokens_attestation: int = 2000
     max_tokens_literature: int = 2500
+    max_tokens_context: int = 1500
     api_token: str = ""
     secret_key: str = ""
     trust_proxy: bool = False
@@ -196,6 +197,7 @@ def _load_settings() -> Settings:
         max_tokens_review_reasoning=_int("MAX_TOKENS_REVIEW_REASONING", 9000, 1000, 32000),
         max_tokens_attestation=_int("MAX_TOKENS_ATTESTATION", 2000, 500, 8000),
         max_tokens_literature=_int("MAX_TOKENS_LITERATURE", 2500, 500, 8000),
+        max_tokens_context=_int("MAX_TOKENS_CONTEXT", 1500, 500, 4000),
         api_token=_str("API_TOKEN", ""),
         secret_key=_str("SECRET_KEY", ""),
         trust_proxy=_bool("TRUST_PROXY", False),

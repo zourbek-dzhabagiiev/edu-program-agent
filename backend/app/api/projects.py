@@ -20,6 +20,7 @@ from app.logs import log
 from app.models import Request, Skeleton
 from app.pipeline.assessment import build_assessment
 from app.pipeline.lectures import build_lectures, lecture_topics
+from app.pipeline.context import build_context
 from app.pipeline.literature import build_literature
 from app.pipeline.workprogram import build_workprograms, refresh_workprogram
 from app.models.request import ASKABLE_FIELDS
@@ -597,7 +598,7 @@ class ProjectService(RegenerateMixin):
         self._update(pid, change)
 
     def _add_extras(self, pid: str, sk: Skeleton, req: Request, kit: Dict[str, Any], kit_deadline: Deadline) -> None:
-        """Рабочие программы модулей и литература. Сбой или остановка по времени не роняют комплект: раздел остаётся пустым для методиста."""
+        """Рабочие программы модулей, литература, аннотация и оборудование. Сбой или остановка по времени не роняют комплект: раздел остаётся пустым для методиста."""
         if not get_settings().extras_enabled:
             return
         started = time.time()
@@ -607,9 +608,12 @@ class ProjectService(RegenerateMixin):
         for part, title, build in (
             ("workprograms", "Рабочие программы", lambda: build_workprograms(client, sk, req, kit, self.store.read_lectures(pid))),
             ("literature", "Литература", lambda: build_literature(client, sk, req)),
+            ("context", "Аннотация и оборудование", lambda: build_context(client, sk, req)),
         ):
             try:
                 kit[part] = build()
+                if kit[part] is None:
+                    errors.append({"part": part, "message": f"{title} не собраны: текст не прошёл проверку. Раздел остался для методиста."})
             except BudgetExceeded:
                 errors.append({"part": part, "message": f"{title} не собраны: исчерпан дневной лимит. Комплект сохранён, раздел остался для методиста."})
             except StepTimeout:

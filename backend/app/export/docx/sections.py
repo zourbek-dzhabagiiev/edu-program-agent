@@ -1,6 +1,7 @@
 """Разделы документа: по одной функции на ключ раздела шаблона. Функция пишет раздел и возвращает True, если он заполнен."""
 from __future__ import annotations
 
+import re
 from typing import Any, Callable, Dict, List, Optional
 
 from app.normative import CONFIRMED, normative_items
@@ -39,8 +40,12 @@ def write_volume(ctx: DocContext) -> bool:
     return True
 
 
+def _has_section(ctx: DocContext, key: str) -> bool:
+    return any(k == key for _, _, k in template_sections(ctx.template))
+
+
 def write_outcomes(ctx: DocContext) -> bool:
-    if ctx.sk.competencies:
+    if ctx.sk.competencies and not _has_section(ctx, "competencies"):
         competency_table(ctx.doc, ctx.sk, ctx.template, ctx.req)
         return True
     for kind, title in KIND_TITLES.items():
@@ -50,6 +55,98 @@ def write_outcomes(ctx: DocContext) -> bool:
             for o in items:
                 ctx.doc.add_paragraph(f"{o.id}. {o.text}", style="List Bullet")
     return True
+
+
+def write_competencies(ctx: DocContext) -> bool:
+    if not ctx.sk.competencies:
+        return False
+    competency_table(ctx.doc, ctx.sk, ctx.template, ctx.req)
+    return True
+
+
+def write_annotation(ctx: DocContext) -> bool:
+    text = ((ctx.kit or {}).get("context") or {}).get("annotation")
+    if not text:
+        return False
+    for part in [p.strip() for p in text.split("\n") if p.strip()]:
+        ctx.doc.add_paragraph(part)
+    pending(ctx.doc, "[Текст составлен агентом: проверьте его перед утверждением.]")
+    return True
+
+
+def _software(ctx: DocContext) -> List[Dict[str, str]]:
+    return ((ctx.kit or {}).get("context") or {}).get("software") or []
+
+
+def write_equipment(ctx: DocContext) -> bool:
+    form = (ctx.req.form or "").lower()
+    face = bool(re.search(r"(?<!за)очн", form))
+    distance = "дистанц" in form or "заочн" in form
+    if not face and not distance:
+        face = distance = True
+    if face:
+        ctx.doc.add_paragraph("Учебная аудитория с компьютером для каждого слушателя, проектор или интерактивная панель, доступ в интернет.")
+    if distance:
+        ctx.doc.add_paragraph("Для дистанционной части: система дистанционного обучения и сервис видеосвязи, "
+                              "компьютер слушателя с доступом в интернет.")
+    software = _software(ctx)
+    if software:
+        ctx.doc.add_paragraph().add_run("Программное обеспечение").bold = True
+        table(ctx.doc, ["Программное обеспечение", "Назначение"], [[s["name"], s["purpose"]] for s in software])
+        pending(ctx.doc, "[Перечень предложен агентом: проверьте доступность и лицензии.]")
+    else:
+        ctx.doc.add_paragraph("Перечень программного обеспечения уточняет методист.")
+    return True
+
+
+def write_organization(ctx: DocContext) -> bool:
+    sk, req, doc = ctx.sk, ctx.req, ctx.doc
+    parts = [sum(getattr(t.hours, k) for m in sk.modules for t in m.topics) for k in ("lec", "pr", "lab", "srs")]
+    lec, pr, lab, srs = parts
+    total = sum(parts) + sk.attestation.hours
+    doc.add_paragraph(f"Форма обучения: {req.form or 'не указана'}.")
+    share = f" Доля практических и лабораторных занятий: {round((pr + lab) / total * 100)}%." if total else ""
+    doc.add_paragraph(f"Объём программы {num(total)} ч: лекции {num(lec)} ч, практические занятия {num(pr)} ч, лабораторные {num(lab)} ч, "
+                      f"самостоятельная работа {num(srs)} ч, итоговая аттестация {num(sk.attestation.hours)} ч.{share}")
+    plan = calendar_plan(sk, req)
+    if plan["mode"] == "sessions":
+        doc.add_paragraph(f"Расписание: {len(plan['sessions'])} занятий по {num(req.session_hours)} ч, {req.sessions_per_week} раз в неделю, "
+                          f"{len(plan['weeks'])} недель.")
+    doc.add_paragraph(f"Итоговая аттестация: {sk.attestation.form}, {num(sk.attestation.hours)} ч.")
+    if "дистанц" in (req.form or "").lower():
+        doc.add_paragraph("Обучение с применением дистанционных технологий.")
+    return True
+
+
+def write_resources(ctx: DocContext) -> bool:
+    kit, doc = ctx.kit, ctx.doc
+    if not kit:
+        pending(doc, "[Учебно-методические материалы ещё не созданы агентом.]")
+        return False
+    items: List[str] = []
+    programs = (kit.get("workprograms") or {}).get("modules") or []
+    if programs:
+        items.append(f"Рабочие программы модулей: {len(programs)}.")
+    modules = {m.id: n for n, m in enumerate(ctx.sk.modules, 1)}
+    slides = sorted(modules[r["moduleId"]] for r in ctx.lectures or [] if r.get("lectures") and r.get("moduleId") in modules)
+    if slides:
+        items.append("Планы лекций и слайды: модули " + ", ".join(str(n) for n in slides) + ".")
+    questions = sum(len(m.get("questions", [])) for m in kit.get("modules", []))
+    if questions:
+        items.append(f"Тестовые вопросы с ключами: {questions}; выгрузка в форматах GIFT, Moodle XML и CSV.")
+    tasks = sum(len(m.get("tasks", [])) for m in kit.get("modules", []))
+    if tasks:
+        items.append(f"Практические задания с критериями оценивания: {tasks}.")
+    if kit.get("finalTest"):
+        items.append(f"Итоговый тест: {kit['finalTest']['size']} вопросов.")
+    for item in items:
+        doc.add_paragraph(item, style="List Bullet")
+    software = _software(ctx)
+    if software:
+        doc.add_paragraph().add_run("Программное обеспечение").bold = True
+        table(doc, ["Программное обеспечение", "Назначение"], [[s["name"], s["purpose"]] for s in software])
+    doc.add_paragraph("Литература и интернет-ресурсы: раздел 3.3.")
+    return bool(items)
 
 
 def write_plan(ctx: DocContext) -> bool:
@@ -223,7 +320,9 @@ SECTION_WRITERS: Dict[str, Callable[[DocContext], bool]] = {
     "goal": write_goal, "audience": write_audience, "form": write_form, "volume": write_volume,
     "outcomes": write_outcomes, "plan": write_plan, "thematic": write_thematic, "attestation": write_attestation,
     "basis": write_basis, "document": write_document, "staff": write_staff, "calendar": write_calendar,
-    "methods": write_methods, "literature": write_literature,
+    "methods": write_methods, "literature": write_literature, "annotation": write_annotation,
+    "competencies": write_competencies, "equipment": write_equipment, "organization": write_organization,
+    "resources": write_resources,
 }
 
 
