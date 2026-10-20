@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import base64
+import hmac
 import binascii
 import json
 import re
@@ -25,8 +26,9 @@ from app.config import ROOT, env_file_warning, get_settings
 from app.ingest import Reference, ReferenceRejected, UnsupportedReference, extract_text, from_text
 from app.llm.catalog import ensure_allowed_base_url, gateway_settings
 from app.llm import BudgetExceeded, Deadline, ForbiddenProvider, LLMClient, LLMError, StepTimeout, UsageTracker, client_from_env
-from app.api.access import (MUTATING, OWNER_COOKIE, OWNER_FILE, OWNER_MAX_AGE, RateLimiter, client_address, is_https,
-                            new_owner, token_ok, valid_owner)
+from app.api.access import (ACCESS_COOKIE, ACCESS_MAX_AGE, OWNER_COOKIE, OWNER_FILE, OWNER_MAX_AGE, RateLimiter,
+                            access_cookie_ok, client_address, is_api_path, is_guarded, is_https, make_access_cookie,
+                            new_owner, secret_key, sign, token_ok, unsign, valid_owner)
 from app.api.messages import gateway_failure
 from app.api.projects import ID_RE, ProjectError, ProjectService
 from app.export.archive import build_archive
@@ -128,6 +130,10 @@ class RunRequest(BaseModel):
     lectures: bool = False  # заодно планы лекций и слайды первого модуля (нужен assessment: true)
 
 
+class LoginBody(BaseModel):
+    token: str
+
+
 def create_app(
     data_dir: Optional[Path] = None,
     client_factory: Optional[Callable[[UsageTracker], LLMClient]] = None,
@@ -213,19 +219,34 @@ def create_app(
         log.error("Internal error %s: %r", request_id, e, exc_info=e)
         return fail(500, "internal", "Внутренняя ошибка сервиса. Сообщите команде номер обращения.", requestId=request_id)
 
-    limiter = RateLimiter(get_settings().rate_limit_per_hour)
+    settings = get_settings()
+    key = secret_key(data_dir, settings.secret_key)
+    limiter = RateLimiter(settings.rate_limit_per_hour)
+    login_limiter = RateLimiter(20)
+
+    def address(request: HttpRequest) -> str:
+        return client_address(request, get_settings().trust_proxy)
+
+    def secure(request: HttpRequest) -> bool:
+        return is_https(request, get_settings().trust_proxy)
+
+    def authorized(request: HttpRequest) -> bool:
+        token = get_settings().api_token
+        return not token or token_ok(request, token) or access_cookie_ok(request.cookies.get(ACCESS_COOKIE), key)
 
     def check_rate(request: HttpRequest) -> None:
-        if not limiter.allow(client_address(request)):
+        if not limiter.allow(address(request)):
             raise HTTPException(status_code=429, detail="Слишком много запусков за час, попробуйте позже.")
 
     def owner_of(request: HttpRequest) -> str:
         return request.state.owner
 
     def is_visible(pid: str, owner: str) -> bool:
-        """Проекты без записи о владельце (созданные до появления cookie) видны всем."""
+        """Проекты без записи о владельце (созданные до появления cookie) скрыты, если не задано LEGACY_PROJECTS_PUBLIC=1."""
         rec = store.read(pid, OWNER_FILE) if ID_RE.fullmatch(pid) else None
-        return rec is None or rec.get("owner") == owner
+        if rec is None:
+            return get_settings().legacy_projects_public
+        return rec.get("owner") == owner
 
     def owned(project_id: str, request: HttpRequest) -> None:
         if not is_visible(project_id, owner_of(request)):
@@ -233,16 +254,48 @@ def create_app(
 
     @app.middleware("http")
     async def access(request: HttpRequest, call_next):
+        path = request.url.path
+        raw = request.cookies.get(OWNER_COOKIE)
+        signed_owner = unsign(raw, key)
+        # переходный режим, убрать после 31.10: cookie прежнего вида (32 hex без подписи) остаётся тем же владельцем
+        owner = signed_owner if valid_owner(signed_owner) else (raw if valid_owner(raw) else None)
+        reissue = owner is None or signed_owner is None
+        request.state.owner = owner or new_owner()
+        if is_guarded(path) and not authorized(request):
+            response = fail(401, "unauthorized", "Нужен ключ доступа: войдите в интерфейс или передайте заголовок Authorization: Bearer <ключ>.")
+        else:
+            response = await call_next(request)
+            if reissue:
+                response.set_cookie(OWNER_COOKIE, sign(request.state.owner, key), max_age=OWNER_MAX_AGE, httponly=True,
+                                    samesite="lax", secure=secure(request), path="/")
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["Referrer-Policy"] = "same-origin"
+        if is_api_path(path):
+            response.headers["Cache-Control"] = "no-store"
+        return response
+
+    @app.get("/auth/status")
+    def auth_status(request: HttpRequest):
+        return {"required": bool(get_settings().api_token), "ok": authorized(request)}
+
+    @app.post("/auth/login")
+    def auth_login(body: LoginBody, request: HttpRequest):
         token = get_settings().api_token
-        if token and request.method in MUTATING and not token_ok(request, token):
-            return fail(401, "unauthorized", "Нужен токен доступа: заголовок Authorization: Bearer <токен>.")
-        cookie = request.cookies.get(OWNER_COOKIE)
-        fresh = not valid_owner(cookie)
-        request.state.owner = new_owner() if fresh else cookie
-        response = await call_next(request)
-        if fresh:
-            response.set_cookie(OWNER_COOKIE, request.state.owner, max_age=OWNER_MAX_AGE, httponly=True,
-                                samesite="lax", secure=is_https(request), path="/")
+        if not token:
+            return {"ok": True}
+        if not login_limiter.allow(address(request)):
+            raise HTTPException(status_code=429, detail="Слишком много попыток входа, попробуйте позже.")
+        if not hmac.compare_digest(body.token.encode(), token.encode()):
+            return fail(401, "unauthorized", "Ключ не подошёл")
+        response = JSONResponse({"ok": True})
+        response.set_cookie(ACCESS_COOKIE, make_access_cookie(key), max_age=ACCESS_MAX_AGE, httponly=True,
+                            samesite="lax", secure=secure(request), path="/")
+        return response
+
+    @app.post("/auth/logout")
+    def auth_logout():
+        response = JSONResponse({"ok": True})
+        response.delete_cookie(ACCESS_COOKIE, path="/")
         return response
 
     @app.get("/projects")

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { api } from './api';
 import { Button, Note } from './ui/kit';
 import { useRoute } from './hooks/useRoute';
@@ -12,6 +12,7 @@ import { SkeletonScreen } from './screens/Skeleton';
 import { KitScreen } from './screens/Kit';
 import { CheckScreen } from './screens/Check';
 import { ExportScreen } from './screens/Export';
+import { Login } from './screens/Login';
 
 const order = (s: StepId) => STEPS.findIndex((x) => x.id === s);
 
@@ -89,7 +90,29 @@ function ProjectPage({ id, step }: { id: string; step: StepId | null }) {
 
 export function App() {
   const route = useRoute();
-  if (route.name === 'projects') return <Projects />;
-  if (route.name === 'project') return <ProjectPage key={route.id} id={route.id} step={route.step} />;
-  return <Home />;
+  const [login, setLogin] = useState(false);
+  const [epoch, setEpoch] = useState(0);
+
+  useEffect(() => {
+    const need = () => setLogin(true);
+    window.addEventListener('auth-required', need);
+    api.authStatus().then((s) => setLogin(s.required && !s.ok)).catch(() => undefined);
+    return () => window.removeEventListener('auth-required', need);
+  }, []);
+
+  if (login) {
+    return (
+      <Login
+        onDone={() => {
+          setLogin(false);
+          setEpoch((n) => n + 1);
+        }}
+      />
+    );
+  }
+  return (
+    <div key={epoch} style={{ display: 'contents' }}>
+      {route.name === 'projects' ? <Projects /> : route.name === 'project' ? <ProjectPage key={route.id} id={route.id} step={route.step} /> : <Home />}
+    </div>
+  );
 }

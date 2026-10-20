@@ -23,3 +23,7 @@ ai.env
 
 # Настоящие файлы для ручных проверок, в репозиторий не попадают
 tests/fixtures_local/
+
+# секрет подписи cookie (создаётся при первом запуске)
+data/secret_key
+data/secret_key.lock

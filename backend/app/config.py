@@ -140,6 +140,9 @@ class Settings:
     max_tokens_attestation: int = 2000
     max_tokens_literature: int = 2500
     api_token: str = ""
+    secret_key: str = ""
+    trust_proxy: bool = False
+    legacy_projects_public: bool = False
     rate_limit_per_hour: int = 0
     max_topics: int = 30
     max_questions: int = 5
@@ -194,6 +197,9 @@ def _load_settings() -> Settings:
         max_tokens_attestation=_int("MAX_TOKENS_ATTESTATION", 2000, 500, 8000),
         max_tokens_literature=_int("MAX_TOKENS_LITERATURE", 2500, 500, 8000),
         api_token=_str("API_TOKEN", ""),
+        secret_key=_str("SECRET_KEY", ""),
+        trust_proxy=_bool("TRUST_PROXY", False),
+        legacy_projects_public=_bool("LEGACY_PROJECTS_PUBLIC", False),
         rate_limit_per_hour=_int("RATE_LIMIT_PER_HOUR", 0, 0, 10000),
         baseline_weeks_min=_int("BASELINE_WEEKS_MIN", 2, 1, 52),
         baseline_weeks_max=_int("BASELINE_WEEKS_MAX", 8, 1, 52),
@@ -216,6 +222,8 @@ def _load_settings() -> Settings:
         raise ConfigError(f"Настройки COPY_WARN ({s.copy_warn}) и COPY_ERROR ({s.copy_error}): предупреждение должно быть меньше ошибки. Исправьте .env или переменные службы.")
     if s.baseline_weeks_min > s.baseline_weeks_max:
         raise ConfigError(f"Настройки BASELINE_WEEKS_MIN ({s.baseline_weeks_min}) и BASELINE_WEEKS_MAX ({s.baseline_weeks_max}): минимум не может быть больше максимума. Исправьте .env или переменные службы.")
+    if s.secret_key and len(s.secret_key) < 32:
+        raise ConfigError("Настройка SECRET_KEY: нужна строка не короче 32 знаков (например, вывод `openssl rand -hex 32`). Исправьте .env или переменные службы.")
     return s
 
 

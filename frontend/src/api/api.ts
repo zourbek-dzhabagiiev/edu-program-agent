@@ -4,6 +4,10 @@ export type ExportFormat = 'docx' | 'pptx' | 'gift' | 'moodle-xml' | 'csv' | 'js
 
 /** Контракт слоя данных. Форма совпадает с API из спецификации (раздел 8). */
 export interface Api {
+  /** Закрыт ли стенд ключом доступа и есть ли он уже у этого браузера. */
+  authStatus(): Promise<{ required: boolean; ok: boolean }>;
+  /** Войти по ключу доступа; при неверном ключе бросает ApiError с текстом для методиста. */
+  login(token: string): Promise<void>;
   listProjects(): Promise<Project[]>;
   getProject(id: string): Promise<Project>;
   /** Удалить программу целиком: каркас, комплект, отчёт и историю правок. */

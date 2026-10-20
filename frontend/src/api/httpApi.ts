@@ -23,6 +23,7 @@ async function request(method: string, path: string, body?: unknown): Promise<Re
     throw new ApiError('Нет связи с сервером. Проверьте соединение и повторите.', 0);
   }
   if (!res.ok) {
+    if (res.status === 401 && !path.startsWith('/auth/')) window.dispatchEvent(new Event('auth-required'));
     let detail = `Сервер ответил ошибкой ${res.status}.`;
     try {
       const data = await res.json();
@@ -44,6 +45,11 @@ const enc = encodeURIComponent;
 
 export const httpApi: Api = {
   formats: ['docx', 'pptx', 'gift', 'moodle-xml', 'csv', 'json', 'zip'],
+
+  authStatus: () => json<{ required: boolean; ok: boolean }>('GET', '/auth/status'),
+  login: async (token) => {
+    await request('POST', '/auth/login', { token });
+  },
 
   listProjects: () => json<Project[]>('GET', '/projects'),
   getProject: (id) => json<Project>('GET', `/projects/${enc(id)}`),
