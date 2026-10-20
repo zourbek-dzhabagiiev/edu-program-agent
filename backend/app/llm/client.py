@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Dict, List, Optional
 
 from app.config import get_settings
+from app.logs import log
 from app.storage.files import atomic_write_text
 
 from .backends import Backend, CloudRuGatewayBackend, RawResponse
@@ -93,7 +94,11 @@ class LLMClient:
                 path.unlink(missing_ok=True)
                 return None
             return json.loads(path.read_text(encoding="utf-8"))["text"]
-        except (FileNotFoundError, ValueError, KeyError):
+        except FileNotFoundError:
+            return None
+        except (ValueError, KeyError):
+            path.unlink(missing_ok=True)
+            log.warning("Файл кэша %s повреждён и удалён", key[:12])
             return None
 
     def _cache_write(self, key: str, text: str) -> None:

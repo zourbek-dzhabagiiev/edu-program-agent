@@ -8,7 +8,7 @@ import threading
 import time
 from typing import Any, Dict, Optional
 
-from app.api.messages import internal_failure
+from app.api.messages import budget_failure, gateway_failure, internal_failure
 from app.config import get_settings
 from app.llm import BudgetExceeded, LLMError, StepTimeout
 from app.models import Request, Skeleton
@@ -255,11 +255,11 @@ class RegenerateMixin:
                         return
                     self._swap(pid, sk, req, kind, tid, new, "regenerate", comment, client, started)
             except BudgetExceeded as e:
-                self._regen_state(pid, {"kind": kind, "id": tid, "status": "error", "error": f"Дневной лимит модели исчерпан: {e}"})
+                self._regen_state(pid, {"kind": kind, "id": tid, "status": "error", "error": budget_failure()})
             except StepTimeout as e:
                 self._regen_state(pid, {"kind": kind, "id": tid, "status": "error", "error": str(e)})
             except LLMError as e:
-                self._regen_state(pid, {"kind": kind, "id": tid, "status": "error", "error": f"Ошибка обращения к модели: {e}"})
+                self._regen_state(pid, {"kind": kind, "id": tid, "status": "error", "error": gateway_failure(e, "regenerate")})
             except Exception as e:  # noqa: BLE001
                 self._regen_state(pid, {"kind": kind, "id": tid, "status": "error", "error": internal_failure(e, "regenerate")})
             finally:

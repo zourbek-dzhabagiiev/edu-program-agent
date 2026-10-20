@@ -246,7 +246,7 @@ def test_llm_failure_in_one_module_keeps_the_others():
 
     sk, req = skeleton()
     kit = build_assessment(LLMClient(Boom([reply(M1), OK])), sk, req)
-    assert kit["modules"][0]["questions"] and "Сбой модели" in kit["modules"][1]["errors"][0]
+    assert kit["modules"][0]["questions"] and "сервис генерации не ответил" in kit["modules"][1]["errors"][0]
     assert not kit["ok"] and kit["summary"]["modulesWithErrors"] == ["m2"]
 
 
@@ -369,7 +369,7 @@ def test_module_is_retried_once_after_truncation_or_429(monkeypatch):
     kit, _ = run(GatewayError("Шлюз недоступен после 4 попыток (HTTP 429)"))
     assert kit["ok"] and kit["modules"][1]["questions"]
     kit, _ = run(GatewayError("Шлюз недоступен: HTTP 502"))
-    assert not kit["ok"] and "Сбой модели" in kit["modules"][1]["errors"][0]
+    assert not kit["ok"] and "сервис генерации не ответил" in kit["modules"][1]["errors"][0]
 
 
 def test_code_like_options_differing_by_signs_are_not_duplicates():

@@ -3,7 +3,6 @@
 Состояние лежит в data/projects/{id}/project.json; request.json и run.json совместимы с /run, выгрузки и отчёт работают одинаково."""
 from __future__ import annotations
 
-import logging
 import re
 import shutil
 import threading
@@ -12,11 +11,12 @@ from contextlib import contextmanager
 from typing import Any, Callable, Dict, Iterator, List, Optional
 
 from app.api.access import OWNER_FILE
-from app.api.messages import internal_failure
+from app.api.messages import budget_failure, gateway_failure, internal_failure
 from app.api.regenerate import RegenerateMixin
 from app.ingest import MAX_FILES, Reference
 from app.config import get_settings
 from app.llm import BudgetExceeded, Deadline, LLMClient, LLMError, StepTimeout
+from app.logs import log
 from app.models import Request, Skeleton
 from app.pipeline.assessment import build_assessment
 from app.pipeline.lectures import build_lectures, lecture_topics
@@ -29,12 +29,11 @@ from app.pipeline.profstandards import select_candidates
 from app.pipeline.skeleton import build_skeleton
 from app.provenance import apply_methodist_edits
 from app.storage.files import atomic_write_text
-from app.storage.projects import ProjectStore
+from app.storage.projects import CorruptFile, ProjectStore
 from app.validators import check_for_constraints, check_for_request, errors_of
 from app.validators.patch import validate_skeleton_payload
 from app.validators.report import build_report
 
-log = logging.getLogger("uvicorn.error")
 ID_RE = re.compile(r"[0-9a-f]{8}")
 MODULE_RE = re.compile(r"[A-Za-z0-9_-]{1,40}")
 DECISIONS = ("verified", "keep", "exclude")
@@ -102,23 +101,32 @@ class ProjectService(RegenerateMixin):
         self._guard = threading.Lock()
         self._active: set = set()
         self._heavy = threading.BoundedSemaphore(get_settings().max_heavy_steps)
+        self.watchdog_errors = 0
+        self.watchdog_last_sweep: Optional[float] = None
+        self._watchdog_thread: Optional[threading.Thread] = None
         if background:
-            threading.Thread(target=self._watchdog, daemon=True).start()
+            self._watchdog_thread = threading.Thread(target=self._watchdog, name="watchdog", daemon=True)
+            self._watchdog_thread.start()
+
+    def _watchdog_once(self, passes: int) -> None:
+        try:
+            self.sweep()
+            self.watchdog_last_sweep = time.time()
+        except Exception:  # noqa: BLE001  сторож не должен падать
+            self.watchdog_errors += 1
+            log.exception("Сторож шагов: обход не выполнен")
+        if passes % PURGE_EVERY == 0:
+            try:
+                self.purge_expired()
+            except Exception:  # noqa: BLE001
+                log.exception("Очистка по сроку хранения не выполнена")
 
     def _watchdog(self) -> None:
         passes = 0
         while True:
             time.sleep(WATCHDOG_PERIOD_S)
             passes += 1
-            try:
-                self.sweep()
-            except Exception:  # noqa: BLE001  сторож не должен падать
-                pass
-            if passes % PURGE_EVERY == 0:
-                try:
-                    self.purge_expired()
-                except Exception:  # noqa: BLE001
-                    log.exception("Очистка по сроку хранения не выполнена")
+            self._watchdog_once(passes)
 
     def _busy(self, pid: str) -> bool:
         with self._guard:
@@ -176,7 +184,9 @@ class ProjectService(RegenerateMixin):
         """Переводит в «ошибку» шаги, у которых срок вышел больше минуты назад: поток мог зависнуть внутри вызова модели."""
         now = time.time() * 1000
         grace = WATCHDOG_GRACE_S * 1000
-        for key in list(self._active):
+        with self._guard:
+            keys = list(self._active)
+        for key in keys:
             pid, _, module_id = key.partition(":")
             try:
                 p = self._load(pid)
@@ -234,7 +244,7 @@ class ProjectService(RegenerateMixin):
         try:
             self._update(pid, change)
         except ProjectError:
-            pass
+            log.info("Проект %s удалён, пока шаг ждал очереди", pid)
 
     def _lock(self, pid: str) -> threading.RLock:
         with self._guard:
@@ -260,11 +270,11 @@ class ProjectService(RegenerateMixin):
             try:
                 fn()
             except BudgetExceeded as e:
-                self._fail(pid, f"Дневной лимит модели исчерпан: {e}")
+                self._fail(pid, budget_failure())
             except StepTimeout as e:
                 self._fail(pid, str(e))
             except LLMError as e:
-                self._fail(pid, f"Ошибка обращения к модели: {e}")
+                self._fail(pid, gateway_failure(e, "step"))
             except ProjectError as e:
                 self._fail(pid, e.message)
             except Exception as e:  # noqa: BLE001  шаг не должен оставить проект в состоянии «выполняется»
@@ -329,7 +339,12 @@ class ProjectService(RegenerateMixin):
         return p
 
     def list(self) -> List[Dict[str, Any]]:
-        items = [self.get(pid) for pid in self.store.ids_with("project.json")]
+        items = []
+        for pid in self.store.ids_with("project.json"):
+            try:
+                items.append(self.get(pid))
+            except (CorruptFile, ProjectError) as e:
+                log.error("Проект %s пропущен в списке: %s", pid, e)
         return sorted(items, key=lambda p: p["createdAt"], reverse=True)
 
     def checks(self, pid: str) -> Optional[Dict[str, Any]]:
@@ -601,13 +616,13 @@ class ProjectService(RegenerateMixin):
         try:
             result = build_lectures(client, sk, req, module_id)
         except BudgetExceeded as e:
-            self._lecture_state(pid, module_id, {"status": "error", "error": f"Дневной лимит модели исчерпан: {e}"})
+            self._lecture_state(pid, module_id, {"status": "error", "error": budget_failure()})
             return
         except StepTimeout as e:
             self._lecture_state(pid, module_id, {"status": "error", "error": str(e)})
             return
         except LLMError as e:
-            self._lecture_state(pid, module_id, {"status": "error", "error": f"Ошибка обращения к модели: {e}"})
+            self._lecture_state(pid, module_id, {"status": "error", "error": gateway_failure(e, "lectures")})
             return
         except Exception as e:  # noqa: BLE001
             self._lecture_state(pid, module_id, {"status": "error", "error": internal_failure(e, "lectures")})

@@ -8,7 +8,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Callable, Dict, List, Optional
 
-from ..storage.files import atomic_write_json, locked
+from ..storage.files import atomic_write_json, locked, quarantine
 from .errors import BudgetExceeded
 
 MSK = timezone(timedelta(hours=3))
@@ -71,7 +71,10 @@ class UsageTracker:
     def _read_calls(path: Path) -> List[dict]:
         try:
             calls = json.loads(path.read_text(encoding="utf-8")).get("calls")
-        except (FileNotFoundError, ValueError, AttributeError):
+        except FileNotFoundError:
+            return []
+        except (ValueError, AttributeError) as e:
+            quarantine(path, type(e).__name__)
             return []
         return calls if isinstance(calls, list) else []
 
@@ -113,7 +116,13 @@ class DailyBudget:
     def _load(self) -> dict:
         try:
             data = json.loads(self.path.read_text(encoding="utf-8"))
-        except (FileNotFoundError, ValueError):
+        except FileNotFoundError:
+            data = {}
+        except ValueError as e:
+            quarantine(self.path, type(e).__name__)
+            data = {}
+        if not isinstance(data, dict):
+            quarantine(self.path, "не объект")
             data = {}
         if data.get("date") != self._today():
             data = {"date": self._today(), "spent_rub": 0.0}

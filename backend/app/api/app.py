@@ -3,9 +3,8 @@ from __future__ import annotations
 import base64
 import binascii
 import json
-import logging
 import re
-import sys
+import tempfile
 import time
 import uuid
 from contextlib import asynccontextmanager, nullcontext
@@ -27,21 +26,22 @@ from app.llm.catalog import ensure_allowed_base_url, gateway_settings
 from app.llm import BudgetExceeded, Deadline, ForbiddenProvider, LLMClient, LLMError, StepTimeout, UsageTracker, client_from_env
 from app.api.access import (MUTATING, OWNER_COOKIE, OWNER_FILE, OWNER_MAX_AGE, RateLimiter, client_address, is_https,
                             new_owner, token_ok, valid_owner)
+from app.api.messages import gateway_failure
 from app.api.projects import ID_RE, ProjectError, ProjectService
 from app.export.archive import build_archive
 from app.export.docx import build_from_run
 from app.export.lms import FORMATS
 from app.export.pptx import build_pptx
+from app.logs import install_thread_hook, log
 from app.metrics import build_metrics
 from app.models import Request, Skeleton
 from app.pipeline.assessment import build_assessment
 from app.pipeline.lectures import build_lectures, lecture_topics
 from app.pipeline.run import run_pipeline
-from app.storage.projects import ProjectStore
+from app.storage.projects import CorruptFile, ProjectStore
 from app.validators.competency_map import build_competency_map
 from app.validators.report import build_report
 
-log = logging.getLogger("uvicorn.error")
 ROOT = Path(__file__).resolve().parents[3]
 
 ERROR_CODES = {401: "unauthorized", 404: "not_found", 409: "conflict", 429: "rate_limited"}
@@ -136,12 +136,13 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):
+        install_thread_hook()
         if client_factory is None:
             # Боевой режим: служба не стартует без шлюза Cloud.ru (импорт модуля в тестах это не затрагивает)
             ensure_allowed_base_url(gateway_settings()[0])
             warning = env_file_warning(ROOT / ".env")
             if warning:
-                print(f"[config] {warning}", file=sys.stderr)
+                log.warning("[config] %s", warning)
         if data_dir.is_dir() and data_dir.stat().st_mode & 0o077:
             log.warning("Папка данных доступна другим пользователям: выполните chmod 700 %s", data_dir)
         yield
@@ -192,8 +193,14 @@ def create_app(
 
     @app.exception_handler(LLMError)
     def gateway_error(_, e: LLMError):
-        log.warning("LLM error: %r", e)
-        return fail(502, "gateway_error", str(e))
+        request_id = uuid.uuid4().hex[:8]
+        return fail(502, "gateway_error", gateway_failure(e, f"api {request_id}"), requestId=request_id)
+
+    @app.exception_handler(CorruptFile)
+    def corrupt_file(_, e: CorruptFile):
+        request_id = uuid.uuid4().hex[:8]
+        log.error("Файл проекта повреждён (обращение %s): %s", request_id, e)
+        return fail(500, "corrupt_file", "Файл проекта повреждён. Сообщите команде номер обращения.", requestId=request_id)
 
     @app.exception_handler(Exception)
     def internal_error(_, e: Exception):
@@ -333,7 +340,22 @@ def create_app(
 
     @app.get("/health")
     def health():
-        return {"status": "ok"}
+        try:
+            root = data_dir / "projects"
+            root.mkdir(parents=True, exist_ok=True)
+            with tempfile.NamedTemporaryFile(dir=root):
+                pass
+            data_state = "ok"
+        except OSError:
+            data_state = "error"
+        if service._watchdog_thread is None:
+            watchdog = "off"
+        else:
+            watchdog = "ok" if service._watchdog_thread.is_alive() else "stopped"
+        degraded = data_state == "error" or watchdog == "stopped"
+        body = {"status": "degraded" if degraded else "ok", "checks": {"dataDir": data_state, "watchdog": watchdog},
+                "watchdogErrors": service.watchdog_errors}
+        return JSONResponse(body, status_code=503 if degraded else 200)
 
     @app.post("/run")
     def run(body: RunRequest, request: HttpRequest):

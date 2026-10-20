@@ -13,6 +13,15 @@ from .files import atomic_write_json, atomic_write_text
 PRIVATE_DIR = 0o700
 
 
+class CorruptFile(ValueError):
+    """Файл проекта не читается как JSON. Он не переименовывается: это данные методиста."""
+
+    def __init__(self, project_id: str, name: str):
+        super().__init__(f"Файл {name} проекта {project_id} повреждён")
+        self.project_id = project_id
+        self.name = name
+
+
 def _number(p: Path) -> int:
     stem = p.name.split(".")[0]
     return int(stem) if stem.isdigit() else 0
@@ -42,7 +51,10 @@ class ProjectStore:
         path = self.root / project_id / name
         if not path.is_file():
             return None
-        return json.loads(path.read_text(encoding="utf-8"))
+        try:
+            return json.loads(path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as e:
+            raise CorruptFile(project_id, name) from e
 
     def read_lectures(self, project_id: str) -> list:
         """Планы лекций всех модулей проекта (lectures_<moduleId>.json) в порядке имён файлов."""

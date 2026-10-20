@@ -5,9 +5,12 @@ import json
 import os
 import tempfile
 import threading
+import time
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Dict, Iterator
+
+from app.logs import log
 
 try:
     import fcntl
@@ -39,6 +42,17 @@ def locked(path: Path) -> Iterator[None]:
                 yield
             finally:
                 fcntl.flock(f, fcntl.LOCK_UN)
+
+
+def quarantine(path: Path, reason: str) -> Path:
+    """Повреждённый файл не затирается: он откладывается рядом под новым именем."""
+    new = path.with_name(f"{path.name}.corrupt-{time.strftime('%Y%m%d%H%M%S')}")
+    try:
+        os.replace(path, new)
+    except FileNotFoundError:
+        return new
+    log.error("Файл %s повреждён (%s), отложен как %s", path, reason, new)
+    return new
 
 
 def atomic_write_text(path: Path, text: str) -> None:

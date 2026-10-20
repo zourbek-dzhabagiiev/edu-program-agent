@@ -1,7 +1,7 @@
 """Точка входа службы: читает .env как данные (без выполнения) и запускает uvicorn на порту 8000."""
 from __future__ import annotations
 
-import sys
+import logging
 
 import uvicorn
 
@@ -13,7 +13,8 @@ def main() -> None:
     load_env_file(env_path)
     warning = env_file_warning(env_path)
     if warning:
-        print(f"[config] {warning}", file=sys.stderr)
+        logging.basicConfig(level=logging.INFO)
+        logging.getLogger("uvicorn.error").warning("[config] %s", warning)
     uvicorn.run("app.api.app:app", host="0.0.0.0", port=8000, workers=1)
 
 

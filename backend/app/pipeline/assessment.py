@@ -7,10 +7,11 @@ import re
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from app.config import get_settings
 from app.llm import PRO, REASONING, LLMClient, LLMError, StepStopped, StepTimeout, parse_json
+from app.logs import log
 from app.llm.errors import GatewayError, TruncatedResponse
 from app.models import Module, Request, Skeleton
 from app.provenance import stamp_kit
@@ -156,6 +157,10 @@ def _quarantine(out: Dict[str, Any]) -> List[Dict[str, Any]]:
     return removed
 
 
+class ReviewUnavailable(Exception):
+    """Шлюз не ответил на вторую проверку ключей (в отличие от ответа, который не удалось разобрать)."""
+
+
 def review_module(client: LLMClient, m: Module, data: Dict[str, Any]) -> Optional[Dict[str, str]]:
     """Второй проход: модель решает вопросы без ключей, код сверяет её ответ с ключом. Возвращает {метка: замечание}.
     data: уже перемешанные вопросы, буквы совпадают с тем, что увидит методист. Рецензент по умолчанию рассуждающая модель
@@ -177,8 +182,9 @@ def review_module(client: LLMClient, m: Module, data: Dict[str, Any]) -> Optiona
                                 max_tokens=get_settings().max_tokens_review_reasoning if reasoning else get_settings().max_tokens_review, temperature=0.0, json_mode=not reasoning)
     except StepStopped:
         raise
-    except LLMError:
-        return None
+    except LLMError as e:
+        log.warning("Вторая проверка ключей модуля %s не выполнена: %s", m.id, type(e).__name__)
+        raise ReviewUnavailable() from e
     flags: Dict[str, str] = {}
     try:
         parsed = parse_json(reply.text)
@@ -227,13 +233,22 @@ def _top_up(client: LLMClient, m: Module, brief: str, outcome_ids: List[str], ne
         errors = check_module_assessment(merged, outcome_ids, needs_task, max_tasks)
     except StepStopped:
         raise
-    except (LLMError, ValueError, AttributeError, TypeError):
+    except (LLMError, ValueError, AttributeError, TypeError) as e:
+        log.warning("Дозапрос вопросов модуля %s не выполнен: %s", m.id, type(e).__name__)
         return res
     deficit_before = sum(missing_items(data, outcome_ids).values())
     deficit_after = sum(missing_items(merged, outcome_ids).values())
     if len(errors) >= len(res.errors) and deficit_after >= deficit_before:
         return res  # дозапрос не приблизил к цели; частичный прогресс (недобор стал меньше) принимается
     return ValidatedResult(merged, errors, res.attempts + 1, res.notes)
+
+
+def _try_review(client: LLMClient, m: Module, data: Dict[str, Any]) -> Tuple[Optional[Dict[str, str]], bool]:
+    """(замечания или None, шлюз_не_ответил)."""
+    try:
+        return review_module(client, m, data), False
+    except ReviewUnavailable:
+        return None, True
 
 
 def build_module_assessment(client: LLMClient, sk: Skeleton, m: Module, request: Request, max_attempts: int = 3,
@@ -293,15 +308,17 @@ def build_module_assessment(client: LLMClient, sk: Skeleton, m: Module, request:
     flags: Dict[str, str] = {}
     repaired = False
     reviewed = False
+    review_error = False
     try:
         out = _finalize(m, res.value, {}, set(outcome_ids))
         if out["questions"]:
             # ключи проверяются и тогда, когда остались замечания по покрытию: они не отменяют второй проход
-            first = review_module(client, m, out)
+            first, down = _try_review(client, m, out)
             if first is None:
                 time.sleep(RETRY_PAUSE_S)
-                first = review_module(client, m, out)
+                first, down = _try_review(client, m, out)
             reviewed = first is not None
+            review_error = first is None and down
             flags = first or {}
             if res.ok and any(label.startswith("q") for label in flags):
                 # дорогая перегенерация только при сомнении в ключе; замечания к заданиям остаются методисту
@@ -309,7 +326,7 @@ def build_module_assessment(client: LLMClient, sk: Skeleton, m: Module, request:
                 second = generate_validated(generate, parse, validate, 1)
                 if second.ok:
                     out2 = _finalize(m, second.value, {}, set(outcome_ids))
-                    again = review_module(client, m, out2)
+                    again, _ = _try_review(client, m, out2)
                     if again is not None and len(again) <= len(flags):
                         res, out, flags, repaired = second, out2, again, True
                         res.attempts += 1
@@ -323,6 +340,8 @@ def build_module_assessment(client: LLMClient, sk: Skeleton, m: Module, request:
     out["attempts"] = res.attempts
     out["repaired"] = repaired
     out["reviewed"] = reviewed
+    if review_error:
+        out["reviewError"] = "Вторая проверка ключей не выполнена: сервис генерации не ответил"
     out["flagged"] = len(flags)
     return out
 
@@ -398,7 +417,8 @@ def build_attestation(client: LLMClient, sk: Skeleton, request: Request) -> Opti
         res = generate_validated(generate, parse, validate, 2)
     except StepStopped:
         raise
-    except LLMError:
+    except LLMError as e:
+        log.warning("Критерии аттестации не созданы: %s", type(e).__name__)
         return None
     if res.value is None:
         return None
@@ -460,7 +480,8 @@ def build_assessment(client: LLMClient, sk: Skeleton, request: Request) -> Dict[
             stop.set()
             return _failed_module(m, _STOPPED_TEXT)
         except LLMError as e:
-            return _failed_module(m, f"Сбой модели, модуль не создан: {e}")
+            log.warning("Модуль %s не создан: %s", m.id, type(e).__name__)
+            return _failed_module(m, "Модуль не создан: сервис генерации не ответил. Переделайте тесты этого модуля на экране комплекта.")
 
     workers = get_settings().assessment_workers
     if workers == 1 or len(sk.modules) <= 1:

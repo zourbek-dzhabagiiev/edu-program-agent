@@ -7,6 +7,7 @@ from typing import Any, Dict, List, Optional
 
 from app.config import get_settings
 from app.llm import PRO, LLMClient, LLMError, StepStopped, parse_json
+from app.logs import log
 from app.models import Module, Request, Skeleton
 from app.skills.loader import load_skill
 from app.validators.workprogram import check_summaries
@@ -101,7 +102,9 @@ def build_workprograms(client: LLMClient, sk: Skeleton, request: Request, kit: O
         except StepStopped:
             raise
         except LLMError as e:
-            return assemble_module(sk, m, {}, kit_modules.get(m.id), lecture_by_module.get(m.id), [f"Сбой модели, содержание тем не создано: {e}"])
+            log.warning("Содержание тем модуля %s не создано: %s", m.id, type(e).__name__)
+            return assemble_module(sk, m, {}, kit_modules.get(m.id), lecture_by_module.get(m.id),
+                                   ["Содержание тем не создано: сервис генерации не ответил. Переделайте рабочие программы."])
         summaries: Dict[str, str] = {}
         if res.value is not None:
             for t in res.value["topics"]:

@@ -182,6 +182,10 @@ def build_report(run: Dict[str, Any], kit: Optional[Dict[str, Any]], lectures: O
                        f"модулей без второго прохода: {len(summary.get('unreviewedModules', []))}. Ключи подтверждает методист.")
         else:
             status, message = "ok", "Каждый результат раскрыт темой и проверяется минимум двумя средствами. Ключи подтверждает методист."
+        review_failed = [m["moduleId"] for m in kit.get("modules", []) if m.get("reviewError")]
+        if review_failed:
+            details["reviewFailedModules"] = review_failed
+            message += " Вторая проверка ключей не выполнена в модулях: " + ", ".join(review_failed) + "."
     cmap = build_competency_map(sk, kit, lectures, req.profstandard_candidates)
     details["competencyMap"] = cmap
     message = f"Компетенций: {cmap['summary']['competencies']}, результатов: {cmap['summary']['outcomes']}. " + message

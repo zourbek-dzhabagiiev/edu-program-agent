@@ -50,7 +50,7 @@ def test_serves_frontend_when_built(tmp_path):
     (tmp_path / "dist").mkdir()
     (tmp_path / "dist" / "index.html").write_text("<h1>ok</h1>", encoding="utf-8")
     c, _ = make(tmp_path, static=tmp_path / "dist")
-    assert "ok" in c.get("/").text and c.get("/health").json() == {"status": "ok"}
+    assert "ok" in c.get("/").text and c.get("/health").json()["status"] == "ok"
 
 
 def test_export_docx(tmp_path):

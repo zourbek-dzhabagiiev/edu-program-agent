@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-import sys
 import time
 import urllib.error
 import urllib.request
@@ -9,6 +8,7 @@ from dataclasses import dataclass
 from typing import Any, Dict, List, Optional, Protocol, Union
 
 from app.config import get_settings
+from app.logs import log
 
 from .catalog import ensure_allowed_base_url, ensure_allowed_model, gateway_settings
 from .errors import GatewayError
@@ -99,7 +99,7 @@ class CloudRuGatewayBackend:
                 error = e
             if delay is None:
                 raise GatewayError(f"Шлюз недоступен после {len(delays) + 1} попыток ({reason})") from error
-            print(f"[llm] временный сбой шлюза ({reason}), повтор {attempt + 1} через {delay} с", file=sys.stderr)
+            log.warning("[llm] временный сбой шлюза (%s), повтор %d через %s с", reason, attempt + 1, delay)
             time.sleep(delay)
         raise AssertionError("unreachable")
 

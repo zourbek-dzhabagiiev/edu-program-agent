@@ -1,10 +1,18 @@
 """Тексты для методиста: внутренние ошибки не показываются как есть, подробности уходят в журнал."""
 from __future__ import annotations
 
-import logging
 import uuid
 
-log = logging.getLogger("uvicorn.error")
+from app.logs import log
+
+
+def gateway_failure(e: BaseException, where: str) -> str:
+    log.warning("Сбой обращения к шлюзу в %s: %s: %s", where, type(e).__name__, e)
+    return "Сервис генерации текста не ответил. Повторите шаг через минуту; готовая часть сохранена."
+
+
+def budget_failure() -> str:
+    return "Дневной лимит генерации исчерпан. Повторите шаг завтра; готовая часть сохранена."
 
 
 def internal_failure(e: BaseException, where: str) -> str:
