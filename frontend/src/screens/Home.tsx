@@ -7,7 +7,9 @@ import { Badge, Button, Dialog } from '../ui/kit';
 import { Icon } from '../ui/Icon';
 import type { IconName } from '../ui/Icon';
 import { go } from '../hooks/useRoute';
+import { useTypewriter } from '../hooks/useTypewriter';
 import { PageShell } from './Layout';
+import { Skeleton } from '@/components/ui/skeleton';
 
 const HOW: { icon: IconName; title: string; text: string }[] = [
   { icon: 'ProfileOutline', title: 'Вы описываете', text: 'Свободный запрос и референсы, если они есть.' },
@@ -16,6 +18,12 @@ const HOW: { icon: IconName; title: string; text: string }[] = [
   { icon: 'Code', title: 'Код проверяет', text: 'Часы, покрытие и источники.' },
 ];
 
+// Короткие подсказки одной длины: только показывают, что можно написать
+const EXAMPLE_TEXTS = [
+  'Программа повышения квалификации для банковских сотрудников по анализу данных на Python, 72 часа, итог — защита проекта.',
+  'Общеразвивающая программа по основам Python для школьников 8–9 классов, 16 часов, очно, итог — защита мини-проекта.',
+  'Курс по искусственному интеллекту для учителей школ, 36 часов, очно-заочно, аттестация — зачёт по портфолио.',
+];
 const MAX_FILES = 5;
 const MAX_MB = 10;
 const EXTENSIONS = ['.docx', '.pdf', '.txt', '.md'];
@@ -59,14 +67,21 @@ export function Home() {
   const [files, setFiles] = useState<File[]>([]);
   const [fileError, setFileError] = useState<string | null>(null);
   const [projects, setProjects] = useState<Project[]>([]);
+  const [total, setTotal] = useState(0);
   const [busy, setBusy] = useState(false);
   const [empty, setEmpty] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const areaRef = useRef<HTMLTextAreaElement>(null);
+  const [focused, setFocused] = useState(false);
+  const typing = useTypewriter(EXAMPLE_TEXTS, text === '' && !focused);
+  const ghost = text === '' && !focused && typing.text !== '';
 
   useEffect(() => {
-    void api.listProjects().then((l) => setProjects(l.slice(0, 5)));
+    void api.listProjects().then((l) => {
+      setProjects(l.slice(0, 3));
+      setTotal(l.length);
+    });
   }, []);
 
   const start = async () => {
@@ -101,19 +116,31 @@ export function Home() {
             <label className="sr-only" htmlFor="req">
               Описание программы
             </label>
-            <textarea
-              id="req"
-              ref={areaRef}
-              className="composer__area"
-              rows={4}
-              value={text}
-              aria-invalid={empty || undefined}
-              placeholder="Например: программа повышения квалификации для банковских сотрудников по анализу данных на Python, 72 часа, очно-заочная форма, итог — защита проекта."
-              onChange={(e) => {
-                setText(e.target.value);
-                setEmpty(false);
-              }}
-            />
+            <div className="composer__field">
+              <textarea
+                id="req"
+                ref={areaRef}
+                className="composer__area"
+                rows={4}
+                value={text}
+                aria-invalid={empty || undefined}
+                placeholder={focused ? EXAMPLE_TEXTS[typing.index] : ''}
+                onFocus={() => setFocused(true)}
+                onBlur={() => setFocused(false)}
+                onChange={(e) => {
+                  setText(e.target.value);
+                  setEmpty(false);
+                }}
+              />
+              {ghost && (
+                <div className={`ghostph ghostph--${typing.phase}`} aria-hidden="true">
+                  {Array.from(typing.text).map((ch, k) => (
+                    <span key={`${typing.index}-${k}`}>{ch}</span>
+                  ))}
+                  <i className="ghostph__caret" />
+                </div>
+              )}
+            </div>
             {empty && <p className="t-caption err-text">Опишите программу хотя бы одной фразой.</p>}
             {fileError && (
               <p className="t-caption err-text" role="alert">
@@ -211,7 +238,14 @@ export function Home() {
 
           {projects.length > 0 && (
             <section className="home__block">
-              <h2 className="t-title">Недавние программы</h2>
+              <div className="home__rowhead">
+                <h2 className="t-title">Недавние программы</h2>
+                <a className="home__all" href="#/projects" aria-label={`Все программы${total > projects.length ? `, ${total}` : ''}`}>
+                  Все<span className="home__all-word"> программы</span>
+                  {total > projects.length && <span className="home__count">{total}</span>}
+                  <Icon name="ChevronRight" />
+                </a>
+              </div>
               <ProjectList projects={projects} />
             </section>
           )}
@@ -221,12 +255,27 @@ export function Home() {
   );
 }
 
-export function Loading() {
+export function Loading({ page }: { page?: boolean }) {
+  if (page) {
+    return (
+      <div className="pageload" role="status">
+        <Icon name="InProgressOutline" className="icon--spin pageload__icon" />
+        <p className="t-secondary">Загружаем программу…</p>
+      </div>
+    );
+  }
   return (
-    <p className="loading t-secondary" role="status">
-      <Icon name="InProgressOutline" className="icon--spin" />
-      Загрузка…
-    </p>
+    <div role="status" aria-label="Загрузка" className="plist plist--loading">
+      {[0, 1, 2].map((i) => (
+        <div key={i} className="plist__item">
+          <span className="plist__text">
+            <Skeleton className="h-4 w-48" />
+            <Skeleton className="h-3 w-32" />
+          </span>
+          <Skeleton className="h-6 w-28 rounded-full" />
+        </div>
+      ))}
+    </div>
   );
 }
 
@@ -247,9 +296,9 @@ export function Projects() {
     load();
   };
   return (
-    <PageShell>
+    <PageShell here="projects">
       <main className="home">
-        <div className="home__col">
+        <div className="home__col home__col--static">
           <div className="head">
             <h1 className="t-h2">Мои программы</h1>
             <Button variant="primary" className="btn--m" onClick={() => go('/')}>

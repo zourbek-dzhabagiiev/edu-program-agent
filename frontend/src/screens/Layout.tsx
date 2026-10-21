@@ -1,4 +1,6 @@
-import { createContext, useContext, useEffect, useState } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
+import { Progress } from '@/components/ui/progress';
 import type { ReactNode } from 'react';
 import { Badge, Logo, Step } from '../ui/kit';
 import { Icon } from '../ui/Icon';
@@ -8,34 +10,28 @@ import { stepDetail, stepStates } from '../domain/status';
 import { elapsedLabel } from '../domain/liveMode';
 import { go } from '../hooks/useRoute';
 
-export function Header({ crumb }: { crumb?: string }) {
+export function Header({ crumb, here }: { crumb?: string; here?: 'projects' }) {
   return (
     <header className="topbar">
       <Logo />
       {crumb !== undefined && (
         <>
           <span className="topbar__div" aria-hidden="true" />
-          <Crumbs title={crumb} className="crumbs--header" />
+          <span className="topbar__title" title={crumb}>
+            {crumb}
+          </span>
         </>
       )}
       <span className="topbar__gap" />
+      <a className="navpill" href="#/projects" aria-current={here === 'projects' ? 'page' : undefined} aria-label="Мои программы">
+        <Icon name="DocumentOutline" />
+        <span className="navpill__text">Мои программы</span>
+      </a>
       <span className="user-pill">
         <Icon name="ProfileOutline" />
         <span className="user-pill__text">Методист</span>
       </span>
     </header>
-  );
-}
-
-function Crumbs({ title, className = '' }: { title: string; className?: string }) {
-  return (
-    <nav className={`crumbs ${className}`} aria-label="Путь">
-      <a className="crumbs__link" href="#/projects">
-        Мои программы
-      </a>
-      <Icon name="ChevronRight" />
-      <span className="crumbs__current">{title}</span>
-    </nav>
   );
 }
 
@@ -47,10 +43,10 @@ export function Footer() {
   );
 }
 
-export function PageShell({ children }: { children: ReactNode }) {
+export function PageShell({ children, here }: { children: ReactNode; here?: 'projects' }) {
   return (
     <div className="page">
-      <Header />
+      <Header here={here} />
       {children}
       <Footer />
     </div>
@@ -64,12 +60,48 @@ export function NavSlot() {
   return <>{useContext(NavCtx)}</>;
 }
 
-function Ribbon({ project, view, onPick }: { project: Project; view: StepId; onPick: (id: StepId) => void }) {
+const HL_SPRING = { type: 'spring', duration: 0.55, bounce: 0 } as const;
+
+/** Подсветка просматриваемого шага. Позиция считается относительно ленты, а не экрана: так прокрутка при смене шага её не сдвигает. */
+function Ribbon({ project, view, onPick }: { project: Project; view: StepId; onPick: (id: StepId) => void; group?: string }) {
   const states = stepStates(project);
+  const curIdx = STEPS.findIndex((s) => s.id === project.stage);
+  const nav = useRef<HTMLElement>(null);
+  const [hl, setHl] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
+
+  useLayoutEffect(() => {
+    const el = nav.current;
+    if (!el) return;
+    const measure = () => {
+      const row = el.querySelector<HTMLElement>('[aria-current="step"] .step__row');
+      if (!row) return setHl(null);
+      const a = el.getBoundingClientRect();
+      const b = row.getBoundingClientRect();
+      const next = { x: b.left - a.left, y: b.top - a.top, w: b.width, h: b.height };
+      setHl((prev) => (prev && prev.x === next.x && prev.y === next.y && prev.w === next.w && prev.h === next.h ? prev : next));
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [view, project.stage, project.running]);
+
   return (
-    <nav aria-label="Шаги конвейера" className="ribbon">
+    <nav ref={nav} aria-label="Шаги конвейера" className="ribbon">
+      {hl && (
+        <motion.span
+          aria-hidden="true"
+          className="ribbon__hl"
+          initial={false}
+          style={{ left: hl.x, width: hl.w }}
+          animate={{ transform: `translateY(${hl.y}px)`, height: hl.h }}
+          transition={HL_SPRING}
+        />
+      )}
       {STEPS.map((s, i) => (
         <Step
+          last={i === STEPS.length - 1}
+          filled={i < curIdx}
           key={s.id}
           number={i + 1}
           title={s.title}
@@ -119,10 +151,10 @@ export function ProjectShell({
       <div className="pbody">
         <aside className="sidebar">
           <p className="t-caption">Ход работы</p>
-          <Ribbon project={project} view={view} onPick={pick} />
+          <Ribbon project={project} view={view} onPick={pick} group="side" />
         </aside>
 
-        <Crumbs title={crumb} className="crumbs--page" />
+        <p className="projtitle">{crumb}</p>
 
         <div className="stepcompact">
           <button type="button" className="stepcard" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
@@ -137,7 +169,23 @@ export function ProjectShell({
               <Icon name="ChevronDown" className={open ? 'icon--up' : ''} />
             </span>
           </button>
-          {open && <Ribbon project={project} view={view} onPick={pick} />}
+          <AnimatePresence initial={false}>
+            {open && (
+              <motion.div
+                key="ribbon"
+                className="ribbon-reveal"
+                style={{ overflow: 'hidden' }}
+                initial={{ height: 0, opacity: 0 }}
+                animate={{ height: 'auto', opacity: 1 }}
+                exit={{ height: 0, opacity: 0 }}
+                transition={{ duration: 0.32, ease: [0.25, 0.1, 0.25, 1] }}
+              >
+                <div className="ribbon-reveal__inner">
+                  <Ribbon project={project} view={view} onPick={pick} group="compact" />
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
         </div>
 
         <main className="work">
@@ -148,14 +196,20 @@ export function ProjectShell({
               {prev ? (
                 <button type="button" className="navbtn" onClick={() => pick(prev.id)}>
                   <Icon name="ChevronRight" className="icon--flip" />
-                  Назад: {prev.title}
+                  <span className="navbtn__text">
+                    <span className="navbtn__cap">Назад</span>
+                    <span className="navbtn__title">{prev.title}</span>
+                  </span>
                 </button>
               ) : (
                 <span />
               )}
               {browsing && (
                 <button type="button" className="navbtn navbtn--dark" onClick={() => pick(project.stage)}>
-                  К текущему этапу: {STEPS[curIdx].title}
+                  <span className="navbtn__text">
+                    <span className="navbtn__cap">К текущему этапу</span>
+                    <span className="navbtn__title">{STEPS[curIdx].title}</span>
+                  </span>
                   <Icon name="ChevronRight" />
                 </button>
               )}
@@ -163,7 +217,9 @@ export function ProjectShell({
               )
             }
           >
-            {children}
+            <div key={screenOf(view)} className="screen-in">
+              {children}
+            </div>
           </NavCtx.Provider>
         </main>
       </div>
@@ -187,7 +243,7 @@ export function RunningPanel({ title, lines, queued, project }: { title: string;
         <h1 className="t-h2">{title}</h1>
         <Badge state="running">{queued ? 'В очереди' : 'Выполняется'}</Badge>
       </div>
-      <div className="card" role="status" aria-live="polite">
+      <div className="card run-card" role="status" aria-live="polite">
         <p className="t-title">{queued ? 'В очереди: другой комплект уже собирается' : 'Агент работает'}</p>
         <ul className="running-list">
           {lines.map((l) => (
@@ -199,7 +255,7 @@ export function RunningPanel({ title, lines, queued, project }: { title: string;
         </ul>
         {progress && !queued && (
           <div className="run-progress">
-            <progress value={progress.done} max={Math.max(1, progress.total)} aria-label={progress.label} />
+            <Progress value={(progress.done / Math.max(1, progress.total)) * 100} aria-label={progress.label} />
             <p className="t-caption t-muted">{progress.label}</p>
           </div>
         )}

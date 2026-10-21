@@ -102,12 +102,13 @@ export function ExportScreen({ project }: { project: Project }) {
         </div>
       </section>
 
-      <aside className="aside">
-        <div className="card">
+      <aside className="aside aside--export">
+        <div className="card aside__zip">
           <Button variant="primary" block disabled={busy === 'zip' || !api.formats.includes('zip')} onClick={() => download({ key: 'zip', id: 'zip', ext: '.zip', title: 'Архив', note: '' })}>
             Скачать всё архивом
           </Button>
         </div>
+        <div className="aside__notes">
         <h2 className="t-title">Перед выгрузкой</h2>
         {project.knownIssues.length === 0 ? (
           <Note kind="ok" title="Проверка пройдена">
@@ -126,6 +127,7 @@ export function ExportScreen({ project }: { project: Project }) {
           </Note>
         )}
         {excluded > 0 && <Note title={`Убрано из литературы: ${excluded}`}>Решение принято вами на самопроверке.</Note>}
+        </div>
         <ProjectSummary project={project} />
       </aside>
     </div>
@@ -149,7 +151,7 @@ function ProjectSummary({ project }: { project: Project }) {
 
   if (!metrics) {
     return (
-      <div className="card">
+      <div className="card summary">
         <h2 className="t-title">Итоги проекта</h2>
         <p className="t-caption t-secondary">{failed ? 'Итоги не удалось загрузить. Расход: ' + project.usage.rub.toLocaleString('ru-RU', { minimumFractionDigits: 2 }) + ' ₽.' : 'Считаем итоги…'}</p>
       </div>
@@ -159,7 +161,7 @@ function ProjectSummary({ project }: { project: Project }) {
   const rub = (n: number) => `${n.toLocaleString('ru-RU', { minimumFractionDigits: 2 })} ₽`;
   const mine = metrics.methodist.skeletonMinutes === null || metrics.methodist.kitMinutes === null ? null : metrics.methodist.skeletonMinutes + metrics.methodist.kitMinutes;
   return (
-    <div className="card">
+    <div className="card summary">
       <h2 className="t-title">Итоги проекта</h2>
       <div className="saving">
         <p className="t-muted">Оценка эффекта</p>

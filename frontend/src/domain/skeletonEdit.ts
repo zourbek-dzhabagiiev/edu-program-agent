@@ -1,6 +1,7 @@
 import type { Competency, Module, Outcome, OutcomeKind, Skeleton } from './types';
 
-const PREFIX: Record<OutcomeKind, string> = { knowledge: 'Зн', ability: 'Ум', skill: 'Нв' };
+// Как в программах ДПО и вузов: З — знания, У — умения, Н — навыки (раздел «Навыки» в образце АЦР)
+const PREFIX: Record<OutcomeKind, string> = { knowledge: 'З', ability: 'У', skill: 'Н' };
 
 const nextNumber = (ids: string[], pattern: RegExp): number =>
   ids.reduce((max, id) => Math.max(max, Number(pattern.exec(id)?.[1] ?? 0)), 0) + 1;

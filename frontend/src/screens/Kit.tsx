@@ -191,13 +191,13 @@ export function KitScreen({ project, reload }: { project: Project; reload: () =>
         : { title: 'Литература', note: 'Не подобрана, раздел помечен для методиста', done: false, trust: undefined },
     ];
     return (
-      <section className="col col--narrow">
+      <div className="work__grid">
+      <section className="col">
         <NavSlot />
         <div className="head">
           <h1 className="t-h2">Комплект</h1>
           <Badge state="done">Готово</Badge>
         </div>
-        {auto && <AutoCheckBanner total={auto.total} failed={auto.total - auto.ok} targetId="kit-parts" />}
         {(extras.errors ?? []).map((e) => (
           <Note key={e.part} kind="err" title="Часть комплекта не собрана">
             {e.message}
@@ -231,6 +231,10 @@ export function KitScreen({ project, reload }: { project: Project; reload: () =>
         <LecturesCard project={project} reload={reload} />
         <EditPartsCard project={project} reload={reload} />
       </section>
+      <aside className="aside">
+        {auto && <AutoCheckBanner total={auto.total} failed={auto.total - auto.ok} targetId="kit-parts" />}
+      </aside>
+      </div>
     );
   }
   const parts = [

@@ -5,7 +5,7 @@ import type { Skeleton } from './types';
 const base = (): Skeleton => ({
   goal: 'g',
   outcomes: [
-    { id: 'Зн1', kind: 'knowledge', text: 'a' },
+    { id: 'З1', kind: 'knowledge', text: 'a' },
     { id: 'У1', kind: 'ability', text: 'b' },
   ],
   modules: [
@@ -14,7 +14,7 @@ const base = (): Skeleton => ({
       title: 'Модуль 1. Тест',
       plannedHours: 12,
       topics: [
-        { id: 't1', title: 'T1', hours: { lec: 2, pr: 4, lab: 0, srs: 2 }, outcomeIds: ['Зн1'] },
+        { id: 't1', title: 'T1', hours: { lec: 2, pr: 4, lab: 0, srs: 2 }, outcomeIds: ['З1'] },
         { id: 't2', title: 'T2', hours: { lec: 1, pr: 2, lab: 0, srs: 1 }, outcomeIds: ['У1'] },
       ],
     },
@@ -78,15 +78,15 @@ describe('checkSkeleton', () => {
     const s = base();
     expect(checkSkeleton(s, 14).issues.some((i) => i.code === 'competency.none' && i.severity === 'warn')).toBe(true);
     s.competencies = [
-      { id: 'К1', title: '', outcomeIds: [s.outcomes[0].id] },
-      { id: 'К2', title: 'Вторая', outcomeIds: [s.outcomes[0].id] },
-      { id: 'К3', title: 'Пустая', outcomeIds: [] },
+      { id: 'ПК-1', title: '', outcomeIds: [s.outcomes[0].id] },
+      { id: 'ПК-2', title: 'Вторая', outcomeIds: [s.outcomes[0].id] },
+      { id: 'ПК-3', title: 'Пустая', outcomeIds: [] },
     ];
     const codes = checkSkeleton(s, 14).issues.map((i) => i.code);
     for (const c of ['competency.title-empty', 'competency.duplicate', 'competency.empty', 'competency.unassigned', 'competency.kinds']) {
       expect(codes).toContain(c);
     }
-    s.competencies = [{ id: 'К1', title: 'Одна', outcomeIds: s.outcomes.map((o) => o.id) }];
+    s.competencies = [{ id: 'ПК-1', title: 'Одна', outcomeIds: s.outcomes.map((o) => o.id) }];
     expect(checkSkeleton(s, 14).issues.filter((i) => i.code.startsWith('competency') && i.severity === 'error')).toEqual([]);
   });
 });
@@ -94,7 +94,7 @@ describe('checkSkeleton', () => {
 describe('checkSkeleton: ссылки на результаты', () => {
   it('находит тему со ссылкой на несуществующий результат', () => {
     const s = base();
-    s.modules[0].topics[0].outcomeIds = ['Зн1', 'К4'];
+    s.modules[0].topics[0].outcomeIds = ['З1', 'ПК-4'];
     const codes = errorsOf(checkSkeleton(s, 12, {})).map((i) => i.code);
     expect(codes).toContain('ref.unknown-outcome');
   });

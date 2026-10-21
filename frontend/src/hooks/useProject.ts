@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { toast } from 'sonner';
 import { api } from '../api';
+import { STEPS } from '../domain/types';
 import { chooseMode } from '../domain/liveMode';
 import type { Project } from '../domain/types';
 
@@ -98,11 +100,13 @@ export function useProject(id: string) {
 
   const wasActive = useRef(false);
   useEffect(() => {
-    if (wasActive.current && !active && document.visibilityState === 'hidden' && !document.title.startsWith(DONE_PREFIX)) {
-      document.title = DONE_PREFIX + document.title;
+    if (wasActive.current && !active) {
+      if (document.visibilityState === 'hidden' && !document.title.startsWith(DONE_PREFIX)) document.title = DONE_PREFIX + document.title;
+      const next = STEPS.find((s) => s.id === project?.stage);
+      if (next && !project?.error) toast.success('Шаг завершён', { description: `Теперь: ${next.title}` });
     }
     wasActive.current = active;
-  }, [active]);
+  }, [active, project?.stage, project?.error]);
 
   return { project, setProject, error, reload };
 }

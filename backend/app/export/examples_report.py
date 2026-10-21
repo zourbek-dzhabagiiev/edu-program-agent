@@ -55,7 +55,7 @@ def _skeleton_md(res: Dict[str, Any]) -> List[str]:
     sk = res["skeleton"]
     lines = ["", f"**Цель.** {sk['goal']}", "", "**Результаты обучения**", ""]
     lines += [f"- {o['id']} ({KIND.get(o['kind'], o['kind'])}): {o['text']}" for o in sk["outcomes"]]
-    lines += ["", "| Модуль / тема | Лек | Пр | Лаб | СРС | Всего | Результаты |", "| --- | --- | --- | --- | --- | --- | --- |"]
+    lines += ["", "| Модуль / тема | ЛК | ПР | ЛБ | СРС | Всего | Результаты |", "| --- | --- | --- | --- | --- | --- | --- |"]
     for m in sk["modules"]:
         lines.append(f"| **{m['title']}** | | | | | **{_n(m['plannedHours'])}** | |")
         for t in m["topics"]:

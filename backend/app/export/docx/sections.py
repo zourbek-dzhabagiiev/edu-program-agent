@@ -15,7 +15,8 @@ from .tables import (EMPTY, UNCONFIRMED, competency_table, coverage_table, map_t
                      table)
 
 KIND_TITLES = {"knowledge": "Знания", "ability": "Умения", "skill": "Навыки"}
-PLAN_HEADER = ["Раздел", "Всего, ч", "Лекции", "Практики", "Лаборат.", "СРС", "Форма контроля"]
+# Как в учебном плане образца АЦР (ДПП, 248 ч)
+PLAN_HEADER = ["Раздел", "Трудоёмкость, всего (час.)", "ЛК", "ПР", "ЛБ", "СРС (час.)", "Форма контроля"]
 
 
 def write_goal(ctx: DocContext) -> bool:

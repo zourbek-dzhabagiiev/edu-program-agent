@@ -33,7 +33,7 @@ def test_regenerate_module_tests_changes_only_that_module(tmp_path):
     c, backend, pid, _ = ready(tmp_path)
     before = kit_of(tmp_path, pid)
     lec_before = c.get(f"/projects/{pid}/lectures").json()
-    new2 = {"questions": [q("Ум1", "новый1"), q("Ум1", "новый2"), q("Ум1", "новый3")], "tasks": [task(["Ум1"])]}
+    new2 = {"questions": [q("У1", "новый1"), q("У1", "новый2"), q("У1", "новый3")], "tasks": [task(["У1"])]}
     backend._responses.extend([reply(new2), OK])
     r = regen(c, pid, "module_tests", "m2", "Сделай вопросы про циклы")
     assert r.status_code == 200 and r.json()["regen"] is None
@@ -52,7 +52,7 @@ def test_regenerate_module_tests_changes_only_that_module(tmp_path):
 def test_regenerate_task_and_report_and_docx(tmp_path):
     c, backend, pid, _ = ready(tmp_path)
     before = kit_of(tmp_path, pid)
-    t = task(["Зн1"])
+    t = task(["З1"])
     t["title"] = "Совсем новое задание"
     backend._responses.append(reply({"questions": [], "tasks": [t]}))
     assert regen(c, pid, "task", "m1-z1", "Проще").status_code == 200
@@ -67,7 +67,7 @@ def test_regenerate_task_and_report_and_docx(tmp_path):
 def test_revert_restores_previous_version_exactly(tmp_path):
     c, backend, pid, _ = ready(tmp_path)
     before = kit_of(tmp_path, pid)["modules"][0]["tasks"][0]
-    t = task(["Зн1"])
+    t = task(["З1"])
     t["title"] = "Другое"
     backend._responses.append(reply({"questions": [], "tasks": [t]}))
     regen(c, pid, "task", "m1-z1")
@@ -81,11 +81,11 @@ def test_revert_restores_previous_version_exactly(tmp_path):
 def test_report_is_recomputed_after_new_questions(tmp_path):
     c, backend, pid, _ = ready(tmp_path)
     cov_before = kit_of(tmp_path, pid)["coverage"]
-    only_one = {"questions": [q("Ум1", "единственный")], "tasks": [task(["Ум1"])]}
+    only_one = {"questions": [q("У1", "единственный")], "tasks": [task(["У1"])]}
     backend._responses.extend([reply(only_one), OK])
     regen(c, pid, "module_tests", "m2")
     kit = kit_of(tmp_path, pid)
-    assert kit["coverage"]["Ум1"] != cov_before["Ум1"]
+    assert kit["coverage"]["У1"] != cov_before["У1"]
     full = c.get(f"/projects/{pid}").json()["report"]["fullReport"]
     assert full["summary"]["total"] == len(full["checklist"])
 

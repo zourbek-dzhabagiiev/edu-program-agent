@@ -63,7 +63,7 @@ function ProjectPage({ id, step }: { id: string; step: StepId | null }) {
       <PageShell>
         <main className="home home--top">
           <div className="home__col">
-            <Loading />
+            <Loading page />
           </div>
         </main>
       </PageShell>

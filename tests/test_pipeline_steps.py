@@ -54,13 +54,13 @@ def topic(tid, weight, oid, split=None):
             "split": split or {"lec": 40, "pr": 40, "lab": 0, "srs": 20}}
 
 
-def draft(att=2, outcome_for_t3="Ум1", split=None):
+def draft(att=2, outcome_for_t3="У1", split=None):
     return json.dumps({
         "goal": "Цель",
-        "outcomes": [{"id": "Зн1", "kind": "knowledge", "text": "знать"}, {"id": "Ум1", "kind": "ability", "text": "уметь"}],
-        "competencies": [{"id": "К1", "title": "Работа с Python", "outcomeIds": ["Зн1", "Ум1"]}],
+        "outcomes": [{"id": "З1", "kind": "knowledge", "text": "знать"}, {"id": "У1", "kind": "ability", "text": "уметь"}],
+        "competencies": [{"id": "ПК-1", "title": "Работа с Python", "outcomeIds": ["З1", "У1"]}],
         "modules": [
-            {"id": "m1", "title": "Модуль 1. Основы", "topics": [topic("t1", 2, ["Зн1"], split), topic("t2", 3, ["Зн1"], split)]},
+            {"id": "m1", "title": "Модуль 1. Основы", "topics": [topic("t1", 2, ["З1"], split), topic("t2", 3, ["З1"], split)]},
             {"id": "m2", "title": "Модуль 2. Практика", "topics": [topic("t3", 3, [outcome_for_t3] if outcome_for_t3 else [], split)]},
         ],
         "attestation": {"form": "Защита проекта", "hours": att},
@@ -96,7 +96,7 @@ def test_uncovered_outcome_is_fed_back_and_fixed():
     c, backend = client(draft(outcome_for_t3=None), draft())
     res = build_skeleton(c, req)
     assert res.ok and res.attempts == 2
-    assert "Ум1" in backend.calls[1]["messages"][1]["content"]
+    assert "У1" in backend.calls[1]["messages"][1]["content"]
 
 
 def test_bad_structure_is_retried():

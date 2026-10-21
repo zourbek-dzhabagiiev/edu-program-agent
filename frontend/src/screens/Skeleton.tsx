@@ -16,10 +16,11 @@ import { plural } from '../domain/plural';
 
 const KIND_TITLE: Record<OutcomeKind, string> = { knowledge: 'Знания', ability: 'Умения', skill: 'Навыки' };
 const HOURS_FIELDS: { key: HoursField; label: string; short: string }[] = [
-  { key: 'lec', label: 'Лекции', short: 'Лек.' },
-  { key: 'pr', label: 'Практики', short: 'Пр.' },
-  { key: 'lab', label: 'Лабораторные', short: 'Лаб.' },
-  { key: 'srs', label: 'Самостоятельная работа', short: 'СРС' },
+  // Сокращения как в образце АЦР (программа повышения квалификации, таблица учебного плана)
+  { key: 'lec', label: 'Лекции', short: 'ЛК' },
+  { key: 'pr', label: 'Практические занятия', short: 'ПР' },
+  { key: 'lab', label: 'Лабораторные занятия', short: 'ЛБ' },
+  { key: 'srs', label: 'Самостоятельная работа слушателей', short: 'СРС' },
 ];
 
 function NumCell({
@@ -189,6 +190,12 @@ function CompetenciesCard({ skel, readOnly, withFunction, standards, change, onA
         <h2 className="t-title">Карта компетенций</h2>
         <span className="t-caption t-muted">{comps.length} {plural(comps.length, 'компетенция', 'компетенции', 'компетенций')}</span>
       </div>
+      {!readOnly && (
+        <p className="edit-hint">
+          <Icon name="EditOutline" />
+          Нажмите на текст, чтобы изменить. Правки сохраняются сразу.
+        </p>
+      )}
       <div className="comps">
         {comps.map((c) => (
           <div key={c.id} className="comp">
@@ -493,6 +500,12 @@ export function SkeletonScreen({ project, readOnly, reload }: { project: Project
             <TrustBadge provenance={skel.outcomes.some((o) => o.provenance === 'methodist') ? 'methodist' : skel.outcomes[0]?.provenance} />
             <span className="t-caption t-muted">{skel.outcomes.length} {plural(skel.outcomes.length, 'результат', 'результата', 'результатов')}</span>
           </div>
+          {!readOnly && (
+            <p className="edit-hint">
+              <Icon name="EditOutline" />
+              Нажмите на текст, чтобы изменить. Правки сохраняются сразу.
+            </p>
+          )}
           <div className="outcomes">
             {(['knowledge', 'ability', 'skill'] as OutcomeKind[]).map((k) => (
               <div key={k} className="outcomes__col">
@@ -549,6 +562,7 @@ export function SkeletonScreen({ project, readOnly, reload }: { project: Project
                 </span>
               ))}
               <span className="plan__h plan__h--strong">Всего</span>
+              <span className="plan__h" title="Сколько часов должно быть по плану">План</span>
               <span className="t-caption t-muted">Результаты</span>
               <span />
             </div>
@@ -576,8 +590,7 @@ export function SkeletonScreen({ project, readOnly, reload }: { project: Project
                   <span className={`cell cell--sum cell--total${modErr(m.id) ? ' cell--err' : ''}`} data-label="Всего" data-err={modErr(m.id)}>
                     {checks.totals.modules[m.id]}
                   </span>
-                  <span className="plan__planned">
-                    <span className="t-caption t-muted">план</span>
+                  <span className="cellwrap" data-label="План">
                     <NumCell
                       label={`План модуля «${m.title}», часов`}
                       value={m.plannedHours}
@@ -585,8 +598,8 @@ export function SkeletonScreen({ project, readOnly, reload }: { project: Project
                       invalid={modErr(m.id)}
                       onChange={(n) => change({ ...skel, modules: skel.modules.map((x) => (x.id === m.id ? { ...x, plannedHours: n } : x)) })}
                     />
-                    <span className="t-caption t-muted">ч</span>
                   </span>
+                  <span />
                   {readOnly ? (
                     <span />
                   ) : (
@@ -620,6 +633,7 @@ export function SkeletonScreen({ project, readOnly, reload }: { project: Project
                     <span className="cell cell--sum" data-label="Всего">
                       {rowTotal(t.hours)}
                     </span>
+                    <span className="plan__gap" />
                     <OutcomePicker
                       outcomes={skel.outcomes}
                       selected={t.outcomeIds}
@@ -669,6 +683,7 @@ export function SkeletonScreen({ project, readOnly, reload }: { project: Project
                   onChange={(n) => change({ ...skel, attestation: { ...skel.attestation, hours: n } })}
                 />
               </span>
+              <span className="plan__gap" />
               <span />
               <span />
             </div>
@@ -683,11 +698,17 @@ export function SkeletonScreen({ project, readOnly, reload }: { project: Project
               <span className={`cell cell--sum cell--total${totalErr ? ' cell--err' : ''}`} data-label="Всего" data-err={totalErr}>
                 {checks.totals.sum}
               </span>
-              <span className="t-secondary">из {checks.totals.requested}</span>
+              <span className="cell cell--plan" data-label="План" title="Объём из запроса">
+                {checks.totals.requested}
+              </span>
+              <span />
               <span />
             </div>
           </div>
           </div>
+          <p className="plan-legend t-caption t-muted">
+            {HOURS_FIELDS.map((f) => `${f.short} — ${f.label.toLowerCase()}`).join(', ')}.
+          </p>
         </div>
       </section>
 

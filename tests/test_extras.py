@@ -48,12 +48,12 @@ def test_modules_run_in_parallel_and_keep_their_order(monkeypatch):
     sk, req = skeleton()
     kit = build_assessment(LLMClient(ByPrompt()), sk, req)
     assert [m["moduleId"] for m in kit["modules"]] == ["m1", "m2"] and kit["ok"]
-    assert kit["modules"][0]["questions"][0]["outcomeId"] == "Зн1" and kit["modules"][1]["questions"][0]["outcomeId"] == "Ум1"
+    assert kit["modules"][0]["questions"][0]["outcomeId"] == "З1" and kit["modules"][1]["questions"][0]["outcomeId"] == "У1"
 
 
-ATT = json.dumps({"criteria": [{"text": "Проект запускается и решает заявленную задачу", "weight": 3, "outcomeIds": ["Зн1", "Ум1"]},
-                               {"text": "Автор объясняет принятые решения", "weight": 1, "outcomeIds": ["Зн1"]},
-                               {"text": "Код оформлен и содержит комментарии", "weight": 1, "outcomeIds": ["Ум1"]}]}, ensure_ascii=False)
+ATT = json.dumps({"criteria": [{"text": "Проект запускается и решает заявленную задачу", "weight": 3, "outcomeIds": ["З1", "У1"]},
+                               {"text": "Автор объясняет принятые решения", "weight": 1, "outcomeIds": ["З1"]},
+                               {"text": "Код оформлен и содержит комментарии", "weight": 1, "outcomeIds": ["У1"]}]}, ensure_ascii=False)
 
 
 def test_attestation_criteria_and_final_test_are_built(monkeypatch):
@@ -76,9 +76,9 @@ def test_attestation_failure_is_not_fatal(monkeypatch):
 
 
 def test_final_test_skips_doubtful_questions_and_reports_shortage():
-    modules = [{"questions": [{"id": "a", "outcomeId": "Зн1", "difficulty": "basic"},
-                              {"id": "b", "outcomeId": "Зн1", "difficulty": "medium", "review": "сомнение"}]}]
-    ft = build_final_test(modules, 5, ["Зн1"])
+    modules = [{"questions": [{"id": "a", "outcomeId": "З1", "difficulty": "basic"},
+                              {"id": "b", "outcomeId": "З1", "difficulty": "medium", "review": "сомнение"}]}]
+    ft = build_final_test(modules, 5, ["З1"])
     assert ft["questionIds"] == ["a"] and ft["shortage"] == 4
 
 

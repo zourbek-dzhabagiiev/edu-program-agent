@@ -210,7 +210,7 @@ def rebalance(sk: Skeleton, request: Request) -> List[str]:
 
 
 def drop_unknown_outcomes(sk: Skeleton) -> List[str]:
-    """Модель иногда пишет в тему идентификаторы компетенций («К1») вместо результатов: убираем такие ссылки."""
+    """Модель иногда пишет в тему идентификаторы компетенций («ПК-1») вместо результатов: убираем такие ссылки."""
     known = {o.id for o in sk.outcomes}
     notes: List[str] = []
     for m in sk.modules:
@@ -269,7 +269,7 @@ def build_skeleton(client: LLMClient, request: Request, max_attempts: int = 3) -
             sk = allocate_hours(parse_json(text), request)
         except (KeyError, TypeError, AttributeError) as e:
             raise ValueError(f"неверная структура каркаса: {e!r}")
-        state["notes"] = drop_unknown_outcomes(sk) + normalize_competencies(sk) + verify_competencies(sk, request)
+        state["notes"] = drop_unknown_outcomes(sk) + normalize_competencies(sk, request.template) + verify_competencies(sk, request)
         state["sk"] = sk
         return sk
 

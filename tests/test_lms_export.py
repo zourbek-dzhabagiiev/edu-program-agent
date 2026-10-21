@@ -6,7 +6,7 @@ from app.export.lms import to_csv, to_gift, to_moodle_xml
 
 KIT = {"modules": [{"moduleId": "m1", "questions": [
     {"id": "m1-q1", "text": "Что делает a=b?", "options": ["Присваивает {b}", "Сравнивает", "Удаляет", "Печатает ~"],
-     "answer": 0, "outcomeId": "Зн1", "difficulty": "basic"}], "tasks": []}]}
+     "answer": 0, "outcomeId": "З1", "difficulty": "basic"}], "tasks": []}]}
 TITLES = {"m1": "Модуль 1. Основы"}
 
 
@@ -26,7 +26,7 @@ def test_moodle_xml_is_valid_with_one_correct_answer():
 
 def test_csv_roundtrip():
     rows = list(csv.reader(StringIO(to_csv(KIT, TITLES))))
-    assert rows[0][:3] == ["module", "id", "question"] and rows[1][7] == "A" and rows[1][8] == "Зн1"
+    assert rows[0][:3] == ["module", "id", "question"] and rows[1][7] == "A" and rows[1][8] == "З1"
 
 
 def test_review_flag_is_visible_in_all_formats():

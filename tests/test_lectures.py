@@ -17,7 +17,7 @@ def plan(shares=(10, 50, 30, 10)):
     return [{"stage": f"Этап {i}", "share": s, "content": f"Содержание {i}"} for i, s in enumerate(shares, 1)]
 
 
-def slide(kind="content", oids=("Зн1",), **kw):
+def slide(kind="content", oids=("З1",), **kw):
     base = {"kind": kind, "title": "Заголовок", "bullets": ["Пункт"], "code": "", "notes": "Заметка", "outcomeIds": list(oids)}
     base.update(kw)
     return base

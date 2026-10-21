@@ -1,4 +1,6 @@
-import { useEffect, useId, useRef } from 'react';
+import { useId } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
+import { Dialog as ShDialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, TextareaHTMLAttributes } from 'react';
 import { Icon } from './Icon';
 import gigaDesktop from '../assets/logo/gigacowork-desktop.svg';
@@ -194,6 +196,8 @@ export function Step({
   detail,
   current,
   viewing,
+  last,
+  filled,
   onClick,
 }: {
   state: StepState;
@@ -203,28 +207,42 @@ export function Step({
   detail?: string;
   /** Текущий этап проекта. */
   current: boolean;
-  /** Просматриваемый этап (белая карточка). */
+  /** Просматриваемый этап: за ним плавно переезжает белая карточка. */
   viewing: boolean;
+  /** Последний шаг: линии вниз нет. */
+  last?: boolean;
+  /** Линия до следующего шага закрашена (этот шаг пройден). */
+  filled?: boolean;
   onClick?: () => void;
 }) {
   const clickable = !!onClick && state !== 'pending';
-  const away = viewing && !current;
-  const tag = away ? 'Вы здесь' : current && !viewing ? 'Текущий' : undefined;
+  const iconName = STATE_ICON[state];
   const body = (
     <>
+      {!last && <span className={`step__seg${filled ? ' step__seg--filled' : ''}`} aria-hidden="true" />}
       <span className="step__rail">
         <span className={`step__dot step__dot--${state}`}>
-          {STATE_ICON[state] ? <Icon name={STATE_ICON[state]!} className={state === 'running' ? 'icon--spin' : ''} /> : number}
+          <AnimatePresence mode="popLayout" initial={false}>
+            <motion.span
+              key={state}
+              className="step__glyph"
+              initial={{ opacity: 0, transform: 'scale(0.5)' }}
+              animate={{ opacity: 1, transform: 'scale(1)' }}
+              exit={{ opacity: 0, transform: 'scale(0.5)' }}
+              transition={{ duration: 0.45, ease: [0.25, 0.1, 0.25, 1] }}
+            >
+              {iconName ? <Icon name={iconName} className={state === 'running' ? 'icon--spin' : ''} /> : number}
+            </motion.span>
+          </AnimatePresence>
         </span>
       </span>
-      <span className={`step__row${away ? ' step__row--viewing' : ''}`}>
+      <span className={`step__row${viewing ? ' step__row--viewing' : ''}`}>
         <span className="step__head">
           <span className={`step__title step__title--${state}`}>{title}</span>
           <span className="step__exec">
             <Icon name={EXEC_ICON[executor]} />
             {current && EXEC_LABEL[executor]}
           </span>
-          {tag && <span className="step__tag">{tag}</span>}
         </span>
         {current && detail && <span className="step__detail">{detail}</span>}
       </span>
@@ -255,21 +273,17 @@ export function Dialog({
   children: ReactNode;
   actions: ReactNode;
 }) {
-  const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const d = ref.current;
-    if (!d) return;
-    if (open && !d.open) d.showModal();
-    if (!open && d.open) d.close();
-  }, [open]);
   return (
-    <dialog ref={ref} className="dialog" onClose={onClose} onClick={(e) => e.target === ref.current && onClose()}>
-      <div className="dialog__box">
-        <h2 className="dialog__title">{title}</h2>
+    <ShDialog open={open} onOpenChange={(v) => !v && onClose()}>
+      <DialogContent className="sb-dialog" aria-describedby={undefined}>
+        <DialogHeader>
+          <DialogTitle>{title}</DialogTitle>
+          <DialogDescription className="sr-only">{title}</DialogDescription>
+        </DialogHeader>
         <div className="dialog__body">{children}</div>
         <div className="dialog__actions">{actions}</div>
-      </div>
-    </dialog>
+      </DialogContent>
+    </ShDialog>
   );
 }
 

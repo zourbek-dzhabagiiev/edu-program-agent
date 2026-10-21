@@ -237,7 +237,7 @@ def test_revert_and_lecture_regeneration_refuse_when_part_is_busy(tmp_path, monk
     found = _capture_service(monkeypatch)
     c, backend, pid, _ = ready(tmp_path)
     svc = found[-1]
-    backend._responses.append(reply({"questions": [], "tasks": [task(["Зн1"])]}))
+    backend._responses.append(reply({"questions": [], "tasks": [task(["З1"])]}))
     assert regen(c, pid, "task", "m1-z1", "Проще").status_code == 200
     body = {"target": {"kind": "task", "id": "m1-z1"}, "version": 1}
     assert svc.claim(f"{pid}#regen")

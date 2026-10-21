@@ -1,0 +1,369 @@
+/* Движение и доработки оболочки (песочница). Идёт вне слоёв и перекрывает legacy. */
+:root {
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-soft: cubic-bezier(0.25, 0.1, 0.25, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --topbar-h: 65px;
+}
+
+/* ---------- Фиксированные шапка и ход работы ---------- */
+.topbar { position: sticky; top: 0; z-index: 30; background: rgba(255, 255, 255, 0.88); -webkit-backdrop-filter: saturate(180%) blur(12px); backdrop-filter: saturate(180%) blur(12px); }
+@media (min-width: 1024px) {
+  .pbody { align-items: start; }
+  .sidebar { position: sticky; top: var(--topbar-h); height: calc(100vh - var(--topbar-h)); overflow-y: auto; align-self: start; }
+}
+
+.topbar__title { font-weight: 600; font-size: 14px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.navpill {
+  display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 14px; border-radius: var(--radius-full);
+  border: 1px solid var(--color-border-default); background: var(--color-bg-surface); color: var(--color-text-primary);
+  font-size: 13px; font-weight: 500; text-decoration: none; white-space: nowrap;
+  transition: background-color 240ms var(--ease-soft), border-color 240ms var(--ease-soft), transform 160ms var(--ease-out);
+}
+.navpill:active { transform: scale(0.97); }
+.navpill[aria-current='page'] { background: var(--color-bg-inverse); color: var(--color-text-inverse); border-color: var(--color-bg-inverse); }
+.navpill[aria-current='page'] .icon { color: var(--color-icon-inverse); }
+@media (hover: hover) and (pointer: fine) {
+  .navpill:hover:not([aria-current='page']) { background: var(--color-bg-subtle); border-color: var(--color-border-hover); }
+}
+.projtitle { display: none; }
+@media (max-width: 1023px) {
+  .navpill { width: 40px; padding: 0; justify-content: center; }
+  .navpill__text { display: none; }
+}
+@media (max-width: 599px) {
+  .topbar__title { display: none; }
+  .projtitle { display: block; font-weight: 600; margin: var(--space-lg) var(--space-lg) 0; }
+  .projtitle + .stepcompact { margin-top: var(--space-md); }
+}
+
+/* ---------- Контраст меток в списках ---------- */
+.badge--quiet.badge--decision { background: var(--color-bg-surface); color: var(--color-text-secondary); box-shadow: inset 0 0 0 1px var(--color-border-input); }
+.badge--quiet.badge--decision .icon { color: var(--color-icon-primary); }
+.badge--quiet.badge--done { background: var(--color-bg-surface); box-shadow: inset 0 0 0 1px var(--color-border-soft); }
+
+/* ---------- Нажатие и наведение ---------- */
+.btn, .example, .plist__item { transition-property: background-color, border-color, transform, box-shadow; transition-duration: 240ms; transition-timing-function: var(--ease-out); }
+.btn:active:not(:disabled), .example:active { transform: scale(0.97); }
+@media (hover: hover) and (pointer: fine) {
+  .example:hover { background: var(--color-bg-subtle); }
+}
+/* Фокус показывает только само поле (рамка и кольцо), карточка вокруг не меняется */
+
+/* ---------- Появление ---------- */
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.home__col > * { animation: rise 420ms var(--ease-out) both; }
+.home__col > :nth-child(2) { animation-delay: 50ms; }
+.home__col > :nth-child(3) { animation-delay: 100ms; }
+.home__col > :nth-child(4) { animation-delay: 150ms; }
+.home__col > :nth-child(5) { animation-delay: 200ms; }
+@keyframes screen-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.screen-in { animation: screen-in 260ms var(--ease-out) both; }
+
+/* ---------- Лента шагов ---------- */
+.ribbon::before { content: none; }
+.step { position: relative; }
+.step__seg { position: absolute; left: 13px; top: 34px; bottom: -10px; width: 2px; background: var(--color-border-default); border-radius: 2px; z-index: 0; overflow: hidden; }
+.step__seg::after { content: ''; position: absolute; inset: 0; background: var(--color-bg-inverse); transform: scaleY(0); transform-origin: top; transition: transform 900ms var(--ease-in-out); }
+.step__seg--filled::after { transform: scaleY(1); }
+.step__glyph { display: flex; align-items: center; justify-content: center; }
+.step__row { position: relative; border-color: transparent; background: transparent; transition: background-color 150ms var(--ease-out); }
+.step__row--viewing { background: transparent; border-color: transparent; }
+.ribbon__hl { position: absolute; top: 0; left: 0; border-radius: var(--radius-md); background: var(--color-bg-soft); border: 1px solid var(--color-border-default); z-index: 0; pointer-events: none; }
+.step__head, .step__detail { position: relative; z-index: 1; }
+.step__tag { display: none; }
+.step__dot { transition: background-color 400ms var(--ease-soft), box-shadow 400ms var(--ease-soft), color 400ms var(--ease-soft); }
+.step__rail { position: relative; }
+.step__dot { position: relative; }
+@keyframes ripple { 0% { box-shadow: 0 0 0 0 rgba(23, 31, 45, 0.38); } 75%, 100% { box-shadow: 0 0 0 10px rgba(23, 31, 45, 0); } }
+.step__title { transition: color 200ms var(--ease-out); }
+@media (hover: hover) and (pointer: fine) {
+  .step--btn:hover .step__row:not(.step__row--viewing) { background: var(--color-bg-subtle); }
+}
+.step__dot { transition-property: background-color, box-shadow, color, transform; }
+
+/* ---------- Диалог (shadcn) ---------- */
+.sb-dialog { font-family: var(--font); }
+
+@media (prefers-reduced-motion: reduce) {
+  .home__col > *, .screen-in { animation: none; }
+    .step__seg::after { transition: none; }
+}
+
+.home__rowhead { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-md); }
+.home__all { font-size: 13px; font-weight: 500; color: var(--color-text-secondary); text-decoration: none; }
+.home__all:hover { color: var(--color-text-primary); text-decoration: underline; }
+
+.plist--loading .plist__item:hover { background: transparent; }
+.plist--loading .plist__item { cursor: default; }
+
+.aside { top: calc(var(--topbar-h) + var(--space-lg)); }
+:root { --color-line-success: #4e9a68; }
+.step__seg::after { background: var(--color-line-success); }
+.step__dot--done { background: var(--color-bg-success); box-shadow: inset 0 0 0 1.5px var(--color-line-success); color: var(--color-icon-on-success); }
+@media (max-width: 1023px) { .topbar { position: sticky; } }
+
+/* ---------- Метка «Готово»: один смысл у зелёного ---------- */
+:root {
+  --color-bg-success: #dff1e6;
+  --color-border-success: #8ec7a2;
+  --color-text-success: #103b24;
+  --color-icon-on-success: #17692f;
+}
+.badge--done, .badge--quiet.badge--done { background: var(--color-bg-success); color: var(--color-text-success); box-shadow: inset 0 0 0 1px var(--color-border-success); }
+.badge--done .icon { color: var(--color-icon-on-success); }
+
+/* ---------- Боковая панель: только ход работы липнет, фон на всю высоту ---------- */
+@media (min-width: 1024px) {
+  .pbody { background: linear-gradient(to right, var(--color-bg-surface) 0 calc(var(--shell-gutter) + 320px), transparent 0); }
+  .sidebar { background: transparent; height: auto; max-height: calc(100dvh - var(--topbar-h)); }
+}
+
+/* ---------- Раскрывающиеся блоки ---------- */
+@supports (interpolate-size: allow-keywords) {
+  .more { interpolate-size: allow-keywords; }
+  .more::details-content { block-size: 0; overflow: hidden; transition: block-size 320ms var(--ease-soft), content-visibility 320ms var(--ease-soft) allow-discrete; }
+  .more[open]::details-content { block-size: auto; }
+}
+.more summary .icon { transition: transform 320ms var(--ease-soft); }
+
+/* ---------- Подсказка в поле запроса ---------- */
+.composer__field { position: relative; }
+.ghostph {
+  position: absolute; inset: 0; padding: calc(var(--space-md) + 1px) calc(var(--space-lg) + 1px); pointer-events: none; overflow: hidden;
+  font-size: 14px; line-height: 20px; color: var(--color-text-muted); white-space: pre-wrap; overflow-wrap: break-word;
+  transition: opacity 650ms var(--ease-soft), filter 650ms var(--ease-soft);
+}
+.ghostph--fade { opacity: 0; filter: blur(2px); }
+.ghostph span { animation: ghost-in 420ms var(--ease-soft) both; }
+.ghostph__caret { display: inline-block; width: 1px; height: 16px; margin-left: 1px; vertical-align: -3px; background: var(--color-text-muted); animation: caret 1.1s steps(1) infinite; }
+.ghostph--fade .ghostph__caret, .ghostph--gap .ghostph__caret { opacity: 0; animation: none; }
+@keyframes ghost-in { from { opacity: 0; filter: blur(3px); } to { opacity: 1; filter: none; } }
+@keyframes caret { 50% { opacity: 0; } }
+
+/* ---------- «Мои программы» без движения ---------- */
+.home__col--static > * { animation: none; }
+.plist--loading .animate-pulse { animation: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .ghostph span, .ghostph__caret { animation: none; }
+  .more::details-content, .more summary .icon { transition: none; }
+}
+
+/* ---------- «Все программы»: кнопка, а не ссылка в тексте ---------- */
+.home__all {
+  display: inline-flex; align-items: center; gap: 6px; height: 40px; padding: 0 14px 0 16px; border-radius: var(--radius-full);
+  border: 1px solid var(--color-border-default); background: var(--color-bg-surface); color: var(--color-text-primary);
+  font-size: 13px; font-weight: 500; text-decoration: none;
+  transition: background-color 240ms var(--ease-soft), border-color 240ms var(--ease-soft), transform 160ms var(--ease-out);
+}
+.home__all:hover { text-decoration: none; }
+.home__all:active { transform: scale(0.97); }
+.home__count { min-width: 20px; height: 20px; padding: 0 6px; border-radius: var(--radius-full); background: var(--color-bg-soft); font-size: 12px; line-height: 20px; text-align: center; }
+@media (hover: hover) and (pointer: fine) { .home__all:hover { background: var(--color-bg-subtle); border-color: var(--color-border-hover); } }
+.home__rowhead { align-items: center; }
+
+/* ---------- Метка «нужно внимание»: цвета Label warning из Gravity UI (светлая тема) ----------
+   Фон rgba(255,190,92,.3) и рамка наложены на белый; текст и значок затемнены по светлоте
+   до контраста 4,5 и 3. Метка берёт цвета из токенов (components.css). */
+:root {
+  --color-bg-attention: #ffebce;
+  --color-border-attention: #e8b989;
+  --color-text-attention: #ac5304;
+  --color-icon-attention: #bd5c0a;
+}
+
+/* ---------- «Что значат метки» ---------- */
+.legend.more { margin-top: var(--space-sm); }
+.legend.more summary {
+  display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px; border-radius: var(--radius-full);
+  border: 1px solid var(--color-border-default); background: var(--color-bg-surface); color: var(--color-text-primary); font-size: 13px; font-weight: 500;
+  transition: background-color 240ms var(--ease-soft), border-color 240ms var(--ease-soft);
+}
+.legend.more summary .icon { transform: none; color: var(--color-icon-muted); }
+.legend.more[open] summary .icon { transform: none; }
+.legend.more summary .legend__chev { transition: transform 320ms var(--ease-soft); }
+.legend.more[open] summary .legend__chev { transform: rotate(180deg); }
+@media (hover: hover) and (pointer: fine) { .legend.more summary:hover { background: var(--color-bg-subtle); border-color: var(--color-border-hover); } }
+.legend__body { display: flex; flex-direction: column; gap: var(--space-md); padding: var(--space-md); background: var(--color-bg-surface); border: 1px solid var(--color-border-soft); border-radius: var(--radius-lg); }
+.legend__body p { margin: 0; text-wrap: pretty; }
+.legend.more .legend__body ul { margin: 0; }
+
+/* ---------- Метка «ждёт»: своя плашка вместо голого текста ---------- */
+.badge--pending { background: var(--color-bg-soft); color: var(--color-text-secondary); padding: 0 var(--space-md); box-shadow: inset 0 0 0 1px var(--color-border-default); }
+.badge--pending.badge--s { padding: 0 var(--space-sm); }
+
+/* ---------- Строки «текст + метка или кнопки» на узком экране ----------
+   Текст не сжимается уже 14rem: если места не хватает, метка или кнопки
+   уходят на следующую строку, а не зажимают текст. */
+.rows__text { flex: 1 1 14rem; }
+.rows__line { flex-wrap: wrap; row-gap: var(--space-sm); }
+.rows__item { row-gap: var(--space-sm); }
+.metrics div { flex-wrap: wrap; column-gap: var(--space-md); row-gap: 2px; }
+.metrics dd { margin-inline-start: auto; }
+
+/* Выгрузка: значок и название в строку, описание на всю ширину, кнопки ниже */
+@media (max-width: 599px) {
+  .rows__item--export { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-areas: 'ext title' 'note note' 'act act'; align-items: center; column-gap: var(--space-md); row-gap: 6px; }
+  .rows__item--export .rows__text { display: contents; }
+  .rows__item--export .ext { grid-area: ext; }
+  .rows__item--export .rows__text > :first-child { grid-area: title; }
+  .rows__item--export .rows__text > :last-child { grid-area: note; }
+  .rows__item--export .rows__actions { grid-area: act; flex-wrap: wrap; margin-top: 6px; }
+}
+
+/* Кнопки решения по источнику: ряды заполняются по ширине, без одинокой кнопки */
+@media (max-width: 479px) { .rows__item--stack .rows__actions > .btn { flex: 1 1 auto; } }
+
+/* Учебно-тематический план: на телефоне таблица шире, колонке тем около 224 px */
+@media (max-width: 719px) { .plan { min-width: 712px; } }
+/* Колонка «План»: целевые часы модуля и программы; цифры одной ширины, чтобы столбцы не плясали */
+.plan { font-variant-numeric: tabular-nums; }
+.cell--plan { color: var(--color-text-secondary); font-weight: 500; }
+
+/* ---------- Подсказка об изменении текста на месте ---------- */
+.edit-hint { display: flex; align-items: center; gap: 6px; margin: -4px 0 var(--space-md); font-size: 12px; line-height: 18px; color: var(--color-text-muted); }
+.edit-hint .icon { color: var(--color-icon-muted); }
+
+/* ---------- Строки без фона: тот же левый край, что у заголовка карточки ---------- */
+.card .rows > .rows__item:not(.rows__item--soft) { padding-inline: 0; padding-block: 14px; border-radius: 0; }
+.card .rows > .rows__item:not(.rows__item--soft) + .rows__item:not(.rows__item--soft) { border-top: 1px solid var(--color-border-soft); }
+.card .rows > .rows__item:not(.rows__item--soft):last-child { padding-bottom: 0; }
+.card .rows > .rows__item:not(.rows__item--soft):first-child { padding-top: 6px; }
+
+/* ---------- Пульсация текущего этапа: волна вокруг кружка ---------- */
+.step__dot--decision { animation: ripple 2.2s var(--ease-out) infinite; }
+
+/* ---------- Кнопки перехода и общие кнопки: заметное наведение ---------- */
+.navbtn { transition: background-color 200ms var(--ease-soft), border-color 200ms var(--ease-soft), box-shadow 200ms var(--ease-soft), transform 160ms var(--ease-out); }
+.navbtn:active { transform: scale(0.96); }
+.btn:active:not(:disabled), .example:active, .navpill:active, .home__all:active { transform: scale(0.96); }
+@media (hover: hover) and (pointer: fine) {
+  .navbtn:hover { background: var(--color-bg-subtle); border-color: var(--color-border-hover); }
+  .navbtn--dark:hover { background: #364359; border-color: #364359; }
+  .btn--secondary:hover { background: var(--color-bg-subtle); border-color: var(--color-border-hover); }
+  .btn--primary:hover { background: #364359; }
+}
+
+/* ---------- Счётчик в «Все программы» не сливается с наведением ---------- */
+.home__count { background: var(--color-bg-surface); box-shadow: inset 0 0 0 1px var(--color-border-hover); }
+
+/* ---------- «Подтверждён» зелёный, как «Готово» ---------- */
+.badge--source-confirmed { background: var(--color-bg-success); color: var(--color-text-success); box-shadow: inset 0 0 0 1px var(--color-border-success); }
+.badge--source-confirmed .icon { color: var(--color-icon-on-success); }
+
+/* ---------- Загрузка и работа агента по центру ---------- */
+.pageload { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-md); min-height: 50vh; text-align: center; }
+.pageload__icon { width: 28px; height: 28px; }
+.pageload__icon svg, svg.pageload__icon { width: 28px; height: 28px; }
+.run-card { width: min(560px, 100%); margin: 6vh auto 0; align-items: center; text-align: center; }
+.run-card .running-list { align-items: flex-start; width: fit-content; margin-inline: auto; }
+.run-card .run-progress { width: 100%; }
+
+/* ---------- Общая рамка: лента шагов и содержимое одной группой ----------
+   Рамка 1504 px = лента 320 + отступ 32 + содержимое 1120 + отступ 32.
+   На широком окне центрируется вся рамка, лишнее место уходит поровну по краям,
+   а не в промежуток между лентой и содержимым. Фон ленты доходит до края окна. */
+:root { --shell-max: 1504px; --shell-gutter: max(0px, calc((100vw - var(--shell-max)) / 2)); }
+@media (min-width: 1024px) {
+  .pbody { padding-inline: var(--shell-gutter); }
+  .topbar { padding-inline: calc(var(--shell-gutter) + var(--space-2xl)); }
+}
+.work > .screen-in { max-width: 1120px; margin-inline: 0; }
+@media (max-width: 1439px) { .card--request > .btn { align-self: flex-start; } }
+.col--narrow { max-width: 796px; }
+
+/* ---------- Выгрузка на узких экранах: итоги проекта в конце ---------- */
+@media (max-width: 1439px) {
+  .aside--export { display: contents; }
+  .aside--export > .aside__zip { order: 3; }
+  .aside--export > .aside__notes { order: 5; display: flex; flex-direction: column; gap: var(--space-md); }
+  .aside--export > .summary { order: 6; }
+}
+
+/* ---------- Программы: каждая отдельной карточкой ---------- */
+.plist { padding: 0; background: transparent; border: 0; border-radius: 0; gap: var(--space-sm); }
+.plist > li, .plist--loading > .plist__item {
+  background: var(--color-bg-surface); border: 1px solid var(--color-border-default); border-radius: var(--radius-xl);
+  transition: background-color 240ms var(--ease-soft), border-color 240ms var(--ease-soft);
+}
+.plist__item { padding: var(--space-lg); border-radius: var(--radius-xl); }
+.plist__item:hover { background: transparent; }
+.plist__row { padding-right: var(--space-sm); }
+@media (hover: hover) and (pointer: fine) {
+  .plist > li:hover { background: var(--color-bg-subtle); border-color: var(--color-border-hover); }
+}
+.plist--loading > .plist__item:hover { background: var(--color-bg-surface); }
+
+/* ---------- Шапка на узких экранах ---------- */
+.navpill, .user-pill, .logo { flex: none; }
+@media (max-width: 1023px) { .topbar { padding-block: 10px; } }
+@media (max-width: 479px) {
+  .topbar { gap: 12px; padding-inline: var(--space-lg); }
+  .logo { gap: 10px; }
+  .logo__giga { width: 84px; height: auto; }
+  .logo__acr { width: 78px; height: auto; }
+}
+@media (max-width: 359px) { .user-pill { display: none; } }
+
+/* ---------- Плавное раскрытие: все details, выпадающие списки, стрелки ---------- */
+@supports (interpolate-size: allow-keywords) {
+  details { interpolate-size: allow-keywords; }
+  details::details-content { block-size: 0; overflow: hidden; transition: block-size 320ms var(--ease-soft), content-visibility 320ms var(--ease-soft) allow-discrete; }
+  details[open]::details-content { block-size: auto; }
+}
+details > summary .icon { transition: transform 320ms var(--ease-soft); }
+.stepcard__all .icon { transition: transform 320ms var(--ease-soft); }
+@keyframes pop-in { from { opacity: 0; transform: translateY(-4px) scale(0.98); } to { opacity: 1; transform: none; } }
+.picker__pop { transform-origin: top left; animation: pop-in 180ms var(--ease-out) both; }
+@media (prefers-reduced-motion: reduce) {
+  details::details-content, details > summary .icon, .stepcard__all .icon { transition: none; }
+  .picker__pop { animation: none; }
+}
+
+/* Список шагов на телефоне раскрывается с overflow: hidden (анимация высоты).
+   Волна текущего шага выходит за кружок на 10 px: даём контейнеру запас 12 px
+   по бокам и сверху-снизу и возвращаем ленту на место внутренним отступом. */
+.ribbon-reveal { margin-inline: -12px; }
+.ribbon-reveal__inner { padding: 4px 12px 12px; }
+
+/* ---------- Удаление программы: корзина в карточке ----------
+   Карточка подсвечивается только при наведении на ссылку, не на корзину:
+   иначе корзина и карточка сереют одинаково и непонятно, что нажмётся.
+   Корзина: фон опасного действия, переход цвета 150 мс, нажатие scale(0.96). */
+:root { --color-bg-danger-hover: #fdecea; }
+/* На сенсорных экранах наведения нет: сбрасываем подсветку из screens.css */
+.plist__delete:hover { background: transparent; color: var(--color-text-secondary); }
+@media (hover: hover) and (pointer: fine) {
+  .plist > li:hover { background: var(--color-bg-surface); border-color: var(--color-border-default); }
+  .plist > li:has(.plist__item:hover) { background: var(--color-bg-subtle); border-color: var(--color-border-hover); }
+  .plist__delete:hover { background: var(--color-bg-danger-hover); color: var(--color-text-danger); }
+}
+.plist__delete { transition-property: background-color, color, transform; transition-duration: 150ms, 150ms, 160ms; transition-timing-function: ease, ease, var(--ease-out); }
+.plist__delete:active { transform: scale(0.96); }
+@media (prefers-reduced-motion: reduce) { .plist__delete:active { transform: none; } }
+.plan-legend { margin: var(--space-md) 0 0; text-wrap: pretty; }
+
+/* ---------- Кнопки «Назад» и «К текущему этапу» ----------
+   На десктопе строка «Назад: Уточнения» слева и тёмная кнопка справа.
+   На телефоне обе кнопки во всю ширину друг под другом, высота 44 px для пальца,
+   текст в одну строку от левого края; у тёмной стрелка у правого края (ведёт дальше).
+   Порядок как в разметке: сначала «Назад», затем «К текущему этапу». */
+.navbtn__text { display: inline-flex; gap: 4px; min-width: 0; }
+.navbtn__cap::after { content: ':'; }
+.navbtn__title { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 599px) {
+  .navbar { flex-direction: column; align-items: stretch; gap: var(--space-sm); }
+  .navbar > span:empty { display: none; }
+  .navbtn { width: 100%; height: 44px; padding: 0 14px; gap: 8px; border-radius: var(--radius-lg); font-size: 14px; }
+  .navbtn__text { flex: 1; }
+  .navbtn--dark .icon { margin-inline-start: auto; }
+}
+
+/* ---------- «Все программы» рядом с заголовком ----------
+   Подпись пилюли и заголовок не переносятся; на узком экране остаётся «Все 4 ›»:
+   рядом с «Недавние программы» слово «Все» понятно, полное название в aria-label. */
+.home__rowhead { gap: var(--space-md); }
+.home__rowhead .t-title { min-width: 0; text-wrap: balance; }
+.home__all { flex: none; white-space: nowrap; }
+@media (max-width: 479px) { .home__all-word { display: none; } }

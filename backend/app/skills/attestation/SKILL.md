@@ -19,4 +19,4 @@ checks:
 - Всё на русском.
 
 Ответь только JSON без пояснений:
-{"criteria": [{"text": "...", "weight": 3, "outcomeIds": ["Зн1", "Ум1"]}]}
+{"criteria": [{"text": "...", "weight": 3, "outcomeIds": ["З1", "У1"]}]}

@@ -108,7 +108,7 @@
 /* ---------- Каркас: таблица часов ---------- */
 .plan { display: flex; flex-direction: column; gap: 2px; }
 .plan__row {
-  display: grid; grid-template-columns: minmax(0, 1fr) repeat(4, 56px) 60px 128px 32px; gap: var(--space-sm); align-items: center;
+  display: grid; grid-template-columns: minmax(0, 1fr) repeat(4, 48px) 52px 52px 96px 32px; gap: var(--space-sm); align-items: center;
   padding: 4px var(--space-sm); border-radius: var(--radius-md);
 }
 .plan__head { padding-bottom: 0; }
@@ -117,8 +117,6 @@
 .plan__row--module { background: var(--color-bg-subtle); }
 .plan__row--sum { margin-top: 4px; }
 .plan__title { min-width: 0; overflow-wrap: anywhere; }
-.plan__planned { display: flex; align-items: center; gap: 4px; }
-.plan__planned .cell { width: 52px; }
 .plan__add { padding: 0 var(--space-sm) 4px; }
 .cellwrap { display: block; }
 .cell { height: 32px; display: flex; align-items: center; justify-content: center; border-radius: var(--radius-sm); font-size: 14px; }

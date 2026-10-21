@@ -27,5 +27,5 @@ checks:
 
 Ответь только JSON без пояснений:
 {"lectures": [{"topicId": "t1", "plan": [{"stage": "Введение", "share": 10, "content": "..."}],
-"slides": [{"kind": "title", "title": "...", "bullets": ["..."], "code": "", "notes": "...", "outcomeIds": ["Зн1"]}],
+"slides": [{"kind": "title", "title": "...", "bullets": ["..."], "code": "", "notes": "...", "outcomeIds": ["З1"]}],
 "checkQuestions": ["..."]}]}

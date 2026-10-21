@@ -6,7 +6,7 @@ def base():
     return {
         "goal": "g",
         "outcomes": [
-            {"id": "Зн1", "kind": "knowledge", "text": "a"},
+            {"id": "З1", "kind": "knowledge", "text": "a"},
             {"id": "У1", "kind": "ability", "text": "b"},
         ],
         "modules": [
@@ -15,7 +15,7 @@ def base():
                 "title": "Модуль 1. Тест",
                 "plannedHours": 12,
                 "topics": [
-                    {"id": "t1", "title": "T1", "hours": {"lec": 2, "pr": 4, "lab": 0, "srs": 2}, "outcomeIds": ["Зн1"]},
+                    {"id": "t1", "title": "T1", "hours": {"lec": 2, "pr": 4, "lab": 0, "srs": 2}, "outcomeIds": ["З1"]},
                     {"id": "t2", "title": "T2", "hours": {"lec": 1, "pr": 2, "lab": 0, "srs": 1}, "outcomeIds": ["У1"]},
                 ],
             }
@@ -69,7 +69,7 @@ def test_empty_negative_and_unknown_reference():
 
 def test_duplicate_outcome_ids():
     d = base()
-    d["outcomes"].append({"id": "Зн1", "kind": "knowledge", "text": "c"})
+    d["outcomes"].append({"id": "З1", "kind": "knowledge", "text": "c"})
     assert "ref.duplicate-id" in codes(check_skeleton(Skeleton.from_dict(d), 14))
 
 

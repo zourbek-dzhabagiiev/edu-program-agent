@@ -57,9 +57,9 @@ def report(sources=(3, 1), sections=(9, 11)):
         "toConfirm": [{"kind": "keys"}, {"kind": "requisites"}],
         "checklist": [
             {"number": 2, "details": {"sections": [{"status": "filled"}] * sections[0] + [{"status": "empty"}] * (sections[1] - sections[0])}},
-            {"number": 3, "details": {"topicsPerOutcome": {"Зн1": ["t1"], "Ум1": ["t2"], "Нв1": []},
-                                      "outcomesWithoutTopic": ["Нв1"], "assessmentPerOutcome": {"Зн1": 3, "Ум1": 1, "Нв1": 0},
-                                      "uncoveredByAssessment": ["Ум1", "Нв1"]}},
+            {"number": 3, "details": {"topicsPerOutcome": {"З1": ["t1"], "У1": ["t2"], "Н1": []},
+                                      "outcomesWithoutTopic": ["Н1"], "assessmentPerOutcome": {"З1": 3, "У1": 1, "Н1": 0},
+                                      "uncoveredByAssessment": ["У1", "Н1"]}},
             {"number": 4, "details": {"confirmed": sources[0], "unconfirmed": sources[1]}},
         ],
     }

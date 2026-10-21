@@ -100,12 +100,12 @@ def test_patch_marks_new_outcome_and_module_as_methodist(tmp_path):
     c, _ = make(tmp_path, intake_reply(audience="школьники"), draft(), reply(M1), OK, reply(M2), OK)
     pid, p = to_approve(c)
     sk = copy.deepcopy(p["skeleton"])
-    sk["outcomes"].append({"id": "Нв9", "kind": "skill", "text": "Новый навык"})
+    sk["outcomes"].append({"id": "Н9", "kind": "skill", "text": "Новый навык"})
     sk["modules"].append({"id": "m9", "title": "Модуль 9. Новый модуль", "plannedHours": 0,
                           "topics": [{"id": "t-new", "title": "9.1 Новая тема", "outcomeIds": [],
                                       "hours": {"lec": 0, "pr": 0, "lab": 0, "srs": 0}}]})
     out = c.patch(f"/projects/{pid}/skeleton", json=sk).json()["project"]["skeleton"]
-    assert next(o for o in out["outcomes"] if o["id"] == "Нв9")["provenance"] == "methodist"
+    assert next(o for o in out["outcomes"] if o["id"] == "Н9")["provenance"] == "methodist"
     new_module = next(m for m in out["modules"] if m["id"] == "m9")
     assert new_module["provenance"] == "methodist" and new_module["topics"][0]["provenance"] == "methodist"
     old = p["skeleton"]["modules"][0]

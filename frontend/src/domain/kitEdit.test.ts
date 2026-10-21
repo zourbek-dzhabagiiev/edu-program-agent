@@ -1,25 +1,25 @@
 import { describe, expect, it } from 'vitest';
 import { previewPoints, questionErrors, taskErrors } from './kitEdit';
 
-const q = { text: 'Что выведет код?', options: ['а', 'б', 'в', 'г'], answer: 1, outcomeId: 'Зн1', difficulty: 'basic' as const };
+const q = { text: 'Что выведет код?', options: ['а', 'б', 'в', 'г'], answer: 1, outcomeId: 'З1', difficulty: 'basic' as const };
 
 describe('questionErrors', () => {
-  it('принимает годный вопрос', () => expect(questionErrors(q, ['Зн1'])).toEqual([]));
+  it('принимает годный вопрос', () => expect(questionErrors(q, ['З1'])).toEqual([]));
   it('ловит повтор и пустые варианты', () => {
-    expect(questionErrors({ ...q, options: ['а', 'а', 'в', 'г'] }, ['Зн1'])).toHaveLength(1);
-    expect(questionErrors({ ...q, options: ['а', 'б', 'в', ' '] }, ['Зн1'])).toHaveLength(1);
+    expect(questionErrors({ ...q, options: ['а', 'а', 'в', 'г'] }, ['З1'])).toHaveLength(1);
+    expect(questionErrors({ ...q, options: ['а', 'б', 'в', ' '] }, ['З1'])).toHaveLength(1);
   });
   it('ловит результат вне модуля и неотмеченный ключ', () => {
-    expect(questionErrors({ ...q, outcomeId: 'Ум9', answer: -1 }, ['Зн1'])).toHaveLength(2);
+    expect(questionErrors({ ...q, outcomeId: 'У9', answer: -1 }, ['З1'])).toHaveLength(2);
   });
 });
 
 describe('taskErrors', () => {
-  const t = { title: 'З', description: 'Д', materials: '', outcomeIds: ['Зн1'], criteria: [1, 2, 3].map((w) => ({ text: 'к', weight: w })) };
-  it('принимает годное задание', () => expect(taskErrors(t, ['Зн1'])).toEqual([]));
+  const t = { title: 'З', description: 'Д', materials: '', outcomeIds: ['З1'], criteria: [1, 2, 3].map((w) => ({ text: 'к', weight: w })) };
+  it('принимает годное задание', () => expect(taskErrors(t, ['З1'])).toEqual([]));
   it('требует 3–5 критериев и вес 1–5', () => {
-    expect(taskErrors({ ...t, criteria: t.criteria.slice(0, 2) }, ['Зн1'])).toHaveLength(1);
-    expect(taskErrors({ ...t, criteria: [...t.criteria.slice(0, 2), { text: 'к', weight: 9 }] }, ['Зн1'])).toHaveLength(1);
+    expect(taskErrors({ ...t, criteria: t.criteria.slice(0, 2) }, ['З1'])).toHaveLength(1);
+    expect(taskErrors({ ...t, criteria: [...t.criteria.slice(0, 2), { text: 'к', weight: 9 }] }, ['З1'])).toHaveLength(1);
   });
 });
 

@@ -69,12 +69,12 @@ def test_exclude_question_lowers_coverage(tmp_path):
     assert patch(c, pid, "question", "m2-q1", "exclude").status_code == 200
     mid = kit_of(tmp_path, pid)
     assert [x["id"] for x in mid["modules"][1]["questions"]] == ["m2-q2"]
-    assert mid["coverage"]["Ум1"] == before["coverage"]["Ум1"] - 1 and not mid["uncovered"]
+    assert mid["coverage"]["У1"] == before["coverage"]["У1"] - 1 and not mid["uncovered"]
     assert patch(c, pid, "question", "m2-q2", "exclude").status_code == 200
     after = kit_of(tmp_path, pid)
     gone = after["modules"][1]["quarantined"][0]
     assert gone["id"] == "m2-q1" and gone["excludedBy"] == "methodist"
-    assert "Ум1" in after["uncovered"] and after["ok"] is False
+    assert "У1" in after["uncovered"] and after["ok"] is False
     full = c.get(f"/projects/{pid}").json()["report"]["fullReport"]
     assert {i["number"]: i for i in full["checklist"]}[3]["status"] == "error"
     confirm = full["toConfirm"]
@@ -123,7 +123,7 @@ def test_manual_edit_survives_regeneration_of_other_module(tmp_path):
     c, backend, pid, _ = ready(tmp_path)
     value = question_value(kit_of(tmp_path, pid), "m2-q1", text="Моя правка")
     assert patch(c, pid, "question", "m2-q1", "edit", value).status_code == 200
-    new1 = {"questions": [q("Зн1", "новый1"), q("Зн1", "новый2")], "tasks": [task(["Зн1"])]}
+    new1 = {"questions": [q("З1", "новый1"), q("З1", "новый2")], "tasks": [task(["З1"])]}
     backend._responses.extend([reply(new1), OK])
     assert regen(c, pid, "module_tests", "m1").status_code == 200
     kept = next(x for x in kit_of(tmp_path, pid)["modules"][1]["questions"] if x["id"] == "m2-q1")

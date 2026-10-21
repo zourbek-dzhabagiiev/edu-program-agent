@@ -95,16 +95,20 @@ export function CheckScreen({ project, readOnly, reload }: { project: Project; r
         </p>
         <details className="legend more">
           <summary>
-            <Icon name="ChevronDown" />
+            <Icon name="InfoCircleOutline" />
             Что значат метки
+            <Icon name="ChevronDown" className="legend__chev" />
           </summary>
-          <ul>
-            {(Object.keys(PROVENANCE_LABELS) as Provenance[]).map((k) => (
-              <li key={k}>
-                <TrustBadge provenance={k} />
-              </li>
-            ))}
-          </ul>
+          <div className="legend__body">
+            <p className="t-caption t-secondary">Метка стоит рядом с частью программы и показывает, кто её подготовил или проверил. Утверждаете всё равно вы.</p>
+            <ul>
+              {(Object.keys(PROVENANCE_LABELS) as Provenance[]).map((k) => (
+                <li key={k}>
+                  <TrustBadge provenance={k} />
+                </li>
+              ))}
+            </ul>
+          </div>
         </details>
 
         <div className="card">

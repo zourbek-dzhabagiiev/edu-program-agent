@@ -297,7 +297,7 @@ def test_normative_items_with_registry_standard_are_confirmed():
     sk, req = chosen()
     items = normative_items("dpp_pk", sk, req)
     ps = [i for i in items if i["kind"] == "profstandard"]
-    assert len(ps) == 1 and ps[0]["status"] == "confirmed" and "по справочнику" in ps[0]["note"] and ps[0]["competencies"] == ["К1"]
+    assert len(ps) == 1 and ps[0]["status"] == "confirmed" and "по справочнику" in ps[0]["note"] and ps[0]["competencies"] == ["ПК-1"]
     assert all(i["status"] == "confirmed" for i in items)
 
 
@@ -381,7 +381,7 @@ def test_project_api_returns_chosen_standards_for_screen(tmp_path):
     p = c.post(f"/projects/{pid}/answers", json={"params": {"audience": "аналитики", "volume": 16}, "answers": answers, "skip": False}).json()
     assert p["stage"] == "approve"
     view = p["profstandards"]
-    assert [v["code"] for v in view] == ["06.042"] and view[0]["status"] == "confirmed" and view[0]["competencies"] == ["К1"]
+    assert [v["code"] for v in view] == ["06.042"] and view[0]["status"] == "confirmed" and view[0]["competencies"] == ["ПК-1"]
     assert view[0]["functions"][0]["code"] == func and view[0]["functions"][0]["title"]
     assert p["skeleton"]["competencies"][0]["laborFunctionsSource"] == "registry"
 

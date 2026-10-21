@@ -51,7 +51,7 @@ def test_report_recomputes_hours_instead_of_trusting_saved_checks():
 def test_report_flags_uncovered_and_unreviewed():
     run, sk, req = run_data()
     kit = build_assessment(LLMClient(FakeBackend([reply(M1), OK, reply(M2), OK])), sk, req)
-    kit["uncovered"] = ["Ум1"]
+    kit["uncovered"] = ["У1"]
     assert by_number(build_report(run, kit))[3]["status"] == "error"
     kit["uncovered"], kit["summary"]["keyDoubts"] = [], 2
     assert by_number(build_report(run, kit))[3]["status"] == "warn"
@@ -61,9 +61,9 @@ def test_report_topic_without_outcome_is_error_when_outcome_has_no_topic():
     run, _, _ = run_data()
     for m in run["skeleton"]["modules"]:
         for t in m["topics"]:
-            t["outcomeIds"] = [o for o in t["outcomeIds"] if o != "Ум1"]
+            t["outcomeIds"] = [o for o in t["outcomeIds"] if o != "У1"]
     items = by_number(build_report(run, None))
-    assert "Ум1" in items[3]["details"]["outcomesWithoutTopic"] and items[3]["status"] == "error"
+    assert "У1" in items[3]["details"]["outcomesWithoutTopic"] and items[3]["status"] == "error"
 
 
 def test_report_endpoint(tmp_path):

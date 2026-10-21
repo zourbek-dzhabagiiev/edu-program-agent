@@ -123,7 +123,8 @@ export function ClarifyScreen({ project, readOnly, reload }: { project: Project;
   const right = known.filter((f) => f.key === 'audience' || f.key === 'entryLevel');
 
   return (
-    <section className="col col--narrow">
+    <div className="work__grid">
+    <section className="col">
       <NavSlot />
       <div className="head">
         <h1 className="t-h2">{readOnly ? 'Запрос и уточнения' : 'Уточнения'}</h1>
@@ -136,34 +137,6 @@ export function ClarifyScreen({ project, readOnly, reload }: { project: Project;
             ? 'Агент разобрал запрос и выбрал шаблон. Не хватает данных, ответьте на вопросы, чтобы собрать каркас.'
             : 'Агент разобрал запрос и выбрал шаблон. Проверьте, как он вас понял, и собирайте каркас.'}
       </p>
-
-      <div className="card">
-        <div className="card__head">
-          <p className="t-label t-muted">Ваш запрос</p>
-          {!readOnly && <Button onClick={editRequest}>Изменить запрос</Button>}
-        </div>
-        <p>{project.requestText}</p>
-        {project.references.length > 0 && (
-          <div className="refs">
-            <span className="t-caption t-muted">Референсы:</span>
-            {project.references.map((r) => (
-              <span key={r.name} className="fchip">
-                <Icon name="Done" />
-                {r.name}
-                <span className="t-muted">{r.chars > 0 ? `${r.chars} знаков` : 'не прочитан'}</span>
-              </span>
-            ))}
-          </div>
-        )}
-        {project.references.some((r) => r.warnings.length > 0 || (r.mismatches?.length ?? 0) > 0) && (
-          <Note kind="warn" title="Что агент заметил в файлах">
-            {project.references.flatMap((r) => [
-              ...r.warnings.map((w) => `${r.name}: ${w}`),
-              ...(r.mismatches ?? []).map((m) => `${m} В каркас эти часы не переносятся.`),
-            ]).join(' ')}
-          </Note>
-        )}
-      </div>
 
       <div className="stack-20">
         <h2 className="t-title">Как агент понял запрос</h2>
@@ -249,5 +222,33 @@ export function ClarifyScreen({ project, readOnly, reload }: { project: Project;
         </div>
       )}
     </section>
+    <aside className="aside">
+      <div className="card card--request">
+        <h2 className="t-label t-muted">Ваш запрос</h2>
+        <p>{project.requestText}</p>
+        {project.references.length > 0 && (
+          <div className="refs">
+            <span className="t-caption t-muted">Референсы:</span>
+            {project.references.map((r) => (
+              <span key={r.name} className="fchip">
+                <Icon name="Done" />
+                {r.name}
+                <span className="t-muted">{r.chars > 0 ? `${r.chars} знаков` : 'не прочитан'}</span>
+              </span>
+            ))}
+          </div>
+        )}
+        {project.references.some((r) => r.warnings.length > 0 || (r.mismatches?.length ?? 0) > 0) && (
+          <Note kind="warn" title="Что агент заметил в файлах">
+            {project.references.flatMap((r) => [
+              ...r.warnings.map((w) => `${r.name}: ${w}`),
+              ...(r.mismatches ?? []).map((m) => `${m} В каркас эти часы не переносятся.`),
+            ]).join(' ')}
+          </Note>
+        )}
+        {!readOnly && <Button onClick={editRequest}>Изменить запрос</Button>}
+      </div>
+    </aside>
+    </div>
   );
 }

@@ -5,6 +5,7 @@ import re
 from typing import Dict, List, Optional
 
 from app.models import Competency, Skeleton
+from app.templates.registry import get_template
 
 CODE = "code"
 
@@ -23,7 +24,12 @@ def _first_module_of(sk: Skeleton) -> Dict[str, Optional[int]]:
     return first
 
 
-def normalize_competencies(sk: Skeleton) -> List[str]:
+def competency_id(n: int, template_id: Optional[str]) -> str:
+    """В повышении квалификации профессиональные компетенции «ПК-1», в общеразвивающей общепринятого кода нет: номер."""
+    return f"ПК-{n}" if get_template(template_id).get("requiresProfStandards") else str(n)
+
+
+def normalize_competencies(sk: Skeleton, template_id: Optional[str] = None) -> List[str]:
     """Чинит компетенции на месте, возвращает пометки для методиста."""
     notes: List[str] = []
     known = {o.id for o in sk.outcomes}
@@ -63,7 +69,7 @@ def normalize_competencies(sk: Skeleton) -> List[str]:
             notes.append("Компетенции сгруппированы программой по модулям: уточните формулировки.")
 
     for n, c in enumerate(sk.competencies, 1):
-        c.id = f"К{n}"
+        c.id = competency_id(n, template_id)
         if not c.title.strip():
             c.title = f"Компетенция {n} (уточните формулировку)"
     return notes

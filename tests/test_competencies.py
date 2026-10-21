@@ -28,9 +28,9 @@ def test_old_skeleton_without_competencies_reads_and_round_trips():
     d = base()
     sk = Skeleton.from_dict(d)
     assert sk.competencies == []
-    sk.competencies = [Competency(id="К1", title="Работа", outcome_ids=["Зн1", "У1"], labor_function_note="ТФ")]
+    sk.competencies = [Competency(id="ПК-1", title="Работа", outcome_ids=["З1", "У1"], labor_function_note="ТФ")]
     again = Skeleton.from_dict(sk.to_dict())
-    assert again.competencies[0].outcome_ids == ["Зн1", "У1"] and again.competencies[0].labor_function_note == "ТФ"
+    assert again.competencies[0].outcome_ids == ["З1", "У1"] and again.competencies[0].labor_function_note == "ТФ"
 
 
 def test_model_gives_no_competencies_grouped_by_module():
@@ -38,31 +38,38 @@ def test_model_gives_no_competencies_grouped_by_module():
     sk.competencies = []
     notes = normalize_competencies(sk)
     assert notes and "по модулям" in notes[0]
-    assert [c.id for c in sk.competencies] == ["К1", "К2"]
+    assert [c.id for c in sk.competencies] == ["ПК-1", "ПК-2"]
     assert sk.competencies[0].title == "Основы" and sk.competencies[0].provenance == "code"
-    assert {o for c in sk.competencies for o in c.outcome_ids} == {"Зн1", "Ум1"}
+    assert {o for c in sk.competencies for o in c.outcome_ids} == {"З1", "У1"}
 
 
 def test_unknown_id_removed_and_duplicate_kept_in_first():
     sk = sk_two_modules()
-    sk.competencies = [Competency("a", "Раз", ["Зн1", "Нет9"]), Competency("b", "Два", ["Зн1", "Ум1"])]
+    sk.competencies = [Competency("a", "Раз", ["З1", "Нет9"]), Competency("b", "Два", ["З1", "У1"])]
     normalize_competencies(sk)
-    assert [c.outcome_ids for c in sk.competencies] == [["Зн1"], ["Ум1"]]
+    assert [c.outcome_ids for c in sk.competencies] == [["З1"], ["У1"]]
 
 
 def test_unassigned_outcome_goes_to_competency_of_its_module_and_numbering():
     sk = sk_two_modules()
-    sk.competencies = [Competency("x", "Раз", ["Зн1"]), Competency("y", "", [])]
+    sk.competencies = [Competency("x", "Раз", ["З1"]), Competency("y", "", [])]
     notes = normalize_competencies(sk)
     assert notes
-    assert [c.id for c in sk.competencies] == ["К1", "К2"]
-    assert sk.competencies[1].outcome_ids == ["Ум1"] and sk.competencies[1].title == "Практика"
-    assert all(c.id.startswith("К") and ord(c.id[0]) > 127 for c in sk.competencies)
+    assert [c.id for c in sk.competencies] == ["ПК-1", "ПК-2"]
+    assert sk.competencies[1].outcome_ids == ["У1"] and sk.competencies[1].title == "Практика"
+    assert all(c.id.startswith("ПК-") and ord(c.id[0]) > 127 for c in sk.competencies)
+
+
+def test_general_program_numbers_competencies_without_code():
+    sk = sk_two_modules()
+    sk.competencies = []
+    normalize_competencies(sk, "dop")
+    assert [c.id for c in sk.competencies] == ["1", "2"]
 
 
 def test_empty_title_replaced():
     sk = sk_two_modules()
-    sk.competencies = [Competency("x", "  ", ["Зн1", "Ум1"])]
+    sk.competencies = [Competency("x", "  ", ["З1", "У1"])]
     normalize_competencies(sk)
     assert "уточните" in sk.competencies[0].title
 
@@ -71,17 +78,17 @@ def test_checks_find_each_problem():
     sk = sk_two_modules()
     sk.competencies = []
     assert codes(sk) >= {"competency.none"}
-    sk.competencies = [Competency("К1", "", ["Зн1"]), Competency("К2", "Т", ["Зн1"]), Competency("К3", "Пусто", [])]
+    sk.competencies = [Competency("ПК-1", "", ["З1"]), Competency("ПК-2", "Т", ["З1"]), Competency("ПК-3", "Пусто", [])]
     got = codes(sk)
     assert {"competency.title-empty", "competency.duplicate", "competency.empty", "competency.unassigned", "competency.kinds"} <= got
-    sk.competencies = [Competency("К1", "Т", ["Зн1", "Ум1"])]
+    sk.competencies = [Competency("ПК-1", "Т", ["З1", "У1"])]
     assert not [c for c in codes(sk) if c.startswith("competency")]
 
 
 def test_skeleton_step_keeps_competencies_without_extra_call():
     c = LLMClient(FakeBackend([draft()]))
     res = build_skeleton(c, Request(topic="Python", volume=16, template="dop"))
-    assert res.ok and res.attempts == 1 and res.value.competencies[0].id == "К1"
+    assert res.ok and res.attempts == 1 and res.value.competencies[0].id == "1"
     assert res.value.competencies[0].provenance == "model"
     assert not res.notes
 
@@ -96,11 +103,11 @@ def test_skeleton_step_notes_when_grouped_by_code():
 
 def test_skeleton_step_drops_competency_ids_from_topics():
     d = json.loads(draft())
-    d["modules"][0]["topics"][0]["outcomeIds"] = ["Зн1", "К4"]
+    d["modules"][0]["topics"][0]["outcomeIds"] = ["З1", "ПК-4"]
     res = build_skeleton(LLMClient(FakeBackend([json.dumps(d, ensure_ascii=False)])), Request(topic="Python", volume=16))
     assert res.ok and res.attempts == 1
-    assert "К4" not in res.value.modules[0].topics[0].outcome_ids
-    assert any("К4" in n for n in res.notes)
+    assert "ПК-4" not in res.value.modules[0].topics[0].outcome_ids
+    assert any("ПК-4" in n for n in res.notes)
 
 
 def kit_for(sk, req):
@@ -115,12 +122,12 @@ def test_map_counts_means_and_statuses():
     kit = kit_for(sk, req)
     m = build_competency_map(sk, kit)
     o = m["competencies"][0]["outcomes"][0]
-    assert o["id"] == "Зн1" and o["means"] == 3 and o["status"] == "ok" and o["topics"][0]["moduleId"] == "m1"
+    assert o["id"] == "З1" and o["means"] == 3 and o["status"] == "ok" and o["topics"][0]["moduleId"] == "m1"
     assert len(o["questions"]) == 2 and len(o["tasks"]) == 1
     assert m["summary"] == {"competencies": 1, "outcomes": 2, "outcomesWithTopic": 2, "outcomesWithEnoughMeans": 2}
     sk.modules[1].topics[0].outcome_ids = []
     bad = build_competency_map(sk, kit)
-    ym = [o for c in bad["competencies"] for o in c["outcomes"] if o["id"] == "Ум1"][0]
+    ym = [o for c in bad["competencies"] for o in c["outcomes"] if o["id"] == "У1"][0]
     assert ym["status"] == "error" and bad["competencies"][0]["status"] == "error"
 
 
