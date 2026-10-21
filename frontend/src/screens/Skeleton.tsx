@@ -661,8 +661,8 @@ export function SkeletonScreen({ project, readOnly, reload }: { project: Project
               </Fragment>
             ))}
             {!readOnly && (
-              <div className="plan__add">
-                <button type="button" className="textbtn" onClick={() => change(addModule(skel), true)}>
+              <div className="plan__add plan__add--module">
+                <button type="button" className="addmodule" onClick={() => change(addModule(skel), true)}>
                   <Icon name="Plus" />
                   Добавить модуль
                 </button>

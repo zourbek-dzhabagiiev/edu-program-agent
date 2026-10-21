@@ -7,7 +7,7 @@ export type Route =
   | { name: 'projects' }
   | { name: 'project'; id: string; step: StepId | null };
 
-function parse(hash: string): Route {
+export function parse(hash: string): Route {
   const parts = hash.replace(/^#\/?/, '').split('/').filter(Boolean);
   if (parts[0] === 'projects') return { name: 'projects' };
   if (parts[0] === 'p' && parts[1]) {
@@ -17,10 +17,39 @@ function parse(hash: string): Route {
   return { name: 'home' };
 }
 
+const BACK_KEY = 'projects-back';
+
+/** Откуда пришли на «Мои программы»: адрес прошлой страницы, если переход был не со списка на список. */
+export function backForProjects(prev: string, next: string, saved: string | null): string | null {
+  if (parse(next).name !== 'projects') return saved;
+  return parse(prev).name === 'projects' ? saved : prev || '#/';
+}
+
+/** Адрес для строки «Назад» на «Моих программах». Помнится на время вкладки; при прямом входе его нет. */
+export function projectsBackHash(): string | null {
+  try {
+    return sessionStorage.getItem(BACK_KEY);
+  } catch {
+    return null;
+  }
+}
+
+let lastHash = typeof window === 'undefined' ? '' : window.location.hash;
+
 export function useRoute(): Route {
   const [route, setRoute] = useState<Route>(() => parse(window.location.hash));
   useEffect(() => {
-    const on = () => setRoute(parse(window.location.hash));
+    const on = () => {
+      const next = window.location.hash;
+      try {
+        const back = backForProjects(lastHash, next, sessionStorage.getItem(BACK_KEY));
+        if (back) sessionStorage.setItem(BACK_KEY, back);
+      } catch {
+        // без хранилища строка «Назад» просто не появится
+      }
+      lastHash = next;
+      setRoute(parse(next));
+    };
     window.addEventListener('hashchange', on);
     return () => window.removeEventListener('hashchange', on);
   }, []);

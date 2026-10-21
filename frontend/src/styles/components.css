@@ -32,7 +32,8 @@
 .badge--attention .icon { color: var(--color-icon-attention); }
 .badge--pending { background: transparent; color: var(--color-text-muted); padding: 0; }
 .badge--pending .icon { color: var(--color-icon-muted); }
-.badge--running { background: var(--color-bg-subtle); }
+/* Белая подложка с рамкой: серая (#f1f3f5) на фоне страницы давала контраст края 1,05 и сливалась */
+.badge--running { background: var(--color-bg-surface); box-shadow: inset 0 0 0 1px var(--color-border-input); }
 .badge--error, .badge--source-missing {
   background: var(--color-bg-surface); color: var(--color-text-danger); box-shadow: inset 0 0 0 1px var(--color-border-danger);
 }

@@ -6,7 +6,7 @@ import { projectBadge, projectSubtitle } from '../domain/status';
 import { Badge, Button, Dialog } from '../ui/kit';
 import { Icon } from '../ui/Icon';
 import type { IconName } from '../ui/Icon';
-import { go } from '../hooks/useRoute';
+import { go, parse, projectsBackHash } from '../hooks/useRoute';
 import { useTypewriter } from '../hooks/useTypewriter';
 import { PageShell } from './Layout';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -289,10 +289,30 @@ export function Loading({ page }: { page?: boolean }) {
   );
 }
 
+/** «Назад» туда, откуда пришли: на главную или в программу (на тот же шаг). Удалённой программы нет в списке, и строка не показывается. */
+function ProjectsBack({ hash, projects }: { hash: string | null; projects: Project[] | null }) {
+  if (!hash) return null;
+  const route = parse(hash);
+  const title = route.name === 'home' ? 'Главная' : route.name === 'project' ? projects?.find((p) => p.id === route.id)?.title : undefined;
+  if (!title) return null;
+  return (
+    <div className="navbar">
+      <button type="button" className="navbtn" onClick={() => go(hash.replace(/^#/, ''))}>
+        <Icon name="ChevronRight" className="icon--flip" />
+        <span className="navbtn__text">
+          <span className="navbtn__cap">Назад</span>
+          <span className="navbtn__title">{title}</span>
+        </span>
+      </button>
+    </div>
+  );
+}
+
 export function Projects() {
   const [projects, setProjects] = useState<Project[] | null>(null);
   const [removing, setRemoving] = useState<Project | null>(null);
   const [failure, setFailure] = useState('');
+  const [backHash] = useState(projectsBackHash);
   const load = () => void api.listProjects().then(setProjects);
   useEffect(load, []);
   const remove = async (p: Project) => {
@@ -309,6 +329,7 @@ export function Projects() {
     <PageShell here="projects">
       <main className="home">
         <div className="home__col home__col--static">
+          <ProjectsBack hash={backHash} projects={projects} />
           <div className="head">
             <h1 className="t-h2">Мои программы</h1>
             <Button variant="primary" className="btn--m" onClick={() => go('/')}>

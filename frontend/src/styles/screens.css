@@ -31,6 +31,10 @@
 .head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-md); flex-wrap: wrap; }
 .aside { display: flex; flex-direction: column; gap: var(--space-md); min-width: 0; position: sticky; top: var(--space-lg); }
 .aside__title { margin-top: var(--space-xs); }
+/* Правая колонка на широком экране листается сама, не дожидаясь конца основной страницы */
+@media (min-width: 1440px) {
+  .aside { max-height: calc(100dvh - var(--topbar-h, 65px) - 2 * var(--space-lg)); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding: 2px; margin: -2px; }
+}
 .err-text { color: var(--color-text-danger); }
 
 .card__head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm); min-height: 28px; flex-wrap: wrap; }
@@ -91,11 +95,14 @@
 .plist__delete:focus-visible { box-shadow: var(--focus-ring); }
 
 /* ---------- Каркас: результаты ---------- */
-.outcomes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-lg); }
+/* Знания, умения и навыки идут группами друг под другом: длинная формулировка занимает всю ширину карточки */
+.outcomes { display: flex; flex-direction: column; gap: var(--space-lg); }
 .outcomes__col { display: flex; flex-direction: column; gap: var(--space-sm); min-width: 0; }
+.outcomes__col + .outcomes__col { padding-top: var(--space-lg); border-top: 1px solid var(--color-border-soft); }
+.outcome .ghost--area { flex: 1; padding-top: 3px; padding-bottom: 3px; overflow-wrap: anywhere; }
 .outcomes__title { font-weight: 500; }
 .outcome { display: flex; gap: var(--space-sm); align-items: flex-start; }
-.code { flex: none; padding: 4px var(--space-xs); border-radius: var(--radius-sm); background: var(--color-bg-subtle); font-size: 12px; line-height: 18px; font-weight: 500; color: var(--color-text-secondary); }
+.code { flex: none; box-sizing: border-box; min-width: 32px; text-align: center; padding: 4px var(--space-xs); border-radius: var(--radius-sm); background: var(--color-bg-subtle); font-size: 12px; line-height: 18px; font-weight: 500; color: var(--color-text-secondary); }
 .ghost {
   width: 100%; min-width: 0; border: 1px solid transparent; border-radius: var(--radius-sm); background: transparent;
   padding: 0 4px; margin: 0 -4px; font-size: 14px; line-height: 20px; resize: none;
@@ -118,6 +125,15 @@
 .plan__row--sum { margin-top: 4px; }
 .plan__title { min-width: 0; overflow-wrap: anywhere; }
 .plan__add { padding: 0 var(--space-sm) 4px; }
+/* «Добавить модуль» — действие уровня модуля: строка во всю ширину таблицы, как строка модуля, а не ссылка, как у темы */
+.plan__add--module { padding: var(--space-sm) 0 4px; }
+.addmodule {
+  all: unset; box-sizing: border-box; width: 100%; height: 40px; display: flex; align-items: center; gap: 6px; padding: 0 var(--space-sm);
+  border: 1px dashed var(--color-border-hover); border-radius: var(--radius-md); font-size: 13px; line-height: 18px; font-weight: 600; color: var(--color-text-primary); cursor: pointer;
+  transition: background-color 150ms, border-color 150ms;
+}
+.addmodule:hover { background: var(--color-bg-subtle); border-color: var(--color-border-focus); }
+.addmodule:focus-visible { box-shadow: var(--focus-ring); }
 .cellwrap { display: block; }
 .cell { height: 32px; display: flex; align-items: center; justify-content: center; border-radius: var(--radius-sm); font-size: 14px; }
 .cell--input { width: 100%; padding: 4px; border: 1px solid var(--color-border-input); background: var(--color-bg-surface); text-align: center; }
@@ -190,7 +206,6 @@
 }
 @media (max-width: 719px) {
   .grid2 { grid-template-columns: minmax(0, 1fr); }
-  .outcomes { grid-template-columns: minmax(0, 1fr); }
   .composer__actions .btn--primary { width: 100%; }
   .rows__item { flex-wrap: wrap; }
   .ext { width: 56px; }
@@ -231,11 +246,18 @@
 .comp:last-child { border-bottom: 0; padding-bottom: 0; }
 .comp__head { display: flex; gap: var(--space-sm); align-items: center; }
 .comp__head .ghost { font-weight: 500; }
+.comp__head .trust { flex: none; white-space: nowrap; }
 .comp__text { flex: 1; min-width: 0; font-size: 14px; line-height: 20px; }
 .comp__fn { display: flex; flex-direction: column; gap: var(--space-xs); }
 .comp__fn-row { display: flex; gap: var(--space-sm); align-items: baseline; }
 .cmap__std { font-weight: 400; }
-.comp__move { flex: none; border: 1px solid var(--color-border-input); border-radius: var(--radius-sm); background: transparent; font: inherit; font-size: 13px; padding: 2px 4px; }
+.comp__move {
+  flex: none; height: 28px; padding: 0 26px 0 10px; border: 1px solid var(--color-border-input); border-radius: var(--radius-sm); font: inherit; font-size: 13px; cursor: pointer;
+  appearance: none; -webkit-appearance: none;
+  background: var(--color-bg-surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath d='M4 6l4 4 4-4' fill='none' stroke='%236b7482' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 6px center / 14px;
+}
+.comp__move:hover:not(:disabled) { border-color: var(--color-border-hover); }
+.comp__move:focus-visible { outline: none; border-color: var(--color-border-focus); box-shadow: var(--focus-ring); }
 
 .cmap { display: flex; flex-direction: column; }
 .cmap__row { display: grid; grid-template-columns: minmax(0, 1fr) 192px 130px; gap: var(--space-sm); align-items: center; padding: var(--space-xs) 0; border-bottom: 1px solid var(--color-border-soft); }
@@ -291,7 +313,8 @@
 .more summary { display: flex; align-items: center; gap: 6px; cursor: pointer; list-style: none; color: var(--color-text-secondary); }
 .more summary::-webkit-details-marker { display: none; }
 .more[open] summary .icon { transform: rotate(180deg); }
-.more[open] > :not(summary) { margin-top: var(--space-sm); }
+/* Отступ стоит и у закрытого блока: иначе при закрытии он пропадает раньше, чем содержимое свернётся */
+.more > :not(summary) { margin-top: var(--space-sm); }
 
 .navbtn { display: inline-flex; align-items: center; gap: 4px; height: 32px; padding: 0 10px; border: 1px solid var(--color-border-default); border-radius: var(--radius-full); background: var(--color-bg-surface); font: inherit; font-size: 13px; line-height: 18px; color: var(--color-text-primary); cursor: pointer; white-space: nowrap; }
 .navbtn:hover { border-color: var(--color-border-hover); }
