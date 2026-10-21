@@ -135,8 +135,11 @@ function FunctionBlock({ c, standards, readOnly, onNote }: { c: Competency; stan
   if (chosen) {
     return (
       <div className="comp__fn">
-        <div className="t-caption t-muted">
-          Профстандарт {std.code} «{std.title}»
+        <div className="comp__fn-head">
+          <span className="t-caption t-muted">
+            Профстандарт {std.code} «{std.title}»
+          </span>
+          <TrustBadge provenance={c.laborFunctionsSource === 'reference' ? 'reference' : 'registry'} />
         </div>
         {(c.laborFunctions ?? []).map((code) => (
           <div key={code} className="comp__fn-row">
@@ -144,7 +147,6 @@ function FunctionBlock({ c, standards, readOnly, onNote }: { c: Competency; stan
             <span className="comp__text">{std.functions.find((f) => f.code === code)?.title}</span>
           </div>
         ))}
-        <TrustBadge provenance={c.laborFunctionsSource === 'reference' ? 'reference' : 'registry'} />
       </div>
     );
   }
@@ -188,6 +190,7 @@ function CompetenciesCard({ skel, readOnly, withFunction, standards, change, onA
     <div className="card">
       <div className="card__head">
         <h2 className="t-title">Карта компетенций</h2>
+        <TrustBadge provenance={comps.some((c) => c.provenance === 'methodist') ? 'methodist' : comps[0]?.provenance} />
         <span className="t-caption t-muted">{comps.length} {plural(comps.length, 'компетенция', 'компетенции', 'компетенций')}</span>
       </div>
       {!readOnly && (
@@ -203,7 +206,11 @@ function CompetenciesCard({ skel, readOnly, withFunction, standards, change, onA
               <span className="code">{c.id}</span>
               <textarea rows={1} className="ghost ghost--area" maxLength={300} aria-label={`Название компетенции ${c.id}`} disabled={readOnly} value={c.title} onChange={(e) => setComp(c.id, { title: e.target.value.replace(/\n/g, ' ') })} />
             </div>
-            <div className="comp__meta"><TrustBadge provenance={c.provenance} /></div>
+            {c.provenance === 'methodist' && (
+              <div className="comp__meta">
+                <TrustBadge provenance="methodist" />
+              </div>
+            )}
             {withFunction && <FunctionBlock c={c} standards={standards} readOnly={readOnly} onNote={(v) => setComp(c.id, { laborFunctionNote: v })} />}
             {c.outcomeIds.map((oid) => {
               const o = skel.outcomes.find((x) => x.id === oid);
