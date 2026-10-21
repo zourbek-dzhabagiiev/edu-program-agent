@@ -97,7 +97,7 @@
 .plist--loading .plist__item:hover { background: transparent; }
 .plist--loading .plist__item { cursor: default; }
 
-.aside { top: calc(var(--topbar-h) + var(--space-lg)); }
+.aside { top: var(--topbar-h); }
 :root { --color-line-success: #4e9a68; }
 .step__seg::after { background: var(--color-line-success); }
 .step__dot--done { background: var(--color-bg-success); box-shadow: inset 0 0 0 1.5px var(--color-line-success); color: var(--color-icon-on-success); }

@@ -232,8 +232,8 @@ export function ClarifyScreen({ project, readOnly, reload }: { project: Project;
             {project.references.map((r) => (
               <span key={r.name} className="fchip">
                 <Icon name="Done" />
-                {r.name}
-                <span className="t-muted">{r.chars > 0 ? `${r.chars} знаков` : 'не прочитан'}</span>
+                <span className="fchip__name" title={r.name}>{r.name}</span>
+                <span className="t-muted fchip__size">{r.chars > 0 ? `${r.chars} знаков` : 'не прочитан'}</span>
               </span>
             ))}
           </div>

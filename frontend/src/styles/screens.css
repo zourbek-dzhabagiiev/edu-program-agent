@@ -33,7 +33,14 @@
 .aside__title { margin-top: var(--space-xs); }
 /* Правая колонка на широком экране листается сама, не дожидаясь конца основной страницы */
 @media (min-width: 1440px) {
-  .aside { max-height: calc(100dvh - var(--topbar-h, 65px) - 2 * var(--space-lg)); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding: 2px; margin: -2px; }
+  .aside {
+    --aside-pad: var(--space-lg);
+    max-height: calc(100dvh - var(--topbar-h, 65px));
+    overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin;
+    padding: var(--aside-pad) 2px; margin: calc(-1 * var(--aside-pad)) -2px 0;
+    -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 var(--aside-pad), #000 calc(100% - var(--aside-pad)), transparent 100%);
+    mask-image: linear-gradient(to bottom, transparent 0, #000 var(--aside-pad), #000 calc(100% - var(--aside-pad)), transparent 100%);
+  }
 }
 .err-text { color: var(--color-text-danger); }
 
@@ -42,9 +49,13 @@
 .stack-20 { display: flex; flex-direction: column; gap: 20px; }
 .grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px var(--space-lg); }
 .actions { display: flex; gap: var(--space-md); flex-wrap: wrap; }
-.refs { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm); }
+.refs { display: flex; flex-direction: column; align-items: stretch; gap: var(--space-sm); }
+.refs > .t-caption { margin-bottom: 2px; }
 .fchip { display: inline-flex; align-items: center; gap: 4px; padding: 4px var(--space-sm); border-radius: var(--radius-full); background: var(--color-bg-subtle); font-size: 12px; line-height: 18px; color: var(--color-text-secondary); }
-.fchip .icon { color: var(--color-icon-success); }
+.fchip .icon { flex: none; color: var(--color-icon-success); }
+.refs .fchip { display: flex; gap: var(--space-xs); min-width: 0; padding: 6px var(--space-md); border-radius: var(--radius-md); }
+.fchip__name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fchip__size { flex: none; white-space: nowrap; }
 .fchip button { all: unset; display: inline-flex; cursor: pointer; border-radius: var(--radius-full); }
 .fchip button:focus-visible { box-shadow: var(--focus-ring); }
 .running-list { display: flex; flex-direction: column; gap: var(--space-sm); }
@@ -241,10 +252,12 @@
 .lecplan__topic { margin-top: var(--space-sm); }
 .lecplan__stages { margin: var(--space-xs) 0 0; padding-left: var(--space-lg); display: flex; flex-direction: column; gap: 4px; }
 
-.comps { display: flex; flex-direction: column; gap: var(--space-md); }
-.comp { display: flex; flex-direction: column; gap: var(--space-sm); padding-bottom: var(--space-md); border-bottom: 1px solid var(--color-border-soft); }
+.comps { display: flex; flex-direction: column; gap: var(--space-lg); }
+.comp { display: flex; flex-direction: column; gap: var(--space-md); padding-bottom: var(--space-lg); border-bottom: 1px solid var(--color-border-soft); }
 .comp:last-child { border-bottom: 0; padding-bottom: 0; }
-.comp__head { display: flex; gap: var(--space-sm); align-items: center; }
+.comp__head { display: flex; gap: var(--space-sm); align-items: flex-start; }
+.comp__head .ghost--area { padding-top: 3px; padding-bottom: 3px; overflow-wrap: anywhere; }
+.comp__meta { padding-left: 40px; }
 .comp__head .ghost { font-weight: 500; }
 .comp__head .trust { flex: none; white-space: nowrap; }
 .comp__text { flex: 1; min-width: 0; font-size: 14px; line-height: 20px; }
@@ -262,7 +275,8 @@
 .cmap { display: flex; flex-direction: column; }
 .cmap__row { display: grid; grid-template-columns: minmax(0, 1fr) 192px 130px; gap: var(--space-sm); align-items: center; padding: var(--space-xs) 0; border-bottom: 1px solid var(--color-border-soft); }
 .cmap__counts { display: grid; grid-template-columns: repeat(3, 64px); }
-.cmap__comp { font-weight: 500; grid-template-columns: 1fr; }
+.cmap__comp { font-weight: 500; grid-template-columns: 1fr; gap: var(--space-sm); padding: var(--space-lg) 0 var(--space-sm); }
+.cmap__std { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-xs); }
 .cmap__problems { grid-column: 1 / -1; }
 
 .editbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm); }

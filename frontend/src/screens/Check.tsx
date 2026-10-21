@@ -157,7 +157,7 @@ export function CheckScreen({ project, readOnly, reload }: { project: Project; r
                     </span>
                     {c.standard && (c.laborFunctionDetails ?? []).length > 0 && (
                       <span className="t-caption t-muted cmap__std">
-                        Профстандарт {c.standard}{c.standardTitle ? ` «${c.standardTitle}»` : ''}, функции: {(c.laborFunctionDetails ?? []).map((f) => f.code).join(', ')}{' '}
+                        <span>Профстандарт {c.standard}{c.standardTitle ? ` «${c.standardTitle}»` : ''}, функции: {(c.laborFunctionDetails ?? []).map((f) => f.code).join(', ')}</span>
                         <TrustBadge provenance={c.laborFunctionsSource === 'reference' ? 'reference' : 'registry'} />
                       </span>
                     )}

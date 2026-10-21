@@ -201,9 +201,9 @@ function CompetenciesCard({ skel, readOnly, withFunction, standards, change, onA
           <div key={c.id} className="comp">
             <div className="comp__head">
               <span className="code">{c.id}</span>
-              <input className="ghost" maxLength={300} aria-label={`Название компетенции ${c.id}`} disabled={readOnly} value={c.title} onChange={(e) => setComp(c.id, { title: e.target.value })} />
-              <TrustBadge provenance={c.provenance} />
+              <textarea rows={1} className="ghost ghost--area" maxLength={300} aria-label={`Название компетенции ${c.id}`} disabled={readOnly} value={c.title} onChange={(e) => setComp(c.id, { title: e.target.value.replace(/\n/g, ' ') })} />
             </div>
+            <div className="comp__meta"><TrustBadge provenance={c.provenance} /></div>
             {withFunction && <FunctionBlock c={c} standards={standards} readOnly={readOnly} onNote={(v) => setComp(c.id, { laborFunctionNote: v })} />}
             {c.outcomeIds.map((oid) => {
               const o = skel.outcomes.find((x) => x.id === oid);
