@@ -12,12 +12,13 @@ import './styles/shadcn.css';
 import './styles/legacy.css';
 import './styles/motion.css';
 import { createRoot } from 'react-dom/client';
+import { LazyMotion, domAnimation } from 'motion/react';
 import { App } from './App';
 import { Toaster } from '@/components/ui/sonner';
 
 createRoot(document.getElementById('root')!).render(
-  <>
+  <LazyMotion features={domAnimation} strict>
     <App />
     <Toaster position="bottom-right" />
-  </>,
+  </LazyMotion>,
 );

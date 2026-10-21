@@ -58,6 +58,24 @@ export function ProjectList({ projects, onDelete }: { projects: Project[]; onDel
   );
 }
 
+/**
+ * Подсказка, которая печатается в пустом поле. Отдельный компонент: набор идёт каждые 26–62 мс,
+ * и перерисовываться должна только подсказка, а не весь главный экран.
+ */
+function GhostPlaceholder({ active, indexRef }: { active: boolean; indexRef: { current: number } }) {
+  const typing = useTypewriter(EXAMPLE_TEXTS, active);
+  indexRef.current = typing.index;
+  if (!active || typing.text === '') return null;
+  return (
+    <div className={`ghostph ghostph--${typing.phase}`} aria-hidden="true">
+      {Array.from(typing.text).map((ch, k) => (
+        <span key={`${typing.index}-${k}`}>{ch}</span>
+      ))}
+      <i className="ghostph__caret" />
+    </div>
+  );
+}
+
 export function Home() {
   const [text, setText] = useState(() => {
     const pre = sessionStorage.getItem('sunrise.prefill');
@@ -74,8 +92,7 @@ export function Home() {
   const fileRef = useRef<HTMLInputElement>(null);
   const areaRef = useRef<HTMLTextAreaElement>(null);
   const [focused, setFocused] = useState(false);
-  const typing = useTypewriter(EXAMPLE_TEXTS, text === '' && !focused);
-  const ghost = text === '' && !focused && typing.text !== '';
+  const exampleIndex = useRef(0);
 
   useEffect(() => {
     void api.listProjects().then((l) => {
@@ -124,7 +141,7 @@ export function Home() {
                 rows={4}
                 value={text}
                 aria-invalid={empty || undefined}
-                placeholder={focused ? EXAMPLE_TEXTS[typing.index] : ''}
+                placeholder={focused ? EXAMPLE_TEXTS[exampleIndex.current] : ''}
                 onFocus={() => setFocused(true)}
                 onBlur={() => setFocused(false)}
                 onChange={(e) => {
@@ -132,14 +149,7 @@ export function Home() {
                   setEmpty(false);
                 }}
               />
-              {ghost && (
-                <div className={`ghostph ghostph--${typing.phase}`} aria-hidden="true">
-                  {Array.from(typing.text).map((ch, k) => (
-                    <span key={`${typing.index}-${k}`}>{ch}</span>
-                  ))}
-                  <i className="ghostph__caret" />
-                </div>
-              )}
+              <GhostPlaceholder active={text === '' && !focused} indexRef={exampleIndex} />
             </div>
             {empty && <p className="t-caption err-text">Опишите программу хотя бы одной фразой.</p>}
             {fileError && (

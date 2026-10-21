@@ -1,5 +1,5 @@
 import { useId } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
+import { AnimatePresence, m } from 'motion/react';
 import { Dialog as ShDialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, TextareaHTMLAttributes } from 'react';
 import { Icon } from './Icon';
@@ -223,7 +223,7 @@ export function Step({
       <span className="step__rail">
         <span className={`step__dot step__dot--${state}`}>
           <AnimatePresence mode="popLayout" initial={false}>
-            <motion.span
+            <m.span
               key={state}
               className="step__glyph"
               initial={{ opacity: 0, transform: 'scale(0.5)' }}
@@ -232,7 +232,7 @@ export function Step({
               transition={{ duration: 0.45, ease: [0.25, 0.1, 0.25, 1] }}
             >
               {iconName ? <Icon name={iconName} className={state === 'running' ? 'icon--spin' : ''} /> : number}
-            </motion.span>
+            </m.span>
           </AnimatePresence>
         </span>
       </span>

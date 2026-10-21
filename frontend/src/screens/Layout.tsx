@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
+import { AnimatePresence, m } from 'motion/react';
 import { Progress } from '@/components/ui/progress';
 import type { ReactNode } from 'react';
 import { Badge, Logo, Step } from '../ui/kit';
@@ -89,7 +89,7 @@ function Ribbon({ project, view, onPick }: { project: Project; view: StepId; onP
   return (
     <nav ref={nav} aria-label="Шаги конвейера" className="ribbon">
       {hl && (
-        <motion.span
+        <m.span
           aria-hidden="true"
           className="ribbon__hl"
           initial={false}
@@ -171,7 +171,7 @@ export function ProjectShell({
           </button>
           <AnimatePresence initial={false}>
             {open && (
-              <motion.div
+              <m.div
                 key="ribbon"
                 className="ribbon-reveal"
                 style={{ overflow: 'hidden' }}
@@ -183,7 +183,7 @@ export function ProjectShell({
                 <div className="ribbon-reveal__inner">
                   <Ribbon project={project} view={view} onPick={pick} group="compact" />
                 </div>
-              </motion.div>
+              </m.div>
             )}
           </AnimatePresence>
         </div>

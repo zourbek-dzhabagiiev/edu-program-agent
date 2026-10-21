@@ -526,7 +526,7 @@ export function SkeletonScreen({ project, readOnly, reload }: { project: Project
                         onChange={(e) => change({ ...skel, outcomes: skel.outcomes.map((x) => (x.id === o.id ? { ...x, text: e.target.value } : x)) })}
                       />
                       {!readOnly && (
-                        <button type="button" className="iconbtn" aria-label={`Удалить результат ${o.id}`} onClick={() => askRemoveOutcome(o.id)}>
+                        <button type="button" className="iconbtn iconbtn--danger" aria-label={`Удалить результат ${o.id}`} onClick={() => askRemoveOutcome(o.id)}>
                           <Icon name="TrashOutline" />
                         </button>
                       )}
@@ -603,7 +603,7 @@ export function SkeletonScreen({ project, readOnly, reload }: { project: Project
                   {readOnly ? (
                     <span />
                   ) : (
-                    <button type="button" className="iconbtn" aria-label={`Удалить модуль «${m.title}»`} onClick={() => setRemovingModule(m)}>
+                    <button type="button" className="iconbtn iconbtn--danger" aria-label={`Удалить модуль «${m.title}»`} onClick={() => setRemovingModule(m)}>
                       <Icon name="TrashOutline" />
                     </button>
                   )}
@@ -644,7 +644,7 @@ export function SkeletonScreen({ project, readOnly, reload }: { project: Project
                     {readOnly ? (
                       <span />
                     ) : (
-                      <button type="button" className="iconbtn" aria-label={`Удалить тему «${t.title}»`} onClick={() => removeTopic(m.id, t.id)}>
+                      <button type="button" className="iconbtn iconbtn--danger" aria-label={`Удалить тему «${t.title}»`} onClick={() => removeTopic(m.id, t.id)}>
                         <Icon name="TrashOutline" />
                       </button>
                     )}

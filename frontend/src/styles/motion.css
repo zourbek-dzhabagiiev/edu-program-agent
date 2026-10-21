@@ -233,6 +233,7 @@
 
 /* ---------- Пульсация текущего этапа: волна вокруг кружка ---------- */
 .step__dot--decision { animation: ripple 2.2s var(--ease-out) infinite; }
+@media (prefers-reduced-motion: reduce) { .step__dot--decision { animation: none; } }
 
 /* ---------- Кнопки перехода и общие кнопки: заметное наведение ---------- */
 .navbtn { transition: background-color 200ms var(--ease-soft), border-color 200ms var(--ease-soft), box-shadow 200ms var(--ease-soft), transform 160ms var(--ease-out); }
@@ -252,13 +253,12 @@
 .badge--source-confirmed { background: var(--color-bg-success); color: var(--color-text-success); box-shadow: inset 0 0 0 1px var(--color-border-success); }
 .badge--source-confirmed .icon { color: var(--color-icon-on-success); }
 
-/* ---------- Загрузка и работа агента по центру ---------- */
+/* ---------- Загрузка проекта по центру ----------
+   «Агент работает» остаётся обычной карточкой у левого края колонки, как остальные карточки шага:
+   по центру правой части экрана она выглядела смещённой. */
 .pageload { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-md); min-height: 50vh; text-align: center; }
 .pageload__icon { width: 28px; height: 28px; }
 .pageload__icon svg, svg.pageload__icon { width: 28px; height: 28px; }
-.run-card { width: min(560px, 100%); margin: 6vh auto 0; align-items: center; text-align: center; }
-.run-card .running-list { align-items: flex-start; width: fit-content; margin-inline: auto; }
-.run-card .run-progress { width: 100%; }
 
 /* ---------- Общая рамка: лента шагов и содержимое одной группой ----------
    Рамка 1504 px = лента 320 + отступ 32 + содержимое 1120 + отступ 32.
@@ -367,3 +367,14 @@ details > summary .icon { transition: transform 320ms var(--ease-soft); }
 .home__rowhead .t-title { min-width: 0; text-wrap: balance; }
 .home__all { flex: none; white-space: nowrap; }
 @media (max-width: 479px) { .home__all-word { display: none; } }
+
+/* ---------- Корзины в каркасе (результаты, модули, темы) ----------
+   Как в «Моих программах»: серый фон наведения сливался с серой строкой модуля,
+   поэтому у удаления свой фон опасного действия (#fdecea, значок 5,75). */
+.iconbtn--danger:hover { background: transparent; color: var(--color-icon-muted); }
+@media (hover: hover) and (pointer: fine) {
+  .iconbtn--danger:hover { background: var(--color-bg-danger-hover); color: var(--color-icon-danger); }
+}
+.iconbtn--danger { transition-property: background-color, color, transform; transition-duration: 150ms, 150ms, 160ms; transition-timing-function: ease, ease, var(--ease-out); }
+.iconbtn--danger:active { transform: scale(0.96); }
+@media (prefers-reduced-motion: reduce) { .iconbtn--danger:active { transform: none; } }
