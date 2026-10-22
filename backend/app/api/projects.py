@@ -24,7 +24,7 @@ from app.pipeline.context import build_context
 from app.pipeline.literature import build_literature
 from app.pipeline.workprogram import build_workprograms, refresh_workprogram
 from app.models.request import ASKABLE_FIELDS
-from app.pipeline.intake import QUESTIONS, VOLUME_RANGE, apply_answers, build_questions, parse_request
+from app.pipeline.intake import MAX_VOLUME, QUESTIONS, apply_answers, build_questions, parse_request
 from app.pipeline.run import DEFAULTS, references_meta
 from app.normative import standards_view
 from app.pipeline.profstandards import select_candidates
@@ -48,6 +48,12 @@ class ProjectError(Exception):
         super().__init__(message)
         self.status = status
         self.message = message
+
+
+def _volume_over_limit(raw: Any) -> bool:
+    words = str(raw or "").split()
+    digits = "".join(ch for ch in words[0] if ch.isdecimal()) if words else ""
+    return bool(digits) and int(digits) > MAX_VOLUME
 
 
 def _title(req: Request, text: str) -> str:
@@ -472,11 +478,10 @@ class ProjectService(RegenerateMixin):
         else:
             merged.update(self._clean_answers({k: str(v) for k, v in params.items() if v not in (None, "")}))
         req = apply_answers(req, merged)
+        if _volume_over_limit(merged.get("volume")):
+            raise ProjectError(422, f"Объём больше {MAX_VOLUME} часов не поддерживается: проверьте число")
         if not req.volume:
             raise ProjectError(422, "Не указан объём программы в часах")
-        low, high = VOLUME_RANGE
-        if merged.get("volume") and not low <= req.volume <= high:
-            raise ProjectError(422, f"Объём должен быть от {low} до {high} часов: так задано в требованиях к программам")
         if req.template is None:
             req.template, req.template_reason = default_template_id(), "Тип программы не указан, принят шаблон повышения квалификации."
         self.store.write(pid, "request.json", {"text": p["requestText"], **req.to_dict()})

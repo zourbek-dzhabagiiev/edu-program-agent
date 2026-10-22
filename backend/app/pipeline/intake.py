@@ -1,6 +1,7 @@
 """Шаги «Приём» и «Уточнения»: модель разбирает запрос, шаблон и вопросы определяет код."""
 from __future__ import annotations
 
+import math
 import re
 from typing import Dict, List, Optional, Tuple
 
@@ -13,8 +14,7 @@ from app.textsafe import clean_text
 from app.templates.registry import first_keyword, matching_templates, template_by_hint
 
 
-MAX_VOLUME = 1000  # жёсткий предел против случайной стоимости; диапазон кейса 16–500 проверяют вызывающие
-VOLUME_RANGE = (16, 500)
+MAX_VOLUME = 2000  # защита от опечатки (лишний ноль), в нормах максимума нет; кейс проверяет 16–500 часов
 
 QUESTIONS: Dict[str, Dict[str, object]] = {
     "template": {
@@ -24,7 +24,7 @@ QUESTIONS: Dict[str, Dict[str, object]] = {
     },
     "volume": {
         "label": "Сколько часов должна занимать программа?",
-        "hint": "Итог вместе с аттестацией сойдётся ровно с этим числом. От 16 до 500 часов.",
+        "hint": "Итог вместе с аттестацией сойдётся ровно с этим числом.",
         "placeholder": "Например, 72",
     },
     "entryLevel": {
@@ -74,7 +74,7 @@ def _texts(v, limit: int = 12) -> List[str]:
 
 def _bounded(v, low: float, high: float, whole: bool = False) -> Optional[float]:
     n = _num(v)
-    if n is None or not low <= n <= high or (whole and n != int(n)):
+    if n is None or not math.isfinite(n) or not low <= n <= high or (whole and n != int(n)):
         return None
     return int(n) if whole else n
 
@@ -212,7 +212,7 @@ def apply_answers(request: Request, answers: Dict[str, str]) -> Request:
                 r.template, r.template_reason = chosen[0]["id"], "Выбрано методистом."
         elif key == "volume":
             digits = "".join(ch for ch in value.split()[0] if ch.isdecimal())
-            if digits and 1 <= int(digits) <= MAX_VOLUME:
+            if digits and math.isfinite(float(digits)) and float(digits) >= 1:
                 r.volume = float(digits)
         elif key == "entryLevel":
             r.entry_level = value

@@ -42,17 +42,18 @@ def test_unknown_answer_key_dropped_and_long_answer_rejected(tmp_path):
 
 def test_volume_bounds_in_interface(tmp_path):
     c, _, pid = clarify(tmp_path)
-    r = answers(c, pid, answers={**ANSWERS, "volume": "12"})
-    assert r.status_code == 422 and "16 до 500" in r.json()["message"]
-    r = answers(c, pid, answers={**ANSWERS, "volume": "100000"})
+    r = answers(c, pid, answers={**ANSWERS, "volume": "0"})
     assert r.status_code == 422 and "Не указан объём" in r.json()["message"]
+    r = answers(c, pid, answers={**ANSWERS, "volume": "2001"})
+    assert r.status_code == 422 and "2000" in r.json()["message"]
+    r = answers(c, pid, answers={**ANSWERS, "volume": "2000"})
+    assert r.status_code == 200
 
 
-def test_volume_out_of_case_range_in_run_becomes_assumption(tmp_path):
+def test_volume_outside_case_range_is_not_restricted_in_run(tmp_path):
     c, _ = make(tmp_path, intake_reply(audience="школьники", volume=12), draft())
     body = c.post("/run", json={"text": "Программа по Python на 12 часов"}).json()
-    notes = [a for a in body["assumptions"] if a["field"] == "volume" and "вне диапазона" in a["note"]]
-    assert notes and notes[0]["value"] == "12"
+    assert not [a for a in body["assumptions"] if "вне диапазона" in a["note"]]
 
 
 def test_edit_cleans_control_chars_and_limits_length(tmp_path):

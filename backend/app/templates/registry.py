@@ -92,8 +92,8 @@ def _defaults_problems(defaults: Any, fields: Any) -> List[str]:
     out = [f"defaults: нет значения для «{f}»" for f in fields if f not in defaults]
     out += [f"defaults.{k}: нужна непустая строка" for k, v in defaults.items() if not _text(v)]
     vol = defaults.get("volume")
-    if _text(vol) and not (vol.strip().isdigit() and 16 <= int(vol) <= 500):
-        out.append("defaults.volume: целое число часов строкой от 16 до 500")
+    if _text(vol) and not (vol.strip().isdigit() and int(vol) >= 1):
+        out.append("defaults.volume: целое положительное число часов строкой")
     return out
 
 

@@ -17,7 +17,7 @@ const QUESTION_TO_PARAM: Record<string, keyof Params> = {
 };
 
 const FIELDS: { key: keyof Params; label: string; hint: string }[] = [
-  { key: 'volume', label: 'Объём, часов', hint: 'От 16 до 500' },
+  { key: 'volume', label: 'Объём, часов', hint: 'Целое число часов, не больше 2000' },
   { key: 'form', label: 'Форма обучения', hint: 'Очно, заочно или смешанная' },
   { key: 'attestation', label: 'Аттестация', hint: 'Как проверяем итог' },
   { key: 'audience', label: 'Аудитория', hint: 'Кто будет учиться' },
@@ -26,7 +26,7 @@ const FIELDS: { key: keyof Params; label: string; hint: string }[] = [
 
 const volumeError = (v: string) => {
   const n = Number(v);
-  return !Number.isInteger(n) || n < 16 || n > 500 ? 'Нужно целое число от 16 до 500.' : null;
+  return !Number.isInteger(n) || n < 1 || n > 2000 ? 'Нужно целое число часов, не больше 2000.' : null;
 };
 
 export function ClarifyScreen({ project, readOnly, reload }: { project: Project; readOnly: boolean; reload: () => void }) {
@@ -62,7 +62,7 @@ export function ClarifyScreen({ project, readOnly, reload }: { project: Project;
     for (const q of questions) {
       const v = (answers[q.id] ?? '').trim();
       if (q.required && !v) next[q.id] = 'Ответьте на вопрос или пропустите вопросы.';
-      if (q.id === 'q-volume' && v && volumeError(v)) next[q.id] = 'Нужно целое число от 16 до 500.';
+      if (q.id === 'q-volume' && v && volumeError(v)) next[q.id] = 'Нужно целое число часов, не больше 2000.';
     }
     setErrors(next);
     if (Object.keys(next).length > 0) setTimeout(() => document.querySelector<HTMLElement>('input[aria-invalid="true"]')?.focus(), 0);

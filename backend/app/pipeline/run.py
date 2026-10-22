@@ -8,7 +8,7 @@ from app.llm import LLMClient
 from app.models import Request
 from app.templates.registry import get_template
 
-from .intake import QUESTIONS, VOLUME_RANGE, apply_answers, build_questions, parse_request
+from .intake import QUESTIONS, apply_answers, build_questions, parse_request
 from .profstandards import select_candidates
 from .skeleton import build_skeleton, final_checks
 
@@ -38,11 +38,6 @@ def run_pipeline(client: LLMClient, text: str, answers: Optional[Dict[str, str]]
     ]
     for note in request.parse_notes if request.volume == parsed_volume else []:  # ответ методиста важнее заметки
         assumptions.append({"field": "volume", "question": "", "value": str(int(request.volume or 0)), "note": note})
-    low, high = VOLUME_RANGE
-    if request.volume and not low <= request.volume <= high:
-        n = int(request.volume) if request.volume == int(request.volume) else request.volume
-        assumptions.append({"field": "volume", "question": "", "value": str(n),
-                            "note": f"Объём {n} ч вне диапазона {low}–{high} ч из требований кейса: проверьте запрос."})
     if any(q["id"] == "template" for q in asked):
         request.template_reason = "Шаблон не определён по запросу, принят по умолчанию."
 

@@ -86,7 +86,7 @@ def test_builtin_templates_pass_schema():
     (lambda d: d.update(selectionKeywords="школьник"), "selectionKeywords"),
     (lambda d: d.update(selectionKeywords=["Школьник"]), "нижнем регистре"),
     (lambda d: d["defaults"].pop("audience"), "audience"),
-    (lambda d: d["defaults"].update(volume="10"), "volume"),
+    (lambda d: d["defaults"].update(volume="0"), "volume"),
     (lambda d: d["defaults"].update(volume="много"), "volume"),
     (lambda d: d.update(sections=[s for s in d["sections"] if s["key"] != "plan"]), "plan"),
     (lambda d: d["sections"].append({"number": "8", "title": "Ещё цель", "key": "goal"}), "повторяется"),
