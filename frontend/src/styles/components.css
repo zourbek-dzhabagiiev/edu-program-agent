@@ -52,6 +52,8 @@
 .note--err .note__title { color: var(--color-text-danger); }
 .note--err .note__icon .icon { color: var(--color-icon-danger); }
 .note--warn { background: var(--color-bg-subtle); box-shadow: inset 0 0 0 1px var(--color-border-default); }
+/* Плашки правой колонки лежат на фоне страницы: серая заливка давала контраст 1,05, нужна заметная граница */
+.aside .note:not(.note--err) { box-shadow: inset 0 0 0 1px var(--color-border-input); }
 
 /* ---------- Field ---------- */
 .field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }

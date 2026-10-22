@@ -190,7 +190,7 @@
 .legend.more .legend__body ul { margin: 0; }
 
 /* ---------- Метка «ждёт»: своя плашка вместо голого текста ---------- */
-.badge--pending { background: var(--color-bg-soft); color: var(--color-text-secondary); padding: 0 var(--space-md); box-shadow: inset 0 0 0 1px var(--color-border-default); }
+.badge--pending { background: var(--color-bg-soft); color: var(--color-text-secondary); padding: 0 var(--space-md); box-shadow: inset 0 0 0 1px var(--color-border-input); }
 .badge--pending.badge--s { padding: 0 var(--space-sm); }
 
 /* ---------- Строки «текст + метка или кнопки» на узком экране ----------
