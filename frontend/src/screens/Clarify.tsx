@@ -124,7 +124,7 @@ export function ClarifyScreen({ project, readOnly, reload }: { project: Project;
 
   return (
     <div className="work__grid">
-    <section className="col">
+    <section className="col col--clarify">
       <NavSlot />
       <div className="head">
         <h1 className="t-h2">{readOnly ? 'Запрос и уточнения' : 'Уточнения'}</h1>
