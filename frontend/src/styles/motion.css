@@ -273,11 +273,13 @@
 @media (max-width: 1439px) { .card--request > .btn { align-self: flex-start; } }
 .col--narrow { max-width: 796px; }
 
+.aside__notes { display: flex; flex-direction: column; gap: var(--space-md); }
+
 /* ---------- Выгрузка на узких экранах: итоги проекта в конце ---------- */
 @media (max-width: 1439px) {
   .aside--export { display: contents; }
   .aside--export > .aside__zip { order: 3; }
-  .aside--export > .aside__notes { order: 5; display: flex; flex-direction: column; gap: var(--space-md); }
+  .aside--export > .aside__notes { order: 5; }
   .aside--export > .summary { order: 6; }
 }
 
