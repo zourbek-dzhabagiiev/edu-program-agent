@@ -90,7 +90,7 @@
 .chips { display: flex; flex-wrap: wrap; gap: var(--space-sm); }
 .example {
   padding: var(--space-sm) var(--space-lg); border-radius: var(--radius-full); background: var(--color-bg-surface);
-  border: 1px solid var(--color-border-default); color: var(--color-text-secondary); cursor: pointer;
+  border: 1px solid var(--color-border-input); color: var(--color-text-secondary); cursor: pointer;
 }
 .example:hover { border-color: var(--color-border-hover); }
 .how { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-md); }
@@ -333,7 +333,7 @@
 /* Отступ стоит и у закрытого блока: иначе при закрытии он пропадает раньше, чем содержимое свернётся */
 .more > :not(summary) { margin-top: var(--space-sm); }
 
-.navbtn { display: inline-flex; align-items: center; gap: 4px; height: 32px; padding: 0 10px; border: 1px solid var(--color-border-default); border-radius: var(--radius-full); background: var(--color-bg-surface); font: inherit; font-size: 13px; line-height: 18px; color: var(--color-text-primary); cursor: pointer; white-space: nowrap; }
+.navbtn { display: inline-flex; align-items: center; gap: 4px; height: 32px; padding: 0 10px; border: 1px solid var(--color-border-input); border-radius: var(--radius-full); background: var(--color-bg-surface); font: inherit; font-size: 13px; line-height: 18px; color: var(--color-text-primary); cursor: pointer; white-space: nowrap; }
 .navbtn:hover { border-color: var(--color-border-hover); }
 .navbtn:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 .navbtn--dark { background: var(--color-bg-inverse); border-color: var(--color-bg-inverse); color: var(--color-text-inverse); }

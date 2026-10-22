@@ -8,7 +8,7 @@
 }
 .btn--primary { background: var(--color-bg-inverse); color: var(--color-text-inverse); }
 .btn--primary:hover { background: #2b3649; }
-.btn--secondary { background: var(--color-bg-surface); border-color: var(--color-border-default); color: var(--color-text-primary); }
+.btn--secondary { background: var(--color-bg-surface); border-color: var(--color-border-input); color: var(--color-text-primary); }
 .btn--secondary:hover { border-color: var(--color-border-hover); }
 .btn:focus-visible { box-shadow: var(--focus-ring); border-radius: var(--radius-md); }
 .btn:disabled { opacity: .45; cursor: not-allowed; }
@@ -128,7 +128,7 @@
 /* Метка происхождения и сводка автопроверки */
 .trust { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; line-height: 16px; color: var(--color-text-muted); }
 .trust .icon { color: var(--color-icon-muted); }
-.autocheck { display: flex; align-items: center; gap: 8px; align-self: stretch; padding: var(--space-md); border: 1px solid var(--color-border-default); border-radius: var(--radius-lg); background: var(--color-bg-surface); font: inherit; font-size: 13px; line-height: 18px; font-weight: 500; color: var(--color-text-primary); cursor: pointer; text-align: left; }
+.autocheck { display: flex; align-items: center; gap: 8px; align-self: stretch; padding: var(--space-md); border: 1px solid var(--color-border-input); border-radius: var(--radius-lg); background: var(--color-bg-surface); font: inherit; font-size: 13px; line-height: 18px; font-weight: 500; color: var(--color-text-primary); cursor: pointer; text-align: left; }
 .autocheck--ok .icon { color: var(--color-icon-success); }
 .autocheck--err { border-color: var(--color-border-danger); }
 .autocheck--err .icon { color: var(--color-icon-danger); }

@@ -9,7 +9,7 @@
 
   --color-text-primary: #171f2d;
   --color-text-secondary: #4a5361;
-  --color-text-muted: #6b7482;
+  --color-text-muted: #5f6876;
   --color-text-inverse: #ffffff;
   --color-text-inverse-secondary: #f1f3f5;
   --color-text-danger: #b42318;
@@ -17,14 +17,14 @@
 
   --color-border-default: #d5dae0;
   --color-border-soft: #e0e3e8;
-  --color-border-input: #c7ccd3;
-  --color-border-hover: #8c949e;
+  --color-border-input: #7d8591;
+  --color-border-hover: #4a5361;
   --color-border-focus: #171f2d;
   --color-border-danger: #b42318;
   --color-border-attention: #e8a83a;
 
   --color-icon-primary: #171f2d;
-  --color-icon-muted: #6b7482;
+  --color-icon-muted: #5f6876;
   --color-icon-success: #1e7a3a;
   --color-icon-danger: #b42318;
   --color-icon-attention: #9a5b00;
@@ -43,6 +43,6 @@
   --radius-xl: 16px;
   --radius-full: 9999px;
 
-  --focus-ring: 0 0 0 3px rgba(23, 31, 45, 0.16);
+  --focus-ring: 0 0 0 2px var(--color-bg-surface), 0 0 0 4px var(--color-border-focus);
   --font: 'Golos Text', Inter, system-ui, sans-serif;
 }
