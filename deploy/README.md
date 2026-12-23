@@ -14,7 +14,7 @@ git clone <адрес репозитория> ~/project && cd ~/project
 python3 -m venv .venv
 .venv/bin/pip install -r backend/requirements.txt
 (cd frontend && npm ci && npm run build)
-cp .env.example .env && chmod 600 .env     # впишите LLM_BASE_URL и LLM_API_KEY
+cp .env.example .env && chmod 600 .env     # впишите LLM_API_KEY, адрес шлюза уже указан
 ```
 
 Ключ можно держать и вне папки проекта, например в `/etc/agent/ai.env`; строки из `.env` перекрывают этот файл, поэтому пустую `LLM_API_KEY=` тогда удалите.
