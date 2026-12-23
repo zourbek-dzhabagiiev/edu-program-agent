@@ -1,0 +1,114 @@
+"""Данные статичного демо: воспроизводятся скриптом, повторяют документ и проходят проверки бэкенда."""
+from __future__ import annotations
+
+import importlib.util
+import json
+import zipfile
+from pathlib import Path
+from xml.etree import ElementTree as ET
+
+import pytest
+
+from app.export.docx import build_docx
+from app.models import Request, Skeleton
+from app.validators import check_for_request
+from app.validators.competency_map import build_competency_map
+from app.validators.patch import validate_skeleton_payload
+
+ROOT = Path(__file__).resolve().parents[1]
+DATA = ROOT / "frontend/src/demo"
+FILES = ROOT / "frontend/public/demo"
+REPORT_HEADING = "Приложение. Отчёт автопроверки"
+
+spec = importlib.util.spec_from_file_location("build_demo", ROOT / "scripts/build_demo.py")
+demo = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(demo)
+
+
+def _load(name: str):
+    return json.loads((DATA / name).read_text(encoding="utf-8"))
+
+
+@pytest.fixture(scope="module")
+def data():
+    return {name: _load(f"{name}.json") for name in ("project", "kit", "lectures", "checks", "generation")}
+
+
+@pytest.fixture(scope="module")
+def request_and_skeleton():
+    return demo.parse_document(list(demo.blocks(FILES / demo.DOCX_NAME)))
+
+
+def test_committed_files_match_script_output():
+    for path, body in demo.build().items():
+        assert (ROOT / path).read_text(encoding="utf-8") == body, f"{path}: запустите scripts/build_demo.py"
+
+
+def test_skeleton_passes_backend_checks(data, request_and_skeleton):
+    req, _ = request_and_skeleton
+    payload = data["project"]["skeleton"]
+    assert validate_skeleton_payload(payload) is None
+    checks = check_for_request(Skeleton.from_dict(payload), req)
+    assert checks.issues == []
+    assert checks.to_dict() == data["checks"]
+    assert (checks.sum, checks.requested, checks.covered) == (36, 36, 6)
+    for module in payload["modules"]:
+        assert sum(sum(t["hours"].values()) for t in module["topics"]) == module["plannedHours"]
+
+
+def test_report_and_competency_map_follow_the_data(data):
+    project, kit = data["project"], data["kit"]
+    sk = Skeleton.from_dict(project["skeleton"])
+    candidates = demo.parse_document(list(demo.blocks(FILES / demo.DOCX_NAME)))[0].profstandard_candidates
+    assert project["report"]["competencyMap"] == build_competency_map(sk, kit, data["lectures"], candidates)
+    assert kit["uncovered"] == ["З1"]  # модуль 1 в настоящем прогоне не получил тестов
+    assert [i["number"] for i in project["report"]["fullReport"]["checklist"]] == list(range(1, 8))
+    assert project["report"]["assessmentCoverage"] == {"covered": 5, "total": 6}
+
+
+def test_rebuilt_document_repeats_the_source(data, request_and_skeleton, tmp_path):
+    req, sk = request_and_skeleton
+    generation = data["generation"]
+    metrics = {"generation": {"calls": 1, "seconds": generation["minutes"] * 60, "rub": generation["rub"],
+                              "tokensIn": generation["tokens"], "tokensOut": 0}}
+    rebuilt = build_docx(sk, req, data["kit"], data["lectures"], data["project"]["report"]["fullReport"],
+                         demo.build_run(req, sk)["references"], metrics)
+
+    def body(source):
+        out = []
+        for block in demo.blocks(source):
+            if isinstance(block, tuple) and block[1] == REPORT_HEADING:
+                break
+            out.append(block)
+        return out
+
+    (tmp_path / "rebuilt.docx").write_bytes(rebuilt)
+    assert body(tmp_path / "rebuilt.docx") == body(FILES / demo.DOCX_NAME)
+
+
+def test_no_organisation_name_or_signatures():
+    for path in [*DATA.iterdir(), *FILES.iterdir()]:
+        if path.suffix == ".docx":
+            with zipfile.ZipFile(path) as z:
+                parts = [z.read(n) for n in z.namelist()]
+        else:
+            parts = [path.read_bytes()]
+        for part in parts:
+            assert "АЦР".encode("utf-8") not in part, path.name
+
+    items = list(demo.blocks(FILES / demo.DOCX_NAME))
+    lines = [b[1] for b in items if isinstance(b, tuple)]
+    assert f"Приказ № {demo.EMPTY} от {demo.EMPTY}" in lines
+    assert f"Руководитель: {demo.EMPTY}  подпись: {demo.EMPTY}" in lines
+    staff = next(b for b in items if isinstance(b, list) and b[0][0] == "ФИО преподавателя")
+    assert staff[1:] == [[demo.EMPTY] * 3]
+
+
+def test_downloads_hold_the_same_questions(data):
+    questions = [q for m in data["kit"]["modules"] for q in m["questions"]]
+    assert len(ET.parse(FILES / "moodle.xml").findall("question[@type='multichoice']")) == len(questions)
+    gift = (FILES / "gift.txt").read_text(encoding="utf-8").splitlines()
+    assert sum(line.startswith("::") for line in gift) == len(questions)
+    exported = json.loads((FILES / "project.json").read_text(encoding="utf-8"))
+    assert exported["assessment"] == data["kit"]
+    assert Request.from_dict(exported["run"]["request"]).volume == 36

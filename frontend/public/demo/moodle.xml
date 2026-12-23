@@ -1,0 +1,569 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<quiz>
+  <question type="category">
+    <category>
+      <text>$course$/top/Модуль 2. Подготовка планов уроков с помощью ИИ</text>
+    </category>
+  </question>
+  <question type="multichoice">
+    <name>
+      <text>m2-q1</text>
+    </name>
+    <questiontext format="plain_text">
+      <text>Какой элемент плана урока обычно не генерируется автоматически ИИ-сервисом, а требует индивидуального подхода учителя?</text>
+    </questiontext>
+    <generalfeedback format="plain_text">
+      <text>Результат: У1</text>
+    </generalfeedback>
+    <defaultgrade>1</defaultgrade>
+    <single>true</single>
+    <shuffleanswers>1</shuffleanswers>
+    <answernumbering>abc</answernumbering>
+    <answer fraction="0" format="plain_text">
+      <text>Домашнее задание</text>
+      <feedback>
+        <text />
+      </feedback>
+    </answer>
+    <answer fraction="0" format="plain_text">
+      <text>Ход урока</text>
+      <feedback>
+        <text />
+      </feedback>
+    </answer>
+    <answer fraction="0" format="plain_text">
+      <text>Оборудование и материалы</text>
+      <feedback>
+        <text />
+      </feedback>
+    </answer>
+    <answer fraction="100" format="plain_text">
+      <text>Цели урока</text>
+      <feedback>
+        <text />
+      </feedback>
+    </answer>
+  </question>
+  <question type="multichoice">
+    <name>
+      <text>m2-q2</text>
+    </name>
+    <questiontext format="plain_text">
+      <text>Учитель использует ИИ-сервис для создания проверочной работы по теме "Дроби". Какой тип задания ИИ с наибольшей вероятностью сгенерирует корректно и быстро?</text>
+    </questiontext>
+    <generalfeedback format="plain_text">
+      <text>Результат: У1</text>
+    </generalfeedback>
+    <defaultgrade>1</defaultgrade>
+    <single>true</single>
+    <shuffleanswers>1</shuffleanswers>
+    <answernumbering>abc</answernumbering>
+    <answer fraction="0" format="plain_text">
+      <text>Творческий проект с презентацией</text>
+      <feedback>
+        <text />
+      </feedback>
+    </answer>
+    <answer fraction="0" format="plain_text">
+      <text>Открытый вопрос с развернутым ответом</text>
+      <feedback>
+        <text />
+      </feedback>
+    </answer>
+    <answer fraction="100" format="plain_text">
+      <text>Тест с выбором одного правильного ответа</text>
+      <feedback>
+        <text />
+      </feedback>
+    </answer>
+    <answer fraction="0" format="plain_text">
+      <text>Эссе на тему истории дробей</text>
+      <feedback>
+        <text />
+      </feedback>
+    </answer>
+  </question>
+  <question type="category">
+    <category>
+      <text>$course$/top/Модуль 3. Создание заданий и проверочных работ с помощью ИИ</text>
+    </category>
+  </question>
+  <question type="multichoice">
+    <name>
+      <text>m3-q1</text>
+    </name>
+    <questiontext format="plain_text">
+      <text>Какой тип задания сгенерирует ИИ-сервис, если в запросе указать: «Составь 5 тестовых вопросов по теме "Периодическая система элементов" для 8 класса»?</text>
+    </questiontext>
+    <generalfeedback format="plain_text">
+      <text>Результат: У1</text>
+    </generalfeedback>
+    <defaultgrade>1</defaultgrade>
+    <single>true</single>
+    <shuffleanswers>1</shuffleanswers>
+    <answernumbering>abc</answernumbering>
+    <answer fraction="100" format="plain_text">
+      <text>Тест с выбором одного правильного ответа</text>
+      <feedback>
+        <text />
+      </feedback>
+    </answer>
+    <answer fraction="0" format="plain_text">
+      <text>Открытый вопрос с развернутым ответом</text>
+      <feedback>
+        <text />
+      </feedback>
+    </answer>
+    <answer fraction="0" format="plain_text">
+      <text>Тест с выбором нескольких правильных ответов</text>
+      <feedback>
+        <text />
+      </feedback>
+    </answer>
+    <answer fraction="0" format="plain_text">
+      <text>Задание на сопоставление терминов и определений</text>
+      <feedback>
+        <text />
+      </feedback>
+    </answer>
+  </question>
+  <question type="multichoice">
+    <name>
+      <text>m3-q2</text>
+    </name>
+    <questiontext format="plain_text">
+      <text>Учитель хочет получить от ИИ-сервиса проверочную работу по теме "Дроби" для 5 класса. Какая формулировка запроса даст наилучший результат?</text>
+    </questiontext>
+    <generalfeedback format="plain_text">
+      <text>Результат: У1</text>
+    </generalfeedback>
+    <defaultgrade>1</defaultgrade>
+    <single>true</single>
+    <shuffleanswers>1</shuffleanswers>
+    <answernumbering>abc</answernumbering>
+    <answer fraction="0" format="plain_text">
+      <text>Сгенерируй задания по дробям для 5 класса</text>
+      <feedback>
+        <text />
+      </feedback>
+    </answer>
+    <answer fraction="0" format="plain_text">
+      <text>Напиши контрольную по дробям для пятиклассников</text>
+      <feedback>
+        <text />
+      </feedback>
+    </answer>
+    <answer fraction="100" format="plain_text">
+      <text>Составь проверочную работу по теме "Дроби" для 5 класса</text>
+      <feedback>
+        <text />
+      </feedback>
+    </answer>
+    <answer fraction="0" format="plain_text">
+      <text>Сделай тест по дробям для учеников 5 класса</text>
+      <feedback>
+        <text />
+      </feedback>
+    </answer>
+  </question>
+  <question type="multichoice">
+    <name>
+      <text>m3-q3</text>
+    </name>
+    <questiontext format="plain_text">
+      <text>Учитель получил от ИИ-сервиса задание: «Решите уравнение: 2x + 5 = 13». Какой тип задания был сгенерирован?</text>
+    </questiontext>
+    <generalfeedback format="plain_text">
+      <text>Результат: У1</text>
+    </generalfeedback>
+    <defaultgrade>1</defaultgrade>
+    <single>true</single>
+    <shuffleanswers>1</shuffleanswers>
+    <answernumbering>abc</answernumbering>
+    <answer fraction="100" format="plain_text">
+      <text>Открытый вопрос с развернутым ответом</text>
+      <feedback>
+        <text />
+      </feedback>
+    </answer>
+    <answer fraction="0" format="plain_text">
+      <text>Задание на установление соответствия</text>
+      <feedback>
+        <text />
+      </feedback>
+    </answer>
+    <answer fraction="0" format="plain_text">
+      <text>Задание на заполнение пропуска</text>
+      <feedback>
+        <text />
+      </feedback>
+    </answer>
+    <answer fraction="0" format="plain_text">
+      <text>Тест с выбором ответа</text>
+      <feedback>
+        <text />
+      </feedback>
+    </answer>
+  </question>
+  <question type="multichoice">
+    <name>
+      <text>m3-q4</text>
+    </name>
+    <questiontext format="plain_text">
+      <text>Учитель использует ИИ-сервис для создания заданий. Он вводит запрос: «Придумай 3 вопроса с выбором ответа по теме "Солнечная система"». Какой результат он получит?</text>
+    </questiontext>
+    <generalfeedback format="plain_text">
+      <text>Результат: У1</text>
+    </generalfeedback>
+    <defaultgrade>1</defaultgrade>
+    <single>true</single>
+    <shuffleanswers>1</shuffleanswers>
+    <answernumbering>abc</answernumbering>
+    <answer fraction="0" format="plain_text">
+      <text>Один тест с тремя вопросами по Солнечной системе</text>
+      <feedback>
+        <text />
+      </feedback>
+    </answer>
+    <answer fraction="0" format="plain_text">
+      <text>Три задания на сопоставление по Солнечной системе</text>
+      <feedback>
+        <text />
+      </feedback>
+    </answer>
+    <answer fraction="100" format="plain_text">
+      <text>Три вопроса с выбором одного правильного ответа по Солнечной системе</text>
+      <feedback>
+        <text />
+      </feedback>
+    </answer>
+    <answer fraction="0" format="plain_text">
+      <text>Три открытых вопроса по Солнечной системе</text>
+      <feedback>
+        <text />
+      </feedback>
+    </answer>
+  </question>
+  <question type="multichoice">
+    <name>
+      <text>m3-q5</text>
+    </name>
+    <questiontext format="plain_text">
+      <text>Учитель вводит в ИИ-сервис запрос: «Сгенерируй задание для 7 класса по теме "Квадратные уравнения" в формате открытого вопроса с вычислением». Какое задание он получит?</text>
+    </questiontext>
+    <generalfeedback format="plain_text">
+      <text>Результат: У1</text>
+    </generalfeedback>
+    <defaultgrade>1</defaultgrade>
+    <single>true</single>
+    <shuffleanswers>1</shuffleanswers>
+    <answernumbering>abc</answernumbering>
+    <answer fraction="0" format="plain_text">
+      <text>Задание на заполнение пропуска</text>
+      <feedback>
+        <text />
+      </feedback>
+    </answer>
+    <answer fraction="100" format="plain_text">
+      <text>Открытый вопрос с вычислением</text>
+      <feedback>
+        <text />
+      </feedback>
+    </answer>
+    <answer fraction="0" format="plain_text">
+      <text>Задание на сопоставление</text>
+      <feedback>
+        <text />
+      </feedback>
+    </answer>
+    <answer fraction="0" format="plain_text">
+      <text>Тест с выбором ответа</text>
+      <feedback>
+        <text />
+      </feedback>
+    </answer>
+  </question>
+  <question type="category">
+    <category>
+      <text>$course$/top/Модуль 4. Риски и правила безопасного использования ИИ</text>
+    </category>
+  </question>
+  <question type="multichoice">
+    <name>
+      <text>m4-q1</text>
+    </name>
+    <questiontext format="plain_text">
+      <text>Учитель использует ИИ-сервис для генерации индивидуальных заданий. Какое действие учителя будет нарушением правил безопасного использования ИИ и требований к защите персональных данных?</text>
+    </questiontext>
+    <generalfeedback format="plain_text">
+      <text>Результат: З2</text>
+    </generalfeedback>
+    <defaultgrade>1</defaultgrade>
+    <single>true</single>
+    <shuffleanswers>1</shuffleanswers>
+    <answernumbering>abc</answernumbering>
+    <answer fraction="0" format="plain_text">
+      <text>Учитель использует ИИ-сервис только для создания текстовых заданий без указания личных данных.</text>
+      <feedback>
+        <text />
+      </feedback>
+    </answer>
+    <answer fraction="0" format="plain_text">
+      <text>Учитель проверил настройки конфиденциальности ИИ-сервиса и убедился, что данные не передаются третьим лицам.</text>
+      <feedback>
+        <text />
+      </feedback>
+    </answer>
+    <answer fraction="0" format="plain_text">
+      <text>Учитель скачал и установил ИИ-программу с официального сайта разработчика.</text>
+      <feedback>
+        <text />
+      </feedback>
+    </answer>
+    <answer fraction="100" format="plain_text">
+      <text>Учитель загрузил в ИИ-сервис список учеников с их именами и номерами телефонов.</text>
+      <feedback>
+        <text />
+      </feedback>
+    </answer>
+  </question>
+  <question type="multichoice">
+    <name>
+      <text>m4-q2</text>
+    </name>
+    <questiontext format="plain_text">
+      <text>Учитель планирует использовать ИИ-сервис для проверки домашних заданий. Какое действие учителя будет нарушением правил безопасного использования ИИ и требований к защите персональных данных?</text>
+    </questiontext>
+    <generalfeedback format="plain_text">
+      <text>Результат: З2</text>
+    </generalfeedback>
+    <defaultgrade>1</defaultgrade>
+    <single>true</single>
+    <shuffleanswers>1</shuffleanswers>
+    <answernumbering>abc</answernumbering>
+    <answer fraction="0" format="plain_text">
+      <text>Загрузить в ИИ-сервис только текстовые задания без указания ФИО учеников</text>
+      <feedback>
+        <text />
+      </feedback>
+    </answer>
+    <answer fraction="100" format="plain_text">
+      <text>Загрузить в ИИ-сервис задания с указанием ФИО и класса каждого ученика</text>
+      <feedback>
+        <text />
+      </feedback>
+    </answer>
+    <answer fraction="0" format="plain_text">
+      <text>Использовать ИИ-сервис, который хранит данные только на серверах в России</text>
+      <feedback>
+        <text />
+      </feedback>
+    </answer>
+    <answer fraction="0" format="plain_text">
+      <text>Проверять задания с помощью ИИ, не сохраняя результаты проверки в открытом доступе</text>
+      <feedback>
+        <text />
+      </feedback>
+    </answer>
+  </question>
+  <question type="category">
+    <category>
+      <text>$course$/top/Модуль 6. Оценка и интеграция ИИ в образовательный процесс</text>
+    </category>
+  </question>
+  <question type="multichoice">
+    <name>
+      <text>m6-q1</text>
+    </name>
+    <questiontext format="plain_text">
+      <text>Учитель использует ИИ для создания теста по истории. В тесте есть вопрос: «Кто открыл Америку в 1492 году?» и варианты ответов: «Христофор Колумб», «Америго Веспуччи», «Фернан Магеллан». Какое ограничение ИИ следует учесть при оценке этого материала?</text>
+    </questiontext>
+    <generalfeedback format="plain_text">
+      <text>Результат: У2</text>
+    </generalfeedback>
+    <defaultgrade>1</defaultgrade>
+    <single>true</single>
+    <shuffleanswers>1</shuffleanswers>
+    <answernumbering>abc</answernumbering>
+    <answer fraction="0" format="plain_text">
+      <text>ИИ способен заменить учителя полностью</text>
+      <feedback>
+        <text />
+      </feedback>
+    </answer>
+    <answer fraction="100" format="plain_text">
+      <text>ИИ может не учитывать возрастные особенности учеников</text>
+      <feedback>
+        <text />
+      </feedback>
+    </answer>
+    <answer fraction="0" format="plain_text">
+      <text>ИИ автоматически проверяет знания учеников</text>
+      <feedback>
+        <text />
+      </feedback>
+    </answer>
+    <answer fraction="0" format="plain_text">
+      <text>ИИ всегда предоставляет только достоверную информацию</text>
+      <feedback>
+        <text />
+      </feedback>
+    </answer>
+  </question>
+  <question type="multichoice">
+    <name>
+      <text>m6-q2</text>
+    </name>
+    <questiontext format="plain_text">
+      <text>Учитель получил от ИИ сгенерированный сценарий урока по математике для 5 класса. В сценарии есть задание: «Решите уравнение 5x = 20». Какое действие учителя будет корректным при оценке этого задания?</text>
+    </questiontext>
+    <generalfeedback format="plain_text">
+      <text>Результат: У2</text>
+    </generalfeedback>
+    <defaultgrade>1</defaultgrade>
+    <single>true</single>
+    <shuffleanswers>1</shuffleanswers>
+    <answernumbering>abc</answernumbering>
+    <answer fraction="0" format="plain_text">
+      <text>Заменить уравнение на более сложное, чтобы проверить сильных учеников</text>
+      <feedback>
+        <text />
+      </feedback>
+    </answer>
+    <answer fraction="0" format="plain_text">
+      <text>Оставить задание без изменений, так как ИИ не ошибается</text>
+      <feedback>
+        <text />
+      </feedback>
+    </answer>
+    <answer fraction="0" format="plain_text">
+      <text>Удалить все задания, созданные ИИ, и написать свои вручную</text>
+      <feedback>
+        <text />
+      </feedback>
+    </answer>
+    <answer fraction="100" format="plain_text">
+      <text>Проверить, соответствует ли задание уровню класса и целям урока</text>
+      <feedback>
+        <text />
+      </feedback>
+    </answer>
+  </question>
+  <question type="multichoice">
+    <name>
+      <text>m6-q3</text>
+    </name>
+    <questiontext format="plain_text">
+      <text>Учитель использует ИИ для генерации раздаточного материала по биологии для 8 класса. В материале есть утверждение: «Все млекопитающие — позвоночные». Какое ограничение ИИ следует учесть при оценке этого утверждения?</text>
+    </questiontext>
+    <generalfeedback format="plain_text">
+      <text>Результат: У2</text>
+    </generalfeedback>
+    <defaultgrade>1</defaultgrade>
+    <single>true</single>
+    <shuffleanswers>1</shuffleanswers>
+    <answernumbering>abc</answernumbering>
+    <answer fraction="0" format="plain_text">
+      <text>ИИ не способен формулировать утверждения</text>
+      <feedback>
+        <text />
+      </feedback>
+    </answer>
+    <answer fraction="100" format="plain_text">
+      <text>ИИ может не учитывать современные научные открытия</text>
+      <feedback>
+        <text />
+      </feedback>
+    </answer>
+    <answer fraction="0" format="plain_text">
+      <text>ИИ автоматически адаптирует материал под уровень класса</text>
+      <feedback>
+        <text />
+      </feedback>
+    </answer>
+    <answer fraction="0" format="plain_text">
+      <text>ИИ всегда использует только проверенные источники</text>
+      <feedback>
+        <text />
+      </feedback>
+    </answer>
+  </question>
+  <question type="multichoice">
+    <name>
+      <text>m6-q4</text>
+    </name>
+    <questiontext format="plain_text">
+      <text>Учитель планирует интегрировать ИИ-инструмент для проверки домашних заданий по русскому языку. Какой риск следует учесть при использовании ИИ для этой задачи?</text>
+    </questiontext>
+    <generalfeedback format="plain_text">
+      <text>Результат: Н1</text>
+    </generalfeedback>
+    <defaultgrade>1</defaultgrade>
+    <single>true</single>
+    <shuffleanswers>1</shuffleanswers>
+    <answernumbering>abc</answernumbering>
+    <answer fraction="100" format="plain_text">
+      <text>ИИ может не учитывать индивидуальные особенности почерка учеников</text>
+      <feedback>
+        <text />
+      </feedback>
+    </answer>
+    <answer fraction="0" format="plain_text">
+      <text>ИИ может заменить учителя полностью</text>
+      <feedback>
+        <text />
+      </feedback>
+    </answer>
+    <answer fraction="0" format="plain_text">
+      <text>ИИ может проверять задания быстрее, чем учитель</text>
+      <feedback>
+        <text />
+      </feedback>
+    </answer>
+    <answer fraction="0" format="plain_text">
+      <text>ИИ всегда даёт только положительные оценки</text>
+      <feedback>
+        <text />
+      </feedback>
+    </answer>
+  </question>
+  <question type="multichoice">
+    <name>
+      <text>m6-q5</text>
+    </name>
+    <questiontext format="plain_text">
+      <text>Учитель планирует использовать ИИ-генератор для создания тестов по математике. Какое ограничение ИИ-инструмента он должен учитывать при проверке результатов?</text>
+    </questiontext>
+    <generalfeedback format="plain_text">
+      <text>Результат: Н1</text>
+    </generalfeedback>
+    <defaultgrade>1</defaultgrade>
+    <single>true</single>
+    <shuffleanswers>1</shuffleanswers>
+    <answernumbering>abc</answernumbering>
+    <answer fraction="0" format="plain_text">
+      <text>ИИ всегда создаёт только уникальные вопросы, поэтому повторов не будет</text>
+      <feedback>
+        <text />
+      </feedback>
+    </answer>
+    <answer fraction="0" format="plain_text">
+      <text>ИИ автоматически адаптирует уровень сложности под каждого ученика</text>
+      <feedback>
+        <text />
+      </feedback>
+    </answer>
+    <answer fraction="0" format="plain_text">
+      <text>ИИ гарантирует отсутствие фактических ошибок в тестах</text>
+      <feedback>
+        <text />
+      </feedback>
+    </answer>
+    <answer fraction="100" format="plain_text">
+      <text>ИИ может не учитывать возрастные особенности учеников и сложность материала</text>
+      <feedback>
+        <text />
+      </feedback>
+    </answer>
+  </question>
+</quiz>
