@@ -289,14 +289,14 @@ python3 -m venv .venv
 - `.env` нужен только для локального запуска или чтобы переопределить настройки. Скопируйте `.env.example` в `.env`, впишите ключ и выполните `chmod 600 .env`; при более широких правах служба пишет предупреждение в журнал.
 - `scripts/run_server.sh` не исполняет `.env`, а разбирает его как данные (`app.serve`): подстановки и команды в значениях не выполняются, уже заданные переменные окружения не перезаписываются.
 - Ключ не попадает в журнал, ответы API и JSON проектов: в тексте ошибок шлюза и в `repr` клиента он заменяется на `***`, тест `tests/test_secrets.py` проверяет, что в git нет ключей.
-- Смена ключа: заменить значение в файле и выполнить `sudo systemctl restart hackathon`.
+- Смена ключа: заменить значение в файле и выполнить `sudo systemctl restart agent`.
 
 ```
 scripts/run_server.sh        # порт 8000 в этом окне
 scripts/run_server.sh bg     # в фоне, лог в logs/server.log
 ```
 
-На ВМ сервис стоит как служба systemd (шаблон `deploy/hackathon.service.in`, установка `scripts/install_service.sh`) и поднимается сам после перезагрузки. Обновление: `git pull origin main && sudo systemctl restart hackathon`.
+На ВМ сервис стоит как служба systemd (шаблон `deploy/agent.service.in`, установка `scripts/install_service.sh`) и поднимается сам после перезагрузки. Обновление: `git pull origin main && sudo systemctl restart agent`.
 
 Пробный прогон на настоящей модели (стоит около рубля):
 
@@ -343,7 +343,7 @@ npm run build    # сборка в frontend/dist
 
 ## Развёртывание
 
-Службу на чистой машине поднимает `scripts/install_service.sh` (шаблон `deploy/hackathon.service.in`, systemd), в контейнере её запускают `Dockerfile` и `docker-compose.yml`.
+Службу на чистой машине поднимает `scripts/install_service.sh` (шаблон `deploy/agent.service.in`, systemd), в контейнере её запускают `Dockerfile` и `docker-compose.yml`.
 Проверка сборки: тесты бэкенда (`pytest -q`), тесты и сборка фронтенда (`npm test`, `npm run build`), сборка образа и запрос `/health`; команды в `deploy/README.md`.
 Пошаговая инструкция (установка, обновление, откат, журнал, резервная копия): [`deploy/README.md`](deploy/README.md).
 

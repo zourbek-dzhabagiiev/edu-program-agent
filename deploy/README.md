@@ -18,7 +18,7 @@ cp .env.example .env && chmod 600 .env     # впишите LLM_BASE_URL и LLM_
 
 На ВМ хакатона ключ уже лежит в `/etc/agent/ai.env`, `.env` не нужен.
 
-Установка службы одной командой из корня репозитория (скрипт подставляет в `deploy/hackathon.service.in` вашего пользователя и папку проекта, ставит юнит и ждёт ответа `/health`; необязательный аргумент — файл с ключом, по умолчанию `/etc/agent/ai.env`):
+Установка службы одной командой из корня репозитория (скрипт подставляет в `deploy/agent.service.in` вашего пользователя и папку проекта, ставит юнит и ждёт ответа `/health`; необязательный аргумент — файл с ключом, по умолчанию `/etc/agent/ai.env`):
 
 ```
 scripts/install_service.sh
@@ -39,17 +39,17 @@ curl -s localhost:8000/health
 ```
 cd ~/project && git pull origin main
 .venv/bin/pip install -r backend/requirements.txt   # только если менялись зависимости
-sudo systemctl restart hackathon && sleep 3 && curl -s localhost:8000/health
+sudo systemctl restart agent && sleep 3 && curl -s localhost:8000/health
 ```
 
-Если менялся шаблон юнита (`deploy/hackathon.service.in`), снова выполните `scripts/install_service.sh`.
+Если менялся шаблон юнита (`deploy/agent.service.in`), снова выполните `scripts/install_service.sh`.
 
 ## Откат
 
 ```
 git log --oneline -5
 git checkout <коммит>
-sudo systemctl restart hackathon
+sudo systemctl restart agent
 ```
 
 Если менялись зависимости: `.venv/bin/pip install -r backend/requirements.txt`. Вернуться на актуальную версию: `git checkout main`, затем перезапуск.
@@ -57,8 +57,8 @@ sudo systemctl restart hackathon
 ## Журнал
 
 ```
-sudo journalctl -u hackathon -n 50 --no-pager
-sudo journalctl -u hackathon -f
+sudo journalctl -u agent -n 50 --no-pager
+sudo journalctl -u agent -f
 ```
 
 ## Резервная копия
