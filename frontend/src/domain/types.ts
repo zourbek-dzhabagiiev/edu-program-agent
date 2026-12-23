@@ -328,6 +328,8 @@ export interface KitModule {
   /** Вопросы, исключённые из комплекта (агентом из-за сомнения в ключе или методистом). */
   quarantined?: KitQuestion[];
   tasks: KitTask[];
+  /** Почему модуль или его часть не создались. */
+  errors?: string[];
 }
 
 export interface KitView {
