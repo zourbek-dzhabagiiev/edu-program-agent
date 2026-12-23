@@ -43,7 +43,7 @@ export function ClarifyScreen({ project, readOnly, reload }: { project: Project;
   const [busy, setBusy] = useState(false);
 
   if (project.stage === 'request' && project.running) {
-    return <RunningPanel title="Запрос" project={project} lines={['Разбираем текст запроса', 'Выбираем шаблон АЦР', 'Ищем, чего не хватает']} />;
+    return <RunningPanel title="Запрос" project={project} lines={['Разбираем текст запроса', 'Выбираем шаблон программы', 'Ищем, чего не хватает']} />;
   }
 
   const editRequest = () => {

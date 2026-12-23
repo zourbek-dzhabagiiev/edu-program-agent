@@ -35,7 +35,7 @@ function exportRows(project: Project): Row[] {
     ? ready.map((m) => ({ key: `pptx-${m.id}`, id: 'pptx', ext: '.pptx', title: 'Слайды', note: `${m.title}. Содержание составлено ИИ, проверьте его перед занятием.`, module: m.id }))
     : [{ key: 'pptx', id: 'pptx', ext: '.pptx', title: 'Слайды', note: 'Лекции ещё не созданы: создайте их на шаге «Комплект».', disabled: true }];
   return [
-    { key: 'docx', id: 'docx', ext: '.docx', title: 'Программа', note: `По шаблону АЦР (${TEMPLATE_NAMES[project.template ?? 'dpp_pk']}). Реквизиты, ФИО и подписи пустые.` },
+    { key: 'docx', id: 'docx', ext: '.docx', title: 'Программа', note: `По шаблону программы (${TEMPLATE_NAMES[project.template ?? 'dpp_pk']}). Реквизиты, ФИО и подписи пустые.` },
     ...slides,
     { key: 'lms', id: 'gift', ext: 'LMS', title: 'Тесты для LMS', note: 'Вопросы с ключами и привязкой к результатам, один набор в трёх форматах.', group: LMS },
     { key: 'json', id: 'json', ext: '.json', title: 'Данные проекта', note: 'Каркас, комплект, отчёт самопроверки, расход токенов.' },

@@ -15,7 +15,7 @@ from .tables import (EMPTY, UNCONFIRMED, competency_table, coverage_table, map_t
                      table)
 
 KIND_TITLES = {"knowledge": "Знания", "ability": "Умения", "skill": "Навыки"}
-# Как в учебном плане образца АЦР (ДПП, 248 ч)
+# Как в учебном плане образца программы (ДПП, 248 ч)
 PLAN_HEADER = ["Раздел", "Трудоёмкость, всего (час.)", "ЛК", "ПР", "ЛБ", "СРС (час.)", "Форма контроля"]
 
 

@@ -71,7 +71,7 @@ def build_archive(run: Dict[str, Any], kit: Optional[Dict[str, Any]], lectures: 
 
 def _readme(names: List[str], missing: List[str], report: Dict[str, Any]) -> str:
     about = {
-        "программа.docx": "образовательная программа по шаблону АЦР (черновик, требует утверждения методистом)",
+        "программа.docx": "образовательная программа по шаблону программы (черновик, требует утверждения методистом)",
         "тесты.gift.txt": "тесты для LMS, формат GIFT",
         "тесты.moodle.xml": "тесты для LMS, формат Moodle XML",
         "тесты.csv": "тесты в таблице",

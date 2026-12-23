@@ -1,6 +1,6 @@
 import type { Competency, Module, Outcome, OutcomeKind, Skeleton } from './types';
 
-// Как в программах ДПО и вузов: З — знания, У — умения, Н — навыки (раздел «Навыки» в образце АЦР)
+// Как в программах ДПО и вузов: З — знания, У — умения, Н — навыки (раздел «Навыки» в образце программы)
 const PREFIX: Record<OutcomeKind, string> = { knowledge: 'З', ability: 'У', skill: 'Н' };
 
 const nextNumber = (ids: string[], pattern: RegExp): number =>

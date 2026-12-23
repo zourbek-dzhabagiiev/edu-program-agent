@@ -16,7 +16,7 @@ import { plural } from '../domain/plural';
 
 const KIND_TITLE: Record<OutcomeKind, string> = { knowledge: 'Знания', ability: 'Умения', skill: 'Навыки' };
 const HOURS_FIELDS: { key: HoursField; label: string; short: string }[] = [
-  // Сокращения как в образце АЦР (программа повышения квалификации, таблица учебного плана)
+  // Сокращения как в образце программы повышения квалификации (таблица учебного плана)
   { key: 'lec', label: 'Лекции', short: 'ЛК' },
   { key: 'pr', label: 'Практические занятия', short: 'ПР' },
   { key: 'lab', label: 'Лабораторные занятия', short: 'ЛБ' },
