@@ -44,7 +44,7 @@ class Backend(Protocol):
 
 
 class CloudRuGatewayBackend:
-    """Шлюз Cloud.ru (хост llm-gateway.example.com или *.cloud.ru). Потоковая выдача не поддерживается."""
+    """Шлюз Cloud.ru (хост *.cloud.ru). Потоковая выдача не поддерживается."""
 
     retry_delays = (3, 8, 20, 40)
 

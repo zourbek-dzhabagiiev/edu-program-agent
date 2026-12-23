@@ -13,7 +13,7 @@ PRO = "GigaChat/GigaChat-3-Pro"
 REASONING = "ai-sage/GigaChat3.5-432B-A28B-Reasoning"
 EMBEDDINGS = "ai-sage/Giga-Embeddings-instruct-3B"
 
-# Рубли за 1 млн токенов (вход, выход). Источник: страница ВМ, 17.10.2026.
+# Рубли за 1 млн токенов (вход, выход). Цены на 17.10.2026.
 MODELS = {
     PRO: {
         "purpose": "Основная рабочая модель: без рассуждений, структурированный вывод",
@@ -35,7 +35,6 @@ MODELS = {
     },
 }
 
-ALLOWED_HOST = "llm-gateway.example.com"
 ALLOWED_HOST_SUFFIX = ".cloud.ru"
 
 
@@ -49,10 +48,9 @@ def ensure_allowed_model(model: str) -> None:
 def ensure_allowed_base_url(url: str) -> None:
     parsed = urlparse(url or "")
     host = (parsed.hostname or "").lower()
-    ok_host = host == ALLOWED_HOST or host.endswith(ALLOWED_HOST_SUFFIX)
-    if parsed.scheme != "https" or not ok_host:
+    if parsed.scheme != "https" or not host.endswith(ALLOWED_HOST_SUFFIX):
         raise ForbiddenProvider(
-            f"Адрес {host or url} не является шлюзом Cloud.ru; разрешены {ALLOWED_HOST} и *{ALLOWED_HOST_SUFFIX} по https"
+            f"Адрес {host or url} не является шлюзом Cloud.ru; разрешены только *{ALLOWED_HOST_SUFFIX} по https"
         )
 
 

@@ -18,7 +18,7 @@ class TruncatedResponse(LLMError):
 
 
 class ForbiddenProvider(LLMError):
-    """Модель или адрес вне каталога Cloud.ru Evolution Foundation Models и шлюза хакатона."""
+    """Модель или адрес вне каталога Cloud.ru Evolution Foundation Models или адрес не в домене cloud.ru."""
 
 
 class GatewayError(LLMError):

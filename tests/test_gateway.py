@@ -9,7 +9,7 @@ from fakes import FakeBackend
 from app.llm.catalog import ensure_allowed_base_url, gateway_settings
 from app.llm.usage import DailyBudget
 
-URL = "https://llm-gateway.example.com/api/v1/llm/v1"
+URL = "https://foundation-models.api.cloud.ru/v1"
 
 
 class FakeResp:
@@ -117,7 +117,7 @@ def test_list_models(monkeypatch):
     assert sent[0].get_method() == "GET"
 
 
-@pytest.mark.parametrize("url", [URL, "https://foundation-models.api.cloud.ru/v1"])
+@pytest.mark.parametrize("url", [URL, "https://other.cloud.ru/v1"])
 def test_allowed_urls(url):
     ensure_allowed_base_url(url)
 
@@ -128,8 +128,8 @@ def test_allowed_urls(url):
         "https://api.example.com/v1",
         "https://api.anthropic.com",
         "https://generativelanguage.googleapis.com",
-        "http://llm-gateway.example.com",
-        "https://llm-gateway.example.com.evil.com/v1",
+        "http://foundation-models.api.cloud.ru/v1",
+        "https://foundation-models.api.cloud.ru.evil.com/v1",
         "https://evilcloud.ru/v1",
     ],
 )
@@ -165,7 +165,7 @@ def test_redirect_is_not_followed():
     import urllib.request
     from app.llm.backends import _NoRedirect
 
-    req = urllib.request.Request("https://llm-gateway.example.com/x", headers={"Authorization": "Bearer k"})
+    req = urllib.request.Request(URL + "/x", headers={"Authorization": "Bearer k"})
     assert _NoRedirect().redirect_request(req, None, 302, "Found", {}, "https://evil.example.com/") is None
 
 

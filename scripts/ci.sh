@@ -18,7 +18,7 @@ docker_check() {
   docker build -t agent .
   docker rm -f agent >/dev/null 2>&1 || true
   docker run -d --name agent -p 8000:8000 \
-    -e LLM_BASE_URL=https://llm-gateway.example.com/api/v1/llm/v1 \
+    -e LLM_BASE_URL=https://foundation-models.api.cloud.ru/v1 \
     -e LLM_API_KEY=ci-placeholder agent
   for _ in $(seq 1 30); do
     if curl -sf localhost:8000/health && curl -sf localhost:8000/ | grep -q 'id="root"'; then
