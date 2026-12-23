@@ -27,6 +27,19 @@ def test_dockerfile_basics():
     assert text.index("chown") < text.index("USER")
 
 
+def test_dockerfile_builds_frontend_in_node_stage():
+    node, python = _read("Dockerfile").split("FROM python:")
+    for needle in ("FROM node:", "AS frontend", "npm ci", "npm run build"):
+        assert needle in node
+    assert "COPY --from=frontend /frontend/dist frontend/dist" in python
+
+
+def test_dockerignore_excludes_local_frontend_artifacts():
+    lines = _read(".dockerignore").split()
+    assert "**/node_modules" in lines
+    assert "frontend/dist" in lines
+
+
 def test_dockerignore_excludes_secrets_and_data():
     lines = _read(".dockerignore").split()
     assert ".env" in lines
