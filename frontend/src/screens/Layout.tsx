@@ -9,6 +9,7 @@ import type { Project, StepId } from '../domain/types';
 import { stepDetail, stepStates } from '../domain/status';
 import { elapsedLabel } from '../domain/liveMode';
 import { go } from '../hooks/useRoute';
+import { DEMO } from '../api';
 
 export function Header({ crumb, here }: { crumb?: string; here?: 'projects' }) {
   return (
@@ -107,7 +108,7 @@ function Ribbon({ project, view, onPick }: { project: Project; view: StepId; onP
           title={s.title}
           executor={s.executor}
           state={states[i]}
-          detail={stepDetail(states[i], s.id)}
+          detail={DEMO && s.id === 'clarify' && states[i] === 'decision' ? 'Проверьте параметры ниже.' : stepDetail(states[i], s.id)}
           current={project.stage === s.id}
           viewing={view === s.id}
           onClick={() => onPick(s.id)}
@@ -260,8 +261,14 @@ export function RunningPanel({ title, lines, queued, project }: { title: string;
           </div>
         )}
         {startedAt && !queued && <p className="t-caption t-muted">Идёт {elapsedLabel(startedAt, now)}</p>}
-        <p className="t-caption t-muted">Страница обновится сама, когда шаг закончится.</p>
-        <p className="t-caption t-muted">Можно закрыть вкладку: работа продолжится, программа будет в разделе «Мои программы».</p>
+        {DEMO ? (
+          <p className="t-caption t-muted">В демо это короткая пауза: модель не вызывается, дальше покажется записанный результат.</p>
+        ) : (
+          <>
+            <p className="t-caption t-muted">Страница обновится сама, когда шаг закончится.</p>
+            <p className="t-caption t-muted">Можно закрыть вкладку: работа продолжится, программа будет в разделе «Мои программы».</p>
+          </>
+        )}
       </div>
     </section>
   );

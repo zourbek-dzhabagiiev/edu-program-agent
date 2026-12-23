@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { api } from '../api';
+import { api, DEMO } from '../api';
 import type { Params, Project, Question } from '../domain/types';
 import { TEMPLATE_FULL_NAMES, TEMPLATE_NAMES } from '../domain/types';
 import { Badge, Button, Field, Note } from '../ui/kit';
@@ -159,7 +159,7 @@ export function ClarifyScreen({ project, readOnly, reload }: { project: Project;
               hint={errors[f.key] ?? fromFile(f.key, f.hint)}
               required
               error={!!errors[f.key]}
-              disabled={readOnly}
+              disabled={readOnly || DEMO}
               inputMode={f.key === 'volume' ? 'numeric' : undefined}
               value={params[f.key] ?? ''}
               onChange={(e) => {
@@ -175,7 +175,7 @@ export function ClarifyScreen({ project, readOnly, reload }: { project: Project;
               hint={errors[f.key] ?? fromFile(f.key, f.hint)}
               required
               error={!!errors[f.key]}
-              disabled={readOnly}
+              disabled={readOnly || DEMO}
               value={params[f.key] ?? ''}
               onChange={(e) => {
                 setParams({ ...params, [f.key]: e.target.value });
@@ -201,6 +201,8 @@ export function ClarifyScreen({ project, readOnly, reload }: { project: Project;
           )}
           {questions.map(qField)}
         </div>
+      ) : DEMO ? (
+        <Note title="Вопросы и ответы не записаны">От этого прогона сохранились только параметры программы, они показаны выше.</Note>
       ) : (
         !readOnly && (
           <Note kind="ok" title="Вопросов нет">
@@ -246,7 +248,12 @@ export function ClarifyScreen({ project, readOnly, reload }: { project: Project;
             ]).join(' ')}
           </Note>
         )}
-        {!readOnly && <Button onClick={editRequest}>Изменить запрос</Button>}
+        {!readOnly && (
+          <Button disabled={DEMO} onClick={editRequest}>
+            Изменить запрос
+          </Button>
+        )}
+        {!readOnly && DEMO && <p className="t-caption t-muted">В демо запрос один: для другого нужна модель.</p>}
       </div>
     </aside>
     </div>

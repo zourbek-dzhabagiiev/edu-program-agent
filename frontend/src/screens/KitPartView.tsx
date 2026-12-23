@@ -4,6 +4,7 @@ import type { QuestionDraft, TaskDraft } from '../domain/kitEdit';
 import type { Difficulty, KitItemAction, KitItemValue, KitModule, KitQuestion, KitTask, ModuleLectures, Outcome, PartTarget } from '../domain/types';
 import { Icon } from '../ui/Icon';
 import { Button, Field, Note, TrustBadge } from '../ui/kit';
+import { DEMO } from '../api';
 
 type Save = (target: PartTarget, action: KitItemAction, value?: KitItemValue) => Promise<string | null>;
 
@@ -110,7 +111,7 @@ function QuestionCard({ q, n, removed, view }: { q: KitQuestion; n: number; remo
       <div className="kitq__head">
         <span className="code">{n}</span>
         <span className="t-caption t-secondary">
-          {q.outcomeId} · {DIFFICULTY_LABEL[q.difficulty]}
+          {[q.outcomeId, DIFFICULTY_LABEL[q.difficulty]].filter(Boolean).join(' · ')}
         </span>
         <TrustBadge provenance={q.provenance} />
       </div>
@@ -136,7 +137,7 @@ function QuestionCard({ q, n, removed, view }: { q: KitQuestion; n: number; remo
           {removed && (
             <p className="t-caption t-secondary">{q.excludedBy === 'methodist' ? 'Вы исключили этот вопрос.' : `Исключён агентом из-за сомнения в ключе${q.review ? `: ${q.review}` : ''}.`}</p>
           )}
-          <div className="rows__actions">
+          <div className="rows__actions" hidden={DEMO}>
             {removed ? (
               <Button disabled={!view.canEdit} onClick={() => run('restore')}>
                 Вернуть в комплект
@@ -301,7 +302,7 @@ export function TaskView({ task, view }: { task: KitTask; view: ViewProps }) {
             </tbody>
           </table>
           {task.review && <Note kind="warn" title="Замечание проверки">{task.review}</Note>}
-          <div className="rows__actions">
+          <div className="rows__actions" hidden={DEMO}>
             <Button disabled={!view.canEdit} onClick={() => setEditing(true)} aria-label={`Изменить задание «${task.title}»`}>
               Изменить
             </Button>
@@ -330,12 +331,16 @@ export function LecturesView({ data }: { data: ModuleLectures | undefined }) {
               </li>
             ))}
           </ul>
-          <p className="t-caption t-secondary">Слайды:</p>
-          <ol className="kitl__slides">
-            {l.slides.map((s, i) => (
-              <li key={i}>{s.title}</li>
-            ))}
-          </ol>
+          {l.slides.length > 0 && (
+            <>
+              <p className="t-caption t-secondary">Слайды:</p>
+              <ol className="kitl__slides">
+                {l.slides.map((s, i) => (
+                  <li key={i}>{s.title}</li>
+                ))}
+              </ol>
+            </>
+          )}
         </section>
       ))}
     </div>

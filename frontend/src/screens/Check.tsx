@@ -1,6 +1,6 @@
 import { NavSlot } from './Layout';
 import { Fragment, useState } from 'react';
-import { api } from '../api';
+import { api, DEMO } from '../api';
 import type { Project, SourceDecision } from '../domain/types';
 import { PROVENANCE_LABELS, TEMPLATE_NAMES, pendingSources } from '../domain/types';
 import type { Provenance } from '../domain/types';
@@ -428,7 +428,7 @@ export function CheckScreen({ project, readOnly, reload }: { project: Project; r
               Перейти к выгрузке
             </Button>
             <Button block onClick={() => { go(`/p/${project.id}/kit`); setTimeout(() => document.getElementById('edit-parts')?.scrollIntoView({ behavior: 'smooth' }), 300); }}>
-              Править часть комплекта
+              {DEMO ? 'Посмотреть комплект' : 'Править часть комплекта'}
             </Button>
           </div>
         )}

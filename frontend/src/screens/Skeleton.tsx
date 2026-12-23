@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { api } from '../api';
+import { api, demo } from '../api';
 import type { Checks, Competency, Hours, HoursField, Issue, Module, Outcome, OutcomeKind, ProfStandardView, Project, Skeleton } from '../domain/types';
 import { checkSkeleton, errorsOf, rowTotal } from '../domain/validators';
 import { createSaveQueue } from '../domain/saveQueue';
@@ -376,6 +376,10 @@ export function SkeletonScreen({ project, readOnly, reload }: { project: Project
   const modErr = (mid: string) => checks.issues.some((i) => i.where.moduleId === mid && i.where.field === 'total' && !i.where.topicId);
   const rowErr = (tid: string) => checks.issues.some((i) => i.where.topicId === tid && i.code === 'hours.empty-topic');
 
+  // в демо комплект записан по исходному каркасу, о чём надо сказать до утверждения
+  const edited = demo?.isEdited(skel) ?? false;
+  const needsConfirm = demo ? edited : hasErrors;
+
   const approve = async (accept: boolean) => {
     setBusy(true);
     await queue.flush();
@@ -724,12 +728,14 @@ export function SkeletonScreen({ project, readOnly, reload }: { project: Project
           <div className="card approve">
             <h2 className="t-title">Утверждение</h2>
             <p className="t-secondary">
-              {hasErrors
-                ? 'Каркас можно утвердить с ошибкой: она попадёт в отчёт самопроверки.'
-                : 'Утверждение запускает создание содержания. После него каркас закрыт для правок.'}
+              {demo
+                ? 'Дальше в демо показан комплект, записанный по каркасу агента. Ваши правки на него и на файлы не влияют.'
+                : hasErrors
+                  ? 'Каркас можно утвердить с ошибкой: она попадёт в отчёт самопроверки.'
+                  : 'Утверждение запускает создание содержания. После него каркас закрыт для правок.'}
             </p>
-            <Button variant="primary" block className="btn--l" disabled={busy} onClick={() => (hasErrors ? setConfirm(true) : approve(false))}>
-              {hasErrors ? 'Утвердить с ошибкой' : 'Утвердить каркас'}
+            <Button variant="primary" block className="btn--l" disabled={busy} onClick={() => (needsConfirm ? setConfirm(true) : approve(false))}>
+              {hasErrors && !demo ? 'Утвердить с ошибкой' : 'Утвердить каркас'}
             </Button>
             {hasErrors && (
               <Button block className="btn--l" onClick={fixHours}>
@@ -819,23 +825,29 @@ export function SkeletonScreen({ project, readOnly, reload }: { project: Project
 
       <Dialog
         open={confirm}
-        title="Утвердить каркас с ошибками?"
+        title={demo ? 'Дальше показан записанный результат' : 'Утвердить каркас с ошибками?'}
         onClose={() => setConfirm(false)}
         actions={
           <>
             <Button variant="primary" disabled={busy} onClick={() => approve(true)}>
-              Утвердить с ошибками
+              {demo ? 'Отменить правки и продолжить' : 'Утвердить с ошибками'}
             </Button>
             <Button onClick={() => setConfirm(false)}>Вернуться к правке</Button>
           </>
         }
       >
-        <p>Эти ошибки попадут в отчёт самопроверки и в выгрузку:</p>
-        <ul>
-          {errs.map((e, k) => (
-            <li key={k}>{e.message}</li>
-          ))}
-        </ul>
+        {demo ? (
+          <p>Комплект, отчёт и файлы записаны по каркасу агента, поэтому ваши правки будут отменены. С моделью агент собрал бы комплект по вашему каркасу.</p>
+        ) : (
+          <>
+            <p>Эти ошибки попадут в отчёт самопроверки и в выгрузку:</p>
+            <ul>
+              {errs.map((e, k) => (
+                <li key={k}>{e.message}</li>
+              ))}
+            </ul>
+          </>
+        )}
       </Dialog>
     </div>
   );

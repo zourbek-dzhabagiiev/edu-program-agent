@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { api } from '../api';
-import type { ModuleLectures, Project, Provenance } from '../domain/types';
+import { api, demo, DEMO } from '../api';
+import type { KitModule, ModuleLectures, Project, Provenance } from '../domain/types';
 import { saveBlob } from '../ui/download';
 import { AutoCheckBanner, Badge, Button, Note, TrustBadge } from '../ui/kit';
 import { Icon } from '../ui/Icon';
@@ -11,13 +11,15 @@ import { plural } from '../domain/plural';
 function lecturesPart(project: Project): { title: string; note: string; done: boolean } {
   const modules = (project.skeleton?.modules ?? []).filter(hasLectures);
   const ready = modules.filter((m) => project.lectures?.[m.id]?.status === 'done').length;
-  const note =
-    modules.length === 0
+  const title = DEMO ? 'Планы лекций' : 'Планы лекций и слайды';
+  const note = DEMO
+    ? `Есть для ${ready} из ${modules.length} модулей`
+    : modules.length === 0
       ? 'В каркасе нет лекционных часов'
       : ready === 0
         ? 'Не созданы: создайте их ниже'
         : `Готовы для ${ready} из ${modules.length} модулей, остальные по кнопке ниже`;
-  return { title: 'Планы лекций и слайды', note, done: ready > 0 };
+  return { title, note, done: ready > 0 };
 }
 
 const hasLectures = (m: { topics: { hours: { lec: number } }[] }) => m.topics.some((t) => t.hours.lec > 0);
@@ -29,7 +31,7 @@ function LecturesCard({ project, reload }: { project: Project; reload: () => voi
   const [plans, setPlans] = useState<ModuleLectures[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
-  const canCreate = (project.stage === 'check' || project.stage === 'export') && !project.running;
+  const canCreate = !DEMO && (project.stage === 'check' || project.stage === 'export') && !project.running;
 
   useEffect(() => {
     if (!Object.values(states).some((s) => s.status === 'done')) return;
@@ -79,10 +81,12 @@ function LecturesCard({ project, reload }: { project: Project; reload: () => voi
   }
   return (
     <div className="card">
-      <h2 className="t-title">Лекции и слайды</h2>
+      <h2 className="t-title">{DEMO ? 'Планы лекций' : 'Лекции и слайды'}</h2>
       <p className="t-caption t-secondary">
-        План и слайды создаются по одному модулю. Первый модуль агент делает вместе с комплектом, остальные по кнопке. Содержание
-        составлено ИИ: перед занятием его проверяет методист.
+        {DEMO
+          ? 'От этого прогона сохранились планы лекций только первого модуля. Создать остальные в демо нельзя: нужна модель.'
+          : 'План и слайды создаются по одному модулю. Первый модуль агент делает вместе с комплектом, остальные по кнопке.'}{' '}
+        Содержание составлено ИИ: перед занятием его проверяет методист.
       </p>
       <ul className="rows">
         {modules.map((m) => {
@@ -95,7 +99,7 @@ function LecturesCard({ project, reload }: { project: Project; reload: () => voi
                   <span className="t-strong">{m.title}</span>
                   <span className="t-caption t-secondary">
                     {st?.status === 'running' && (st.queued ? 'В очереди: другой комплект уже собирается' : 'Агент составляет планы лекций и слайды…')}
-                    {st?.status === 'done' && `${st.topics} ${plural(st.topics ?? 0, 'лекция', 'лекции', 'лекций')}, ${st.slides} ${plural(st.slides ?? 0, 'слайд', 'слайда', 'слайдов')}${st.ok ? '' : `. Есть замечания проверки: ${st.error}`}`}
+                    {st?.status === 'done' && `${st.topics} ${plural(st.topics ?? 0, 'лекция', 'лекции', 'лекций')}${st.slides === undefined ? '' : `, ${st.slides} ${plural(st.slides, 'слайд', 'слайда', 'слайдов')}`}${st.ok ? '' : `. Есть замечания проверки: ${st.error}`}`}
                     {st?.status === 'error' && `Не создано: ${st.error}`}
                     {!st && 'Не создано'}
                   </span>
@@ -109,12 +113,12 @@ function LecturesCard({ project, reload }: { project: Project; reload: () => voi
                 )}
               </div>
               <div className="rows__actions">
-                {st?.status === 'done' && (
+                {st?.status === 'done' && !DEMO && (
                   <Button disabled={busy === m.id} onClick={() => download(m.id)} aria-label={`Скачать слайды: ${m.title}`}>
                     Скачать .pptx
                   </Button>
                 )}
-                {st?.status !== 'running' && (
+                {st?.status !== 'running' && !(DEMO && st?.status === 'done') && (
                   <Button disabled={!canCreate || busy === m.id} onClick={() => create(m.id)} aria-label={`${st ? 'Создать заново' : 'Создать'}: ${m.title}`}>
                     {st?.status === 'done' ? 'Создать заново' : st ? 'Повторить' : 'Создать'}
                   </Button>
@@ -129,7 +133,7 @@ function LecturesCard({ project, reload }: { project: Project; reload: () => voi
                   {plan.lectures.map((l) => (
                     <div key={l.topicId} className="lecplan__topic">
                       <p className="t-strong">
-                        {l.title} <span className="t-caption t-secondary">({l.minutes} мин, слайдов {l.slides.length})</span>
+                        {l.title} <span className="t-caption t-secondary">({l.minutes} мин{l.slides.length > 0 && `, слайдов ${l.slides.length}`})</span>
                       </p>
                       <ol className="lecplan__stages">
                         {l.plan.map((s) => (
@@ -149,6 +153,20 @@ function LecturesCard({ project, reload }: { project: Project; reload: () => voi
       <div aria-live="polite">{msg && <Note kind="err" title="Не получилось">{msg}</Note>}</div>
     </div>
   );
+}
+
+/** Модули, которые агент не смог создать: в демо это видно прямо на экране комплекта. */
+function FailedModules({ project }: { project: Project }) {
+  const [failed, setFailed] = useState<KitModule[]>([]);
+  useEffect(() => {
+    void api.getKit(project.id).then((k) => setFailed(k?.modules.filter((m) => m.errors?.length) ?? []));
+  }, [project.id]);
+  return failed.map((m) => (
+    <Note key={m.moduleId} kind="err" title={`Без тестов и заданий: ${project.skeleton?.modules.find((x) => x.id === m.moduleId)?.title}`}>
+      <p>{m.errors!.join(' ')}</p>
+      <p>В демо переделать нельзя: нужна модель.</p>
+    </Note>
+  ));
 }
 
 export function KitScreen({ project, reload }: { project: Project; reload: () => void }) {
@@ -198,6 +216,7 @@ export function KitScreen({ project, reload }: { project: Project; reload: () =>
           <h1 className="t-h2">Комплект</h1>
           <Badge state="done">Готово</Badge>
         </div>
+        {demo && <FailedModules project={project} />}
         {(extras.errors ?? []).map((e) => (
           <Note key={e.part} kind="err" title="Часть комплекта не собрана">
             {e.message}

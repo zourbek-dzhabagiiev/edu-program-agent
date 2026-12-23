@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { api } from '../api';
+import { api, DEMO } from '../api';
 import { moduleOutcomes } from '../domain/kitEdit';
 import { plural } from '../domain/plural';
 import type { KitItemAction, KitItemValue, KitView, ModuleLectures, PartTarget, Project } from '../domain/types';
@@ -22,7 +22,7 @@ function rowsOf(project: Project, kit: KitView | null): Row[] {
     const k = kit?.modules.find((x) => x.moduleId === m.id);
     if (k && k.questions.length > 0) rows.push({ target: { kind: 'module_tests', id: m.id }, title: `Тесты модуля «${m.title}»`, sub: `${k.questions.length} ${plural(k.questions.length, 'вопрос', 'вопроса', 'вопросов')}` });
     for (const t of k?.tasks ?? []) rows.push({ target: { kind: 'task', id: t.id }, title: `Задание «${t.title}»`, sub: `Модуль «${m.title}»` });
-    if (project.lectures?.[m.id]?.status === 'done') rows.push({ target: { kind: 'lectures', id: m.id }, title: `Лекции и слайды модуля «${m.title}»` });
+    if (project.lectures?.[m.id]?.status === 'done') rows.push({ target: { kind: 'lectures', id: m.id }, title: `${DEMO ? 'Лекции' : 'Лекции и слайды'} модуля «${m.title}»` });
   }
   return rows;
 }
@@ -37,7 +37,7 @@ export function EditPartsCard({ project, reload }: { project: Project; reload: (
   const [lectures, setLectures] = useState<ModuleLectures[] | null>(null);
   const regen = project.regen;
   const running = regen?.status === 'running';
-  const canEdit = (project.stage === 'check' || project.stage === 'export') && !project.running && !running && !busy;
+  const canEdit = !DEMO && (project.stage === 'check' || project.stage === 'export') && !project.running && !running && !busy;
   const editsKey = project.edits?.length ?? 0;
 
   useEffect(() => {
@@ -125,10 +125,11 @@ export function EditPartsCard({ project, reload }: { project: Project; reload: (
 
   return (
     <div className="card" id="edit-parts">
-      <h2 className="t-title">Править часть комплекта</h2>
+      <h2 className="t-title">{DEMO ? 'Тесты, задания и лекции' : 'Править часть комплекта'}</h2>
       <p className="t-caption t-secondary">
-        Откройте часть кнопкой «Посмотреть». Вопрос или задание можно поправить самому, а можно написать, что исправить, и агент составит замену. Остальные части не изменятся, прежняя версия сохранится.
-        Каркас после утверждения не меняется: если нужен другой каркас, создайте новый проект.
+        {DEMO
+          ? 'Откройте часть кнопкой «Посмотреть». В демо комплект только для чтения: переделка требует модели, а записанные файлы не меняются.'
+          : 'Откройте часть кнопкой «Посмотреть». Вопрос или задание можно поправить самому, а можно написать, что исправить, и агент составит замену. Остальные части не изменятся, прежняя версия сохранится. Каркас после утверждения не меняется: если нужен другой каркас, создайте новый проект.'}
       </p>
       <ul className="rows">
         {rows.map((r) => {
@@ -178,6 +179,7 @@ export function EditPartsCard({ project, reload }: { project: Project; reload: (
                   </Button>
                   <Button
                     disabled={!canEdit}
+                    title={DEMO ? 'Нужна модель' : undefined}
                     onClick={() => {
                       setOpen(r.target);
                       setComment('');

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { api } from '../api';
+import { api, DEMO } from '../api';
 import { EXAMPLES } from '../domain/examples';
 import type { Project } from '../domain/types';
 import { projectBadge, projectSubtitle } from '../domain/status';
@@ -76,11 +76,13 @@ function GhostPlaceholder({ active, indexRef }: { active: boolean; indexRef: { c
   );
 }
 
+const DEMO_TEXT = EXAMPLES.find((e) => e.id === 'ai-teacher')!.text;
+
 export function Home() {
   const [text, setText] = useState(() => {
     const pre = sessionStorage.getItem('agent.prefill');
     sessionStorage.removeItem('agent.prefill');
-    return pre ?? '';
+    return DEMO ? DEMO_TEXT : (pre ?? '');
   });
   const [files, setFiles] = useState<File[]>([]);
   const [fileError, setFileError] = useState<string | null>(null);
@@ -125,7 +127,9 @@ export function Home() {
           <div className="home__intro">
             <h1 className="t-h1">Соберём образовательную программу</h1>
             <p className="t-secondary">
-              Опишите программу своими словами. Агент выберет шаблон программы, задаст уточняющие вопросы и соберёт каркас, который вы утвердите.
+              {DEMO
+                ? 'Ниже настоящий запрос, по которому отработал агент. Нажмите «Начать» и пройдите путь до готовых файлов.'
+                : 'Опишите программу своими словами. Агент выберет шаблон программы, задаст уточняющие вопросы и соберёт каркас, который вы утвердите.'}
             </p>
           </div>
 
@@ -138,7 +142,8 @@ export function Home() {
                 id="req"
                 ref={areaRef}
                 className="composer__area"
-                rows={4}
+                rows={DEMO ? 8 : 4}
+                readOnly={DEMO}
                 value={text}
                 aria-invalid={empty || undefined}
                 placeholder={focused ? EXAMPLE_TEXTS[exampleIndex.current] : ''}
@@ -198,10 +203,12 @@ export function Home() {
                     e.target.value = '';
                   }}
                 />
-                <Button className="btn--m" icon="Clip" onClick={() => fileRef.current?.click()}>
+                <Button className="btn--m" icon="Clip" disabled={DEMO} onClick={() => fileRef.current?.click()}>
                   Прикрепить референсы
                 </Button>
-                <span className="t-caption t-muted">.docx, .pdf, .txt, до {MAX_FILES} файлов по {MAX_MB} МБ. Сканы не распознаются</span>
+                <span className="t-caption t-muted">
+                  {DEMO ? 'В демо запрос изменить и файлы приложить нельзя: для этого нужна модель.' : `.docx, .pdf, .txt, до ${MAX_FILES} файлов по ${MAX_MB} МБ. Сканы не распознаются`}
+                </span>
               </div>
               <Button variant="primary" className="btn--m" onClick={start} disabled={busy}>
                 Начать
@@ -209,25 +216,27 @@ export function Home() {
             </div>
           </div>
 
-          <div className="home__block">
-            <p className="t-label t-muted">Попробуйте на примере</p>
-            <ul className="chips">
-              {EXAMPLES.map((c) => (
-                <li key={c.id}>
-                  <button
-                    type="button"
-                    className="example"
-                    onClick={() => {
-                      setText(c.text);
-                      setEmpty(false);
-                    }}
-                  >
-                    {c.label}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </div>
+          {!DEMO && (
+            <div className="home__block">
+              <p className="t-label t-muted">Попробуйте на примере</p>
+              <ul className="chips">
+                {EXAMPLES.map((c) => (
+                  <li key={c.id}>
+                    <button
+                      type="button"
+                      className="example"
+                      onClick={() => {
+                        setText(c.text);
+                        setEmpty(false);
+                      }}
+                    >
+                      {c.label}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
 
           <section className="home__block">
             <h2 className="t-title">Как это работает</h2>

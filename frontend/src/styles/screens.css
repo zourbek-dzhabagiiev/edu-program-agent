@@ -396,3 +396,9 @@
 .kitq__opt { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .kitq__opts .kitq__mark { margin-left: auto; flex: none; font-weight: 400; color: var(--color-text-secondary); }
 .kitq__opts .kitq__mark .icon { display: inline-block; vertical-align: -3px; color: var(--color-icon-success); }
+
+.demobar { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--space-sm) var(--space-lg); padding: var(--space-sm) var(--space-lg); background: var(--color-bg-attention); color: var(--color-text-attention); border-bottom: 1px solid var(--color-border-attention); font-size: 13px; line-height: 18px; font-weight: 500; text-align: center; }
+.demobar a { color: inherit; text-decoration: underline; }
+.demobar .btn { height: 32px; }
+.composer__area[readonly] { field-sizing: content; max-height: none; resize: none; }
+.rows__actions[hidden] { display: none; }

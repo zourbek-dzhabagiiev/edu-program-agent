@@ -1,6 +1,6 @@
 import { NavSlot } from './Layout';
 import { useEffect, useState } from 'react';
-import { api } from '../api';
+import { api, demo, DEMO } from '../api';
 import type { ExportFormat } from '../api';
 import { formatDuration, formatMinutes, formatNumber, qualityRows, savedRange } from '../domain/metrics';
 import type { Metrics, Project } from '../domain/types';
@@ -31,14 +31,14 @@ interface Row {
 function exportRows(project: Project): Row[] {
   const modules = project.skeleton?.modules ?? [];
   const ready = modules.filter((m) => project.lectures?.[m.id]?.status === 'done');
-  const slides: Row[] = ready.length
+  const slides: Row[] = ready.length && !DEMO
     ? ready.map((m) => ({ key: `pptx-${m.id}`, id: 'pptx', ext: '.pptx', title: 'Слайды', note: `${m.title}. Содержание составлено ИИ, проверьте его перед занятием.`, module: m.id }))
-    : [{ key: 'pptx', id: 'pptx', ext: '.pptx', title: 'Слайды', note: 'Лекции ещё не созданы: создайте их на шаге «Комплект».', disabled: true }];
+    : [{ key: 'pptx', id: 'pptx', ext: '.pptx', title: 'Слайды', note: DEMO ? 'Слайды этого прогона не сохранились, в демо скачать их нельзя.' : 'Лекции ещё не созданы: создайте их на шаге «Комплект».', disabled: true }];
   return [
     { key: 'docx', id: 'docx', ext: '.docx', title: 'Программа', note: `По шаблону программы (${TEMPLATE_NAMES[project.template ?? 'dpp_pk']}). Реквизиты, ФИО и подписи пустые.` },
     ...slides,
     { key: 'lms', id: 'gift', ext: 'LMS', title: 'Тесты для LMS', note: 'Вопросы с ключами и привязкой к результатам, один набор в трёх форматах.', group: LMS },
-    { key: 'json', id: 'json', ext: '.json', title: 'Данные проекта', note: 'Каркас, комплект, отчёт самопроверки, расход токенов.' },
+    { key: 'json', id: 'json', ext: '.json', title: 'Данные проекта', note: DEMO ? 'Запрос, каркас, комплект, планы лекций и карта компетенций.' : 'Каркас, комплект, отчёт самопроверки, расход токенов.' },
   ];
 }
 
@@ -68,8 +68,8 @@ export function ExportScreen({ project }: { project: Project }) {
         {row.group ? label : 'Скачать'}
       </Button>
     ) : (
-      <Button key={id} disabled title={row.disabled ? 'Сначала создайте лекции' : 'В этой версии не создаётся'} aria-label={`${row.title}: ${row.disabled ? 'ещё не создан' : 'не создаётся'}`}>
-        {row.group ? label : row.disabled ? 'Не создан' : 'Не создаётся'}
+      <Button key={id} disabled title={DEMO ? 'В демо этого файла нет' : row.disabled ? 'Сначала создайте лекции' : 'В этой версии не создаётся'} aria-label={`${row.title}: ${DEMO ? 'в демо нет' : row.disabled ? 'ещё не создан' : 'не создаётся'}`}>
+        {row.group ? label : DEMO ? 'В демо нет' : row.disabled ? 'Не создан' : 'Не создаётся'}
       </Button>
     );
 
@@ -82,7 +82,8 @@ export function ExportScreen({ project }: { project: Project }) {
           <Badge state="done">Комплект готов</Badge>
         </div>
         <p className="t-secondary">
-          Документ для методиста, слайды, тесты для системы обучения и все данные проекта. Неподтверждённые источники помечены в файлах.
+          Документ для методиста, {!DEMO && 'слайды, '}тесты для системы обучения и все данные проекта. Неподтверждённые источники помечены в
+          файлах.
         </p>
         <div className="card">
           <h2 className="t-title">Форматы выгрузки</h2>
@@ -107,10 +108,16 @@ export function ExportScreen({ project }: { project: Project }) {
           <Button variant="primary" block disabled={busy === 'zip' || !api.formats.includes('zip')} onClick={() => download({ key: 'zip', id: 'zip', ext: '.zip', title: 'Архив', note: '' })}>
             Скачать всё архивом
           </Button>
+          {DEMO && <p className="t-caption t-muted">В демо архива нет: скачайте файлы по одному.</p>}
         </div>
         <div className="aside__notes">
         <h2 className="t-title">Перед выгрузкой</h2>
-        {project.knownIssues.length === 0 ? (
+        {DEMO && <Note title="Файлы записаны при прогоне агента">Ваши правки каркаса и решения по источникам в них не попадают.</Note>}
+        {DEMO ? (
+          <Note kind="warn" title="В отчёте самопроверки есть замечания">
+            Прочитайте их на шаге «Проверка» до использования файлов.
+          </Note>
+        ) : project.knownIssues.length === 0 ? (
           <Note kind="ok" title="Проверка пройдена">
             Часы сходятся, результаты покрыты, реквизиты пустые.
           </Note>
@@ -128,8 +135,31 @@ export function ExportScreen({ project }: { project: Project }) {
         )}
         {excluded > 0 && <Note title={`Убрано из литературы: ${excluded}`}>Решение принято вами на самопроверке.</Note>}
         </div>
-        <ProjectSummary project={project} />
+        {demo ? <DemoSummary totals={demo.totals} /> : <ProjectSummary project={project} />}
       </aside>
+    </div>
+  );
+}
+
+function DemoSummary({ totals }: { totals: { minutes: number; rub: number; tokens: number } }) {
+  return (
+    <div className="card summary">
+      <h2 className="t-title">Расход прогона</h2>
+      <dl className="metrics">
+        <div>
+          <dt>Время агента</dt>
+          <dd>{formatMinutes(totals.minutes)}</dd>
+        </div>
+        <div>
+          <dt>Стоимость генерации</dt>
+          <dd>{totals.rub.toLocaleString('ru-RU', { minimumFractionDigits: 2 })} ₽</dd>
+        </div>
+        <div>
+          <dt>Токены</dt>
+          <dd>{totals.tokens.toLocaleString('ru-RU')}</dd>
+        </div>
+      </dl>
+      <p className="t-caption t-muted">Разбивка по шагам не сохранилась.</p>
     </div>
   );
 }
