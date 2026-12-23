@@ -14,7 +14,7 @@ from app.textsafe import clean_text
 from app.templates.registry import first_keyword, matching_templates, template_by_hint
 
 
-MAX_VOLUME = 2000  # защита от опечатки (лишний ноль), в нормах максимума нет; кейс проверяет 16–500 часов
+MAX_VOLUME = 2000  # защита от опечатки (лишний ноль), в нормах максимума нет; типовые объёмы 16–500 часов
 
 QUESTIONS: Dict[str, Dict[str, object]] = {
     "template": {

@@ -1,5 +1,5 @@
 """Пробный запуск шага «Оценочные материалы» через работающий сервис: POST /run, затем POST /projects/{id}/assessment.
-На ВМ:  .venv/bin/python scripts/try_assessment.py [номер запроса из examples/requests.json, по умолчанию 01] [адрес]
+Запуск:  .venv/bin/python scripts/try_assessment.py [номер запроса из examples/requests.json, по умолчанию 01] [адрес]
 Стоимость: каркас около 0,4 ₽ плюс по одному вызову на модуль (оценка 0,3-0,6 ₽ за модуль; проверьте остаток лимита).
 Результат: печать сводки и файлы в data/try/assessment/ (в git не попадают): assessment.json, program.docx, gift.txt, moodle.xml, tests.csv.
 """

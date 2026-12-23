@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Запуск сервиса на порту 8000. Настройки берутся из окружения или из .env в корне (его читает app.serve как данные, см. .env.example).
-# На ВМ:  scripts/run_server.sh        (держит процесс в этом окне)
+# Запуск:  scripts/run_server.sh        (держит процесс в этом окне)
 #         scripts/run_server.sh bg     (в фоне, лог в logs/server.log)
 set -euo pipefail
 cd "$(dirname "$0")/.."

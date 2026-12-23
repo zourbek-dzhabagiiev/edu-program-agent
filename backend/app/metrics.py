@@ -7,7 +7,7 @@ from app.config import get_settings
 from app.models import Skeleton
 from app.provenance import METHODIST, skeleton_provenances
 
-BASIS = ("Оценка, не замер: ручная сборка {lo}–{hi} недель по описанию кейса, {h} ч в неделю. "
+BASIS = ("Оценка, не замер: ручная сборка {lo}–{hi} недель по постановке задачи, {h} ч в неделю. "
          "Время генерации и вашей работы в сервисе измерено.")
 NOT_MEASURED = "Время вашей проверки ещё не измерено: оно добавится, когда вы перейдёте к выгрузке."
 

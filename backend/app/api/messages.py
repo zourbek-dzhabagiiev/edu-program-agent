@@ -19,4 +19,4 @@ def internal_failure(e: BaseException, where: str) -> str:
     ref = uuid.uuid4().hex[:8]
     log.error("Internal failure %s in %s: %r", ref, where, e, exc_info=e)
     return (f"Шаг не выполнен из-за внутренней ошибки (номер обращения {ref}). "
-            "Повторите действие; если ошибка повторится, сообщите команде номер.")
+            "Повторите действие; если ошибка повторится, найдите номер в журнале службы.")

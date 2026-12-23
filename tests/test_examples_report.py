@@ -41,7 +41,7 @@ def test_report_shows_kit_counts_selfcheck_and_sample_error():
     res["files"] = {"report.json": 10, "pptx": "лекции не созданы"}
     md = build_report([{"id": "05", "title": "DevOps", "text": "t"}], {"05": res}, "-")
     assert "| 3 | 1 | 2 |" in md
-    assert "Отчёт самопроверки по чек-листу кейса" in md and "Сумма верна / да" in md
+    assert "Отчёт самопроверки по чек-листу" in md and "Сумма верна / да" in md
     assert "частично. 7 из 10." in md and "Профстандарт" in md
     assert "Ошибка образца (запрос 5)" in md and "лекции не созданы" in md
 

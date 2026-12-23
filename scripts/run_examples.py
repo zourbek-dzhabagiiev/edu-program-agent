@@ -1,5 +1,5 @@
 """Прогон открытых запросов (examples/requests.json) через работающий сервис POST /run.
-На ВМ:  .venv/bin/python scripts/run_examples.py [адрес] [--full]   (по умолчанию http://localhost:8000)
+Запуск:  .venv/bin/python scripts/run_examples.py [адрес] [--full]   (по умолчанию http://localhost:8000)
 Без --full: приём и каркас, около 0,4-3 ₽ на запрос.
 С --full: ещё комплект материалов, лекции и слайды первого модуля с лекциями, отчёт самопроверки и выгрузка
 .docx и .pptx в examples/files/<id>/. Все шесть запросов около 50 ₽: проверьте остаток дневного лимита.

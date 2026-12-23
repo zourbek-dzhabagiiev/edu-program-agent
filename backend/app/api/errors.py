@@ -71,10 +71,10 @@ def install_error_handlers(app: FastAPI) -> None:
     def corrupt_file(_, e: CorruptFile):
         request_id = uuid.uuid4().hex[:8]
         log.error("Файл проекта повреждён (обращение %s): %s", request_id, e)
-        return fail(500, "corrupt_file", "Файл проекта повреждён. Сообщите команде номер обращения.", requestId=request_id)
+        return fail(500, "corrupt_file", "Файл проекта повреждён. Сохраните номер обращения: по нему ошибку можно найти в журнале.", requestId=request_id)
 
     @app.exception_handler(Exception)
     def internal_error(_, e: Exception):
         request_id = uuid.uuid4().hex[:8]
         log.error("Internal error %s: %r", request_id, e, exc_info=e)
-        return fail(500, "internal", "Внутренняя ошибка сервиса. Сообщите команде номер обращения.", requestId=request_id)
+        return fail(500, "internal", "Внутренняя ошибка сервиса. Сохраните номер обращения: по нему ошибку можно найти в журнале.", requestId=request_id)
