@@ -78,8 +78,8 @@ function GhostPlaceholder({ active, indexRef }: { active: boolean; indexRef: { c
 
 export function Home() {
   const [text, setText] = useState(() => {
-    const pre = sessionStorage.getItem('sunrise.prefill');
-    sessionStorage.removeItem('sunrise.prefill');
+    const pre = sessionStorage.getItem('agent.prefill');
+    sessionStorage.removeItem('agent.prefill');
     return pre ?? '';
   });
   const [files, setFiles] = useState<File[]>([]);

@@ -47,7 +47,7 @@ export function ClarifyScreen({ project, readOnly, reload }: { project: Project;
   }
 
   const editRequest = () => {
-    sessionStorage.setItem('sunrise.prefill', project.requestText);
+    sessionStorage.setItem('agent.prefill', project.requestText);
     go('/');
   };
 
