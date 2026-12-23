@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
-import { api } from './api';
+import { api, demo } from './api';
 import { Button, Note } from './ui/kit';
-import { useRoute } from './hooks/useRoute';
+import { go, useRoute } from './hooks/useRoute';
 import { useProject } from './hooks/useProject';
 import { STEPS } from './domain/types';
 import type { StepId } from './domain/types';
@@ -13,6 +13,7 @@ import { KitScreen } from './screens/Kit';
 import { CheckScreen } from './screens/Check';
 import { ExportScreen } from './screens/Export';
 import { Login } from './screens/Login';
+import { DemoBar } from './screens/DemoBar';
 
 const order = (s: StepId) => STEPS.findIndex((x) => x.id === s);
 
@@ -112,6 +113,16 @@ export function App() {
   }
   return (
     <div key={epoch} style={{ display: 'contents' }}>
+      {demo && (
+        <DemoBar
+          onReset={() => {
+            demo?.reset();
+            sessionStorage.removeItem('agent.prefill');
+            go('/');
+            setEpoch((n) => n + 1);
+          }}
+        />
+      )}
       {route.name === 'projects' ? <Projects /> : route.name === 'project' ? <ProjectPage key={route.id} id={route.id} step={route.step} /> : <Home />}
     </div>
   );

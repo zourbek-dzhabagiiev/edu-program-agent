@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { api } from '../api';
+import { api, DEMO } from '../api';
 import { chooseMode } from '../domain/liveMode';
 import type { Project } from '../domain/types';
 
@@ -40,7 +40,7 @@ export function useProject(id: string) {
   const regenRunning = project?.regen?.status === 'running';
   const active = Boolean(project?.running) || lecturesRunning || regenRunning;
   const pollMs = (lecturesRunning || regenRunning) && !project?.running ? 2000 : 700;
-  const supported = typeof window !== 'undefined' && 'EventSource' in window;
+  const supported = !DEMO && typeof window !== 'undefined' && 'EventSource' in window;
   const streaming = active && !pollOnly && supported;
 
   useEffect(() => {
