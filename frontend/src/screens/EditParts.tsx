@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { moduleOutcomes } from '../domain/kitEdit';
+import { plural } from '../domain/plural';
 import type { KitItemAction, KitItemValue, KitView, ModuleLectures, PartTarget, Project } from '../domain/types';
 import { Badge, Button, Field, Note } from '../ui/kit';
 import { LecturesView, ModuleTestsView, TaskView } from './KitPartView';
@@ -19,7 +20,7 @@ function rowsOf(project: Project, kit: KitView | null): Row[] {
   const rows: Row[] = [];
   for (const m of project.skeleton?.modules ?? []) {
     const k = kit?.modules.find((x) => x.moduleId === m.id);
-    if (k && k.questions.length > 0) rows.push({ target: { kind: 'module_tests', id: m.id }, title: `Тесты модуля «${m.title}»`, sub: `${k.questions.length} вопросов` });
+    if (k && k.questions.length > 0) rows.push({ target: { kind: 'module_tests', id: m.id }, title: `Тесты модуля «${m.title}»`, sub: `${k.questions.length} ${plural(k.questions.length, 'вопрос', 'вопроса', 'вопросов')}` });
     for (const t of k?.tasks ?? []) rows.push({ target: { kind: 'task', id: t.id }, title: `Задание «${t.title}»`, sub: `Модуль «${m.title}»` });
     if (project.lectures?.[m.id]?.status === 'done') rows.push({ target: { kind: 'lectures', id: m.id }, title: `Лекции и слайды модуля «${m.title}»` });
   }
