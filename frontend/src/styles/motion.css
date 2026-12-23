@@ -302,9 +302,6 @@
 @media (max-width: 1023px) { .topbar { padding-block: 10px; } }
 @media (max-width: 479px) {
   .topbar { gap: 12px; padding-inline: var(--space-lg); }
-  .logo { gap: 10px; }
-  .logo__giga { width: 84px; height: auto; }
-  .logo__acr { width: 78px; height: auto; }
 }
 @media (max-width: 359px) { .user-pill { display: none; } }
 

@@ -71,15 +71,3 @@ def test_ci_script_is_executable_and_has_all_commands():
     for name in ("backend)", "frontend)", "docker)", "all)"):
         assert name in text
     assert "scripts/check_data.py" in text
-
-
-def test_gitea_workflow_uses_ci_script():
-    text = _read(".gitea/workflows/ci.yml")
-    for needle in ("scripts/ci.sh backend", "scripts/ci.sh frontend", "scripts/ci.sh docker"):
-        assert needle in text
-
-
-def test_publish_script_keeps_gitea_workflows():
-    text = _read_local("scripts/publish_gitea.sh")
-    exclude = next(line for line in text.splitlines() if line.startswith("EXCLUDE="))
-    assert ".gitea" not in exclude

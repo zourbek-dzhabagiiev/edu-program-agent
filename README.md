@@ -194,7 +194,7 @@ backend/app/templates/  шаблоны АЦР как данные (dpp_pk.json, 
 frontend/               интерфейс методиста (Vite, React, TypeScript); frontend/dist это готовая сборка
 examples/               запросы организаторов, ответы агента, сводка, результат живой проверки шлюза
 tests/                  тесты бэкенда, работают без сети и без трат; tests/live это проверки на настоящем шлюзе
-scripts/                запуск сервиса, пробные прогоны, выгрузка в Gitea
+scripts/                запуск сервиса, пробные прогоны
 deploy/                 unit-файл systemd для автозапуска на ВМ
 SECURITY.md             какие данные хранятся, сроки, права, удаление
 ```
@@ -355,11 +355,10 @@ npm run build    # сборка в frontend/dist
 
 ### Проверки (CI)
 
-Набор проверок один, он описан в [`scripts/ci.sh`](scripts/ci.sh): тесты бэкенда без сети, проверка шаблонов, справочника профстандартов и навыков (`scripts/check_data.py`), тесты и сборка фронтенда, сборка образа и ответ `/health`. Запуск всего набора одной командой: `scripts/ci.sh` (или по частям: `scripts/ci.sh backend`, `frontend`, `docker`). Те же шаги вызывает [`.gitea/workflows/ci.yml`](.gitea/workflows/ci.yml). В Gitea хакатона раннеров нет, поэтому задание запускается вручную (`workflow_dispatch`), а не на каждый коммит; перед выкладкой тот же набор запускается локально одной командой.
+Набор проверок один, он описан в [`scripts/ci.sh`](scripts/ci.sh): тесты бэкенда без сети, проверка шаблонов, справочника профстандартов и навыков (`scripts/check_data.py`), тесты и сборка фронтенда, сборка образа и ответ `/health`. Запуск всего набора одной командой: `scripts/ci.sh` (или по частям: `scripts/ci.sh backend`, `frontend`, `docker`).
 
 ## Источники стороннего кода и материалов
 
 - Иконки интерфейса: открытая дизайн-система Plasma (Сбер), лицензия MIT.
 - Шрифты Golos Text и Inter (SIL OFL), пакеты `@fontsource`.
-- Логотипы GigaCowork и АЦР используются как элементы оформления хакатона.
 - Python-зависимости: `fastapi`, `uvicorn`, `python-docx`, `python-pptx`, `pypdf`, `python-multipart` (версии закреплены в `backend/requirements.txt`, полный список в `backend/requirements.lock`); для тестов `pytest` и пакеты для `TestClient` (`requirements-dev.txt`). Остальное написано командой.

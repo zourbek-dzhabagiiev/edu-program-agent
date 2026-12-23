@@ -3,8 +3,6 @@ import { AnimatePresence, m } from 'motion/react';
 import { Dialog as ShDialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, TextareaHTMLAttributes } from 'react';
 import { Icon } from './Icon';
-import gigaDesktop from '../assets/logo/gigacowork-desktop.svg';
-import acrDesktop from '../assets/logo/acr-desktop.svg';
 import type { IconName } from './Icon';
 import { PROVENANCE_LABELS } from '../domain/types';
 import type { Executor, Provenance, StepState } from '../domain/types';
@@ -287,13 +285,11 @@ export function Dialog({
   );
 }
 
-/* ---------- Логотип: GigaCowork и АЦР, компактный вариант шапки ---------- */
+/* ---------- Логотип ---------- */
 export function Logo() {
   return (
     <a className="logo" href="#/" aria-label="Агент для образовательных программ, на главную">
-      <img className="logo__giga" src={gigaDesktop} alt="GigaCowork" />
-      <span className="logo__div" aria-hidden="true" />
-      <img className="logo__acr" src={acrDesktop} alt="Академия цифрового развития" />
+      Образовательные программы
     </a>
   );
 }
