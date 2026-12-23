@@ -4,8 +4,8 @@
 
 - Ubuntu 22.04 или близкий Linux, Python 3.10 и выше, `git`.
 - 2 ядра и 4 ГБ памяти достаточно: модели локально не запускаются, все вызовы идут на шлюз Cloud.ru.
-- Исходящий доступ к `llm-gateway.example.com` (шлюз) и к `pypi.org` (установка зависимостей).
-- Node не нужен: собранный фронтенд лежит в `frontend/dist`.
+- Исходящий доступ к `llm-gateway.example.com` (шлюз) к `pypi.org` и `registry.npmjs.org` (установка зависимостей).
+- Node.js и npm для сборки фронтенда (в `Dockerfile` используется Node 24). Собранный `frontend/dist` в git не хранится.
 
 ## Установка на чистую машину
 
@@ -13,6 +13,7 @@
 git clone <адрес репозитория> ~/project && cd ~/project
 python3 -m venv .venv
 .venv/bin/pip install -r backend/requirements.txt
+(cd frontend && npm ci && npm run build)
 cp .env.example .env && chmod 600 .env     # впишите LLM_BASE_URL и LLM_API_KEY
 ```
 
@@ -39,6 +40,7 @@ curl -s localhost:8000/health
 ```
 cd ~/project && git pull origin main
 .venv/bin/pip install -r backend/requirements.txt   # только если менялись зависимости
+(cd frontend && npm ci && npm run build)      # только если менялся фронтенд
 sudo systemctl restart agent && sleep 3 && curl -s localhost:8000/health
 ```
 
@@ -52,7 +54,7 @@ git checkout <коммит>
 sudo systemctl restart agent
 ```
 
-Если менялись зависимости: `.venv/bin/pip install -r backend/requirements.txt`. Вернуться на актуальную версию: `git checkout main`, затем перезапуск.
+Если менялись зависимости: `.venv/bin/pip install -r backend/requirements.txt`. Фронтенд пересоберите: `cd frontend && npm ci && npm run build`. Вернуться на актуальную версию: `git checkout main`, затем перезапуск.
 
 ## Журнал
 
@@ -95,4 +97,4 @@ curl -s localhost:8000/health
 
 Перед выкладкой проверяются: `pytest -q` (Python 3.10), `npm ci && npm test && npm run build` в `frontend/`, `docker build -t agent .` и запуск образа с запросом `/health`. На ВМ хакатона Docker не ставим, там работает systemd.
 
-Актуальную сборку `frontend/dist` коммитит разработчик после `npm run build`.
+Фронтенд для образа собирается внутри `docker build`, на хосте Node для этого не нужен.

@@ -12,6 +12,10 @@ env_file=${1:-/etc/agent/ai.env}
 project_dir=$(pwd -P)
 user=$(id -un)
 
+if [ ! -f frontend/dist/index.html ]; then
+  echo "Нет frontend/dist, служба поднимется без интерфейса: (cd frontend && npm ci && npm run build), затем перезапуск." >&2
+fi
+
 sed -e "s|@USER@|$user|g" -e "s|@PROJECT_DIR@|$project_dir|g" -e "s|@ENV_FILE@|$env_file|g" \
   deploy/agent.service.in | sudo tee /etc/systemd/system/agent.service >/dev/null
 sudo systemctl daemon-reload
