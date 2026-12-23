@@ -4,7 +4,7 @@
 
 - Ubuntu 22.04 или близкий Linux, Python 3.10 и выше, `git`.
 - 2 ядра и 4 ГБ памяти достаточно: модели локально не запускаются, все вызовы идут на шлюз Cloud.ru.
-- Исходящий доступ к `llm-gateway.example.com` (шлюз) к `pypi.org` и `registry.npmjs.org` (установка зависимостей).
+- Исходящий доступ к `foundation-models.api.cloud.ru` (шлюз), `pypi.org` и `registry.npmjs.org` (установка зависимостей).
 - Node.js и npm для сборки фронтенда (в `Dockerfile` используется Node 24). Собранный `frontend/dist` в git не хранится.
 
 ## Установка на чистую машину
