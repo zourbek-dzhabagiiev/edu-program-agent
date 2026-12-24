@@ -86,3 +86,11 @@ def test_ci_script_is_executable_and_has_all_commands():
     for name in ("backend)", "frontend)", "docker)", "all)"):
         assert name in text
     assert "scripts/check_data.py" in text
+
+
+def test_ci_workflow_runs_every_check_as_its_own_job():
+    text = _read(".github/workflows/ci.yml")
+    for needle in ("push:", "pull_request:", 'python-version: "3.10"'):
+        assert needle in text
+    for name in ("backend", "frontend", "docker"):
+        assert f"scripts/ci.sh {name}" in text
