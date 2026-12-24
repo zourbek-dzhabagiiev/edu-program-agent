@@ -2,6 +2,7 @@ import { NavSlot } from './Layout';
 import { useEffect, useState } from 'react';
 import { api, demo, DEMO } from '../api';
 import type { ExportFormat } from '../api';
+import { exportCheck } from '../domain/exportCheck';
 import { formatDuration, formatMinutes, formatNumber, qualityRows, savedRange } from '../domain/metrics';
 import type { Metrics, Project } from '../domain/types';
 import { TEMPLATE_NAMES } from '../domain/types';
@@ -48,6 +49,7 @@ export function ExportScreen({ project }: { project: Project }) {
   const sources = project.report?.sources ?? [];
   const unresolved = sources.filter((s) => s.status !== 'confirmed' && (!s.decision || s.decision === 'keep')).length;
   const excluded = sources.filter((s) => s.decision === 'exclude').length;
+  const check = exportCheck(project);
 
   const download = async (row: Row) => {
     setBusy(row.key);
@@ -113,15 +115,17 @@ export function ExportScreen({ project }: { project: Project }) {
         <div className="aside__notes">
         <h2 className="t-title">Перед выгрузкой</h2>
         {DEMO && <Note title="Файлы записаны при прогоне агента">Ваши правки каркаса и решения по источникам в них не попадают.</Note>}
-        {DEMO ? (
-          <Note kind="warn" title="В отчёте самопроверки есть замечания">
-            Прочитайте их на шаге «Проверка» до использования файлов.
-          </Note>
-        ) : project.knownIssues.length === 0 ? (
+        {check === 'passed' && (
           <Note kind="ok" title="Проверка пройдена">
             Часы сходятся, результаты покрыты, реквизиты пустые.
           </Note>
-        ) : (
+        )}
+        {check === 'remarks' && (
+          <Note kind="warn" title="В отчёте самопроверки есть замечания">
+            Прочитайте их на шаге «Проверка» до использования файлов.
+          </Note>
+        )}
+        {check === 'accepted' && (
           <Note kind="err" title="Каркас утверждён с ошибками">
             {project.knownIssues.map((i, k) => (
               <p key={k}>{i.message}</p>
