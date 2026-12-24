@@ -102,7 +102,7 @@ cd frontend && npm test
 
 Сейчас это 596 тестов бэкенда (ещё 2 пропускаются) и 55 тестов интерфейса. Они работают без сети и без трат: модель подменена. Тесты с настоящей моделью запускаются отдельно, `scripts/live_check.py`.
 
-GitHub Actions проверяет бэкенд, интерфейс и сборку образа ([`ci.yml`](.github/workflows/ci.yml)) и публикует демо на Pages ([`pages.yml`](.github/workflows/pages.yml)). Локально всё то же запускает `scripts/ci.sh`.
+GitHub Actions проверяет бэкенд, интерфейс и сборку образа ([`ci.yml`](.github/workflows/ci.yml)) и после успешных проверок публикует демо на Pages ([`pages.yml`](.github/workflows/pages.yml)). Локально всё то же запускает `scripts/ci.sh`.
 
 ## Ограничения
 

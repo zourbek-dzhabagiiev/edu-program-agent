@@ -109,3 +109,14 @@ def test_pages_workflow_builds_and_publishes_demo():
     ):
         assert needle in text
     assert "secrets." not in text
+
+
+def test_pages_workflow_publishes_only_after_checks():
+    assert "workflow_call:" in _read(".github/workflows/ci.yml")
+    jobs = _read(".github/workflows/pages.yml").split("\njobs:\n")[1]
+    checks, rest = jobs.split("\n  build:\n")
+    build, deploy = rest.split("\n  deploy:\n")
+    assert "uses: ./.github/workflows/ci.yml" in checks
+    assert "needs: checks" in build
+    assert "needs: build" in deploy
+    assert "if:" not in jobs
