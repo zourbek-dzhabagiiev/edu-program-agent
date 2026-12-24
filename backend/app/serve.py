@@ -7,6 +7,8 @@ import sys
 import uvicorn
 
 from app.config import ROOT, ConfigError, env_file_warning, get_settings, load_env_file
+from app.llm.catalog import ensure_allowed_base_url, gateway_settings
+from app.llm.errors import ForbiddenProvider, GatewayError
 
 
 def main() -> None:
@@ -16,7 +18,8 @@ def main() -> None:
     log = logging.getLogger("uvicorn.error")
     try:
         settings = get_settings()
-    except ConfigError as e:
+        ensure_allowed_base_url(gateway_settings()[0])
+    except (ConfigError, ForbiddenProvider, GatewayError) as e:
         log.error("[config] %s", e)
         sys.exit(2)
     warning = env_file_warning(env_path)
