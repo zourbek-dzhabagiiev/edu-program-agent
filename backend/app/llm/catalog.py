@@ -13,7 +13,8 @@ PRO = "GigaChat/GigaChat-3-Pro"
 REASONING = "ai-sage/GigaChat3.5-432B-A28B-Reasoning"
 EMBEDDINGS = "ai-sage/Giga-Embeddings-instruct-3B"
 
-# Рубли за 1 млн токенов (вход, выход). Цены на 17.10.2026.
+# Рубли за 1 млн токенов (вход, выход) с НДС. PRO и EMBEDDINGS сверены с тарифом Cloud.ru 24.12.2026;
+# идентификатора REASONING в публичном каталоге нет, цена взята как у ai-sage/GigaChat3.5-432B-A28B.
 MODELS = {
     PRO: {
         "purpose": "Основная рабочая модель: без рассуждений, структурированный вывод",
