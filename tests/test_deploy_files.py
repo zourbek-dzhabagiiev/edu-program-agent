@@ -94,3 +94,18 @@ def test_ci_workflow_runs_every_check_as_its_own_job():
         assert needle in text
     for name in ("backend", "frontend", "docker"):
         assert f"scripts/ci.sh {name}" in text
+
+
+def test_pages_workflow_builds_and_publishes_demo():
+    text = _read(".github/workflows/pages.yml")
+    for needle in (
+        'VITE_DEMO: "1"',
+        "VITE_REPO_URL: ${{ github.server_url }}/${{ github.repository }}",
+        "npm ci",
+        "npm run build",
+        "path: frontend/dist",
+        "actions/upload-pages-artifact@",
+        "actions/deploy-pages@",
+    ):
+        assert needle in text
+    assert "secrets." not in text
