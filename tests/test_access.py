@@ -220,16 +220,16 @@ def test_cookie_is_signed_and_forged_signature_is_replaced(tmp_path):
     assert r.json() == [] and b.get(f"/projects/{pid}").status_code == 404
 
 
-def test_unsigned_legacy_cookie_keeps_owner_and_is_signed(tmp_path):
+def test_unsigned_cookie_is_not_trusted(tmp_path):
     app = make(tmp_path)
     a = client(app)
     pid = a.post("/projects", json={"text": TEXT}).json()["id"]
     owner = a.cookies.get("owner").split(".")[0]
-    old = client(app)
-    old.cookies.set("owner", owner)
-    r = old.get(f"/projects/{pid}")
-    assert r.status_code == 200
-    assert f"owner={owner}." in r.headers["set-cookie"]
+    b = client(app)
+    b.cookies.set("owner", owner)
+    r = b.get(f"/projects/{pid}")
+    assert r.status_code == 404
+    assert owner not in r.headers["set-cookie"]
 
 
 def test_secret_key_file_is_private_and_stable(tmp_path):

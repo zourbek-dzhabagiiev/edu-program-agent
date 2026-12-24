@@ -66,12 +66,9 @@ def create_app(
     @app.middleware("http")
     async def access(request: HttpRequest, call_next):
         path = request.url.path
-        raw = request.cookies.get(OWNER_COOKIE)
-        signed_owner = unsign(raw, key)
-        # переходный режим, убрать после 31.10: cookie прежнего вида (32 hex без подписи) остаётся тем же владельцем
-        owner = signed_owner if valid_owner(signed_owner) else (raw if valid_owner(raw) else None)
-        reissue = owner is None or signed_owner is None
-        request.state.owner = owner or new_owner()
+        owner = unsign(request.cookies.get(OWNER_COOKIE), key)
+        reissue = not valid_owner(owner)
+        request.state.owner = new_owner() if reissue else owner
         if is_guarded(path) and not authorized(request, key):
             response = fail(401, "unauthorized", "Нужен ключ доступа: войдите в интерфейс или передайте заголовок Authorization: Bearer <ключ>.")
         else:
