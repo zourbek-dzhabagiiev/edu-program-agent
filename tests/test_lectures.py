@@ -134,13 +134,13 @@ def test_pptx_has_all_slides_notes_and_opens():
     data["lectures"][0]["slides"][1] = slide("code", code="print('привет')", bullets=[])
     res = build_lectures(LLMClient(FakeBackend([json.dumps(data, ensure_ascii=False)])), sk, req, "m1")
     prs = Presentation(BytesIO(build_pptx(sk, req, res)))
-    expected = 1 + len(res["lectures"]) + sum(len(l["slides"]) for l in res["lectures"]) + 1
+    expected = 1 + 2 * len(res["lectures"]) + sum(len(l["slides"]) for l in res["lectures"]) + 1
     assert len(prs.slides) == expected
     assert prs.slide_width > prs.slide_height
     last = list(prs.slides)[-1]
     assert "Черновик агента" in "".join(sh.text_frame.text for sh in last.shapes if sh.has_text_frame)
     assert "План лекции" in list(prs.slides)[1].notes_slide.notes_text_frame.text
-    assert list(prs.slides)[2].notes_slide.notes_text_frame.text == "Заметка"
+    assert list(prs.slides)[3].notes_slide.notes_text_frame.text == "Заметка"
     text = " ".join(sh.text_frame.text for s in prs.slides for sh in s.shapes if sh.has_text_frame)
     assert "print('привет')" in text
 

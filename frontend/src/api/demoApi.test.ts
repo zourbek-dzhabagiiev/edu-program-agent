@@ -170,10 +170,12 @@ describe('demoApi: что есть и чего нет', () => {
     ['moodle-xml', 'demo/moodle.xml', 'moodle.xml'],
     ['csv', 'demo/tests.csv', 'tests.csv'],
     ['json', 'demo/project.json', 'project.json'],
+    ['pptx', 'demo/slides-m1.pptx', 'slides-m1.pptx'],
+    ['zip', 'demo/komplekt.zip', 'komplekt.zip'],
   ] as const)('скачивает %s из статичного файла', async (format, path, filename) => {
     const s = setup();
     const id = await toCheck(s);
-    const file = await s.api.exportFile(id, format);
+    const file = await s.api.exportFile(id, format, 'm1');
     expect(s.api.formats).toContain(format);
     expect(file.filename).toBe(filename);
     expect(await file.blob.text()).toBe('file body');
@@ -188,9 +190,6 @@ describe('demoApi: что есть и чего нет', () => {
     await expect(s.api.regenerate(id, { kind: 'task', id: 'm2-z1' }, 'иначе')).rejects.toThrow('демо');
     await expect(s.api.createLectures(id, 'm2')).rejects.toThrow('демо');
     await expect(s.api.editItem(id, { kind: 'question', id: 'm2-q1' }, 'exclude')).rejects.toThrow('демо');
-    await expect(s.api.exportFile(id, 'pptx', 'm1')).rejects.toThrow('демо');
-    await expect(s.api.exportFile(id, 'zip')).rejects.toThrow('демо');
-    expect(s.api.formats).not.toContain('pptx');
-    expect(s.api.formats).not.toContain('zip');
+    await expect(s.api.exportFile(id, 'pptx', 'm2')).rejects.toThrow('демо');
   });
 });

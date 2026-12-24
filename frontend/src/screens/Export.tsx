@@ -32,9 +32,9 @@ interface Row {
 function exportRows(project: Project): Row[] {
   const modules = project.skeleton?.modules ?? [];
   const ready = modules.filter((m) => project.lectures?.[m.id]?.status === 'done');
-  const slides: Row[] = ready.length && !DEMO
+  const slides: Row[] = ready.length
     ? ready.map((m) => ({ key: `pptx-${m.id}`, id: 'pptx', ext: '.pptx', title: 'Слайды', note: `${m.title}. Содержание составлено ИИ, проверьте его перед занятием.`, module: m.id }))
-    : [{ key: 'pptx', id: 'pptx', ext: '.pptx', title: 'Слайды', note: DEMO ? 'Слайды этого прогона не сохранились, в демо скачать их нельзя.' : 'Лекции ещё не созданы: создайте их на шаге «Комплект».', disabled: true }];
+    : [{ key: 'pptx', id: 'pptx', ext: '.pptx', title: 'Слайды', note: 'Лекции ещё не созданы: создайте их на шаге «Комплект».', disabled: true }];
   return [
     { key: 'docx', id: 'docx', ext: '.docx', title: 'Программа', note: `По шаблону программы (${TEMPLATE_NAMES[project.template ?? 'dpp_pk']}). Реквизиты, ФИО и подписи пустые.` },
     ...slides,
@@ -84,7 +84,7 @@ export function ExportScreen({ project }: { project: Project }) {
           <Badge state="done">Комплект готов</Badge>
         </div>
         <p className="t-secondary">
-          Документ для методиста, {!DEMO && 'слайды, '}тесты для системы обучения и все данные проекта. Неподтверждённые источники помечены в
+          Документ для методиста, слайды, тесты для системы обучения и все данные проекта. Неподтверждённые источники помечены в
           файлах.
         </p>
         <div className="card">
@@ -110,7 +110,6 @@ export function ExportScreen({ project }: { project: Project }) {
           <Button variant="primary" block disabled={busy === 'zip' || !api.formats.includes('zip')} onClick={() => download({ key: 'zip', id: 'zip', ext: '.zip', title: 'Архив', note: '' })}>
             Скачать всё архивом
           </Button>
-          {DEMO && <p className="t-caption t-muted">В демо архива нет: скачайте файлы по одному.</p>}
         </div>
         <div className="aside__notes">
         <h2 className="t-title">Перед выгрузкой</h2>

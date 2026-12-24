@@ -327,10 +327,21 @@ SECTION_WRITERS: Dict[str, Callable[[DocContext], bool]] = {
 }
 
 
+GROUP_TITLES = {"1": "Общая характеристика программы", "2": "Содержание программы",
+                "3": "Организационно-педагогические условия реализации программы"}
+
+
 def write_sections(ctx: DocContext) -> List[str]:
     """Пишет разделы шаблона по порядку. Возвращает названия разделов, которые методисту нужно заполнить."""
     missing: List[str] = []
+    current = ""
     for number, title, key in template_sections(ctx.template):
+        group = str(number).split(".")[0]
+        if group != current and group in GROUP_TITLES:
+            heading = ctx.doc.add_heading(f"{group}. {GROUP_TITLES[group]}", level=1)
+            # титульный лист остаётся отдельной страницей
+            heading.paragraph_format.page_break_before = not current
+            current = group
         ctx.doc.add_heading(f"{number}. {title}", level=2)
         done = SECTION_WRITERS[key](ctx) if key else False
         if not done:

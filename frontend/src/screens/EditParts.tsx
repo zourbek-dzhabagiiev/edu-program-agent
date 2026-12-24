@@ -22,7 +22,7 @@ function rowsOf(project: Project, kit: KitView | null): Row[] {
     const k = kit?.modules.find((x) => x.moduleId === m.id);
     if (k && k.questions.length > 0) rows.push({ target: { kind: 'module_tests', id: m.id }, title: `Тесты модуля «${m.title}»`, sub: `${k.questions.length} ${plural(k.questions.length, 'вопрос', 'вопроса', 'вопросов')}` });
     for (const t of k?.tasks ?? []) rows.push({ target: { kind: 'task', id: t.id }, title: `Задание «${t.title}»`, sub: `Модуль «${m.title}»` });
-    if (project.lectures?.[m.id]?.status === 'done') rows.push({ target: { kind: 'lectures', id: m.id }, title: `${DEMO ? 'Лекции' : 'Лекции и слайды'} модуля «${m.title}»` });
+    if (project.lectures?.[m.id]?.status === 'done') rows.push({ target: { kind: 'lectures', id: m.id }, title: `Лекции и слайды модуля «${m.title}»` });
   }
   return rows;
 }

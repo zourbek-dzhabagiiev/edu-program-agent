@@ -4,15 +4,20 @@ from __future__ import annotations
 import importlib.util
 import json
 import zipfile
+from io import BytesIO
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
 import pytest
+from pptx import Presentation
 
 from app.export.docx import build_docx
+from app.export.pptx import build_pptx
 from app.models import Request, Skeleton
+from app.pipeline.lectures import lecture_topics
 from app.validators import check_for_request
 from app.validators.competency_map import build_competency_map
+from app.validators.lectures import check_lectures
 from app.validators.patch import validate_skeleton_payload
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -88,7 +93,7 @@ def test_rebuilt_document_repeats_the_source(data, request_and_skeleton, tmp_pat
 
 def test_no_organisation_name_or_signatures():
     for path in [*DATA.iterdir(), *FILES.iterdir()]:
-        if path.suffix == ".docx":
+        if path.suffix in (".docx", ".pptx", ".zip"):
             with zipfile.ZipFile(path) as z:
                 parts = [z.read(n) for n in z.namelist()]
         else:
@@ -112,3 +117,43 @@ def test_downloads_hold_the_same_questions(data):
     exported = json.loads((FILES / "project.json").read_text(encoding="utf-8"))
     assert exported["assessment"] == data["kit"]
     assert Request.from_dict(exported["run"]["request"]).volume == 36
+
+
+def test_archive_holds_the_same_files_as_single_downloads(data):
+    sk = Skeleton.from_dict(data["project"]["skeleton"])
+    same = {"программа.docx": demo.DOCX_NAME, "слайды_m1.pptx": "slides-m1.pptx", "тесты.gift.txt": "gift.txt",
+            "тесты.moodle.xml": "moodle.xml", "тесты.csv": "tests.csv", "проект.json": "project.json"}
+    with zipfile.ZipFile(FILES / demo.ARCHIVE_NAME) as z:
+        assert z.testzip() is None
+        assert set(z.namelist()) == {*same, "карта_компетенций.csv", "отчёт_автопроверки.json", "ПРОЧТИ.txt"}
+        for inside, single in same.items():
+            assert z.read(inside) == (FILES / single).read_bytes(), f"{inside}: запустите scripts/build_demo.py"
+        assert json.loads(z.read("отчёт_автопроверки.json")) == data["project"]["report"]["fullReport"]
+        readme = z.read("ПРОЧТИ.txt").decode("utf-8")
+        listed = readme.split("Что в архиве:\n")[1].split("\n\n")[0].splitlines()
+        assert {line[2:].split(":")[0] for line in listed} == set(z.namelist()) - {"ПРОЧТИ.txt"}
+    absent = readme.split("Чего в архиве нет:\n")[1].split("\n\n")[0]
+    assert f"вопросы и задания модулей: {sk.modules[0].title}" in absent
+    assert sk.modules[1].title in absent.split("слайды .pptx")[1]
+    assert "метрики.json" in absent
+
+
+def _slide_texts(source):
+    return [[sh.text_frame.text for sh in slide.shapes if sh.has_text_frame] for slide in Presentation(source).slides]
+
+
+def test_every_lecture_has_slides_that_pass_checks(data):
+    sk = Skeleton.from_dict(data["project"]["skeleton"])
+    for record in data["lectures"]:
+        errors = check_lectures({"lectures": record["lectures"]}, lecture_topics(sk, record["moduleId"]))
+        assert [e for e in errors if "слайд" in e] == []
+        assert all(l["slides"] and l["checkQuestions"] for l in record["lectures"])
+        state = data["project"]["lectures"][record["moduleId"]]
+        assert state["slides"] == sum(len(l["slides"]) for l in record["lectures"])
+
+
+def test_committed_presentations_follow_the_data(request_and_skeleton, data):
+    req, sk = request_and_skeleton
+    for record in data["lectures"]:
+        committed = FILES / demo.pptx_name(record["moduleId"])
+        assert _slide_texts(committed) == _slide_texts(BytesIO(build_pptx(sk, req, record))), "запустите scripts/build_demo.py"

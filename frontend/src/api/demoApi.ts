@@ -28,6 +28,7 @@ const FILES: Partial<Record<ExportFormat, { path: string; filename: string }>> =
   'moodle-xml': { path: 'moodle.xml', filename: 'moodle.xml' },
   csv: { path: 'tests.csv', filename: 'tests.csv' },
   json: { path: 'project.json', filename: 'project.json' },
+  zip: { path: 'komplekt.zip', filename: 'komplekt.zip' },
 };
 
 interface State {
@@ -44,6 +45,9 @@ interface Deps {
   now: () => number;
   fetch: (url: string) => Promise<Response>;
 }
+
+const slidesFile = (moduleId: string) =>
+  lectures.some((l) => l.moduleId === moduleId) ? { path: `slides-${moduleId}.pptx`, filename: `slides-${moduleId}.pptx` } : undefined;
 
 const unavailable = () => Promise.reject(new Error('В демо это действие недоступно: модель не вызывается.'));
 const order = (id: StepId) => STEPS.findIndex((s) => s.id === id);
@@ -144,7 +148,7 @@ export function createDemoApi(deps: Deps): DemoApi {
   };
 
   return {
-    formats: Object.keys(FILES) as ExportFormat[],
+    formats: [...Object.keys(FILES), 'pptx'] as ExportFormat[],
     totals: generation,
     reset: () => deps.storage.removeItem(STORAGE_KEY),
     isEdited: (sk) => content(sk) !== content(recorded.skeleton!),
@@ -194,8 +198,8 @@ export function createDemoApi(deps: Deps): DemoApi {
     editItem: unavailable,
     revert: unavailable,
 
-    exportFile: async (_id, format) => {
-      const file = FILES[format];
+    exportFile: async (_id, format, module) => {
+      const file = format === 'pptx' ? slidesFile(module ?? '') : FILES[format];
       if (!file) throw new Error('Этого файла в демо нет.');
       const res = await deps.fetch(`${import.meta.env.BASE_URL}demo/${file.path}`);
       if (!res.ok) throw new Error('Не удалось скачать файл.');

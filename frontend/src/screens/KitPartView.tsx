@@ -5,6 +5,7 @@ import type { Difficulty, KitItemAction, KitItemValue, KitModule, KitQuestion, K
 import { Icon } from '../ui/Icon';
 import { Button, Field, Note, TrustBadge } from '../ui/kit';
 import { DEMO } from '../api';
+import { SlideDeck } from '../ui/SlideDeck';
 
 type Save = (target: PartTarget, action: KitItemAction, value?: KitItemValue) => Promise<string | null>;
 
@@ -334,11 +335,7 @@ export function LecturesView({ data }: { data: ModuleLectures | undefined }) {
           {l.slides.length > 0 && (
             <>
               <p className="t-caption t-secondary">Слайды:</p>
-              <ol className="kitl__slides">
-                {l.slides.map((s, i) => (
-                  <li key={i}>{s.title}</li>
-                ))}
-              </ol>
+              <SlideDeck slides={l.slides} />
             </>
           )}
         </section>

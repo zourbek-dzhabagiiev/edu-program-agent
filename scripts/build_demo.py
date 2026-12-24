@@ -4,7 +4,8 @@
     python scripts/build_demo.py                  пересобрать данные из frontend/public/demo/program.docx
     python scripts/build_demo.py --source a.docx  сначала обновить program.docx из исходного документа
 
-Тексты берутся из документа без правок, всё вычисляемое считает код бэкенда."""
+Тексты берутся из документа без правок, всё вычисляемое считает код бэкенда.
+Слайдов в документе нет: они лежат в scripts/demo_slides.json."""
 from __future__ import annotations
 
 import argparse
@@ -25,7 +26,9 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "backend"))
 
 from app.api.projects import _params, frontend_report  # noqa: E402
+from app.export.archive import LMS_NAMES, competency_map_csv, missing_materials, pack_archive  # noqa: E402
 from app.export.lms import FORMATS  # noqa: E402
+from app.export.pptx import build_pptx  # noqa: E402
 from app.models import Request, Skeleton  # noqa: E402
 from app.normative import standards_view  # noqa: E402
 from app.pipeline.assessment import assemble_kit  # noqa: E402
@@ -46,6 +49,8 @@ REFERENCE_FILE = re.compile(r"Пример_программы_АЦР_[^<>]*?\.do
 DATA_DIR = Path("frontend/src/demo")
 FILES_DIR = Path("frontend/public/demo")
 DOCX_NAME = "program.docx"
+SLIDES = Path("scripts/demo_slides.json")
+ARCHIVE_NAME = "komplekt.zip"
 EMPTY = "____________"
 KINDS = {"З": "knowledge", "У": "ability", "Н": "skill"}
 
@@ -80,7 +85,7 @@ def sections(items: List[Any]) -> Dict[str, List[Any]]:
     out: Dict[str, List[Any]] = {"title": []}
     key = "title"
     for b in items:
-        if isinstance(b, tuple) and b[0] == "Heading 2":
+        if isinstance(b, tuple) and b[0] in ("Heading 1", "Heading 2"):
             key = b[1].split(". ")[0] if b[1][0].isdigit() else b[1]
             out[key] = []
         else:
@@ -161,7 +166,7 @@ def parse_document(items: List[Any]) -> Tuple[Request, Skeleton]:
         "attestation": {"form": attestation_table[6], "hours": int(attestation_table[1]), "provenance": "code"}})
     registry = {r["code"]: r for r in all_profstandards()}
     request = Request(
-        topic=texts(s["title"])[1].strip("«»"),
+        topic=next(x for x in texts(s["title"]) if x.startswith("«")).strip("«»"),
         volume=int(re.search(r"(\d+) ч", texts(s["1.8"])[0]).group(1)),
         audience=after(audience[0], "Категория обучающихся: "),
         entry_level=after(audience[1], "Входной уровень: "),
@@ -233,7 +238,11 @@ def parse_appendix(part: List[Any], sk: Skeleton) -> List[Dict[str, Any]]:
     return [parse_module_materials(m.id, chunks[m.title]) for m in sk.modules]
 
 
-def parse_lectures(part: List[Any], sk: Skeleton) -> List[Dict[str, Any]]:
+def pptx_name(module_id: str) -> str:
+    return f"slides-{module_id}.pptx"
+
+
+def parse_lectures(part: List[Any], sk: Skeleton, slides: Dict[str, Any]) -> List[Dict[str, Any]]:
     topics = {t.title: t for m in sk.modules for t in m.topics}
     modules = {t.title: m for m in sk.modules for t in m.topics}
     records: Dict[str, Dict[str, Any]] = {}
@@ -255,15 +264,11 @@ def parse_lectures(part: List[Any], sk: Skeleton) -> List[Dict[str, Any]]:
             lecture["plan"] = [{"stage": stage, "share": round(int(mins) * 100 / total), "minutes": int(mins), "content": content}
                                for stage, mins, content in b[1:]]
     for record in records.values():
-        errors = check_lectures({"lectures": record["lectures"]}, lecture_topics(sk, record["moduleId"]))
-        record["errors"] = plan_errors(errors)
+        for item in record["lectures"]:
+            item.update(slides.get(record["moduleId"], {}).get(item["topicId"], {}))
+        record["errors"] = check_lectures({"lectures": record["lectures"]}, lecture_topics(sk, record["moduleId"]))
         record["ok"] = not record["errors"]
     return list(records.values())
-
-
-def plan_errors(errors: List[str]) -> List[str]:
-    """Слайдов в документе нет, поэтому замечания о них к демо не относятся."""
-    return [e for e in errors if "слайд" not in e]
 
 
 def parse_work_summaries(part: List[Any], sk: Skeleton) -> List[Dict[str, str]]:
@@ -320,10 +325,6 @@ def build_demo_report(run: Dict[str, Any], kit: Dict[str, Any], lectures: List[D
     report = build_report(run, kit, lectures)
     # пункты о материалах методиста требуют самих файлов, их не сохранилось
     report["checklist"] = [i for i in report["checklist"] if i["number"] not in (8, 9)]
-    for item in report["checklist"]:
-        if item["number"] == 7:
-            for module in item["details"]["modules"]:
-                module["errors"] = plan_errors(module["errors"])
     report["summary"] = _summary(report["checklist"])
     report["verdict"] = max(report["checklist"], key=lambda i: STATUS_ORDER[i["status"]])["status"]
     report.pop("generation")
@@ -340,7 +341,8 @@ def build_project(req: Request, sk: Skeleton, report: Dict[str, Any], kit: Dict[
         "questions": [], "answers": {}, "clarifySkipped": False, "skeleton": sk.to_dict(),
         "profstandards": standards_view(sk, req), "knownIssues": [], "stage": "export", "running": False,
         "runningUntil": 0, "nextStage": None, "report": frontend_report(report, kit, sk, req.template),
-        "lectures": {r["moduleId"]: {"status": "done", "ok": r["ok"], "topics": len(r["lectures"])} for r in lectures},
+        "lectures": {r["moduleId"]: {"status": "done", "ok": r["ok"], "topics": len(r["lectures"]),
+                                     "slides": sum(len(x["slides"]) for x in r["lectures"])} for r in lectures},
         # разбивки токенов на входные и выходные в документе нет
         "usage": {"tokensIn": None, "tokensOut": None, "rub": rub}, "error": None,
     }
@@ -354,7 +356,8 @@ def build(root: Path = ROOT) -> Dict[Path, str]:
     """Все текстовые файлы демо: относительный путь и содержимое."""
     items = list(blocks(root / FILES_DIR / DOCX_NAME))
     req, sk = parse_document(items)
-    lectures = parse_lectures(sections(items)["2.4"], sk)
+    slides = json.loads((root / SLIDES).read_text(encoding="utf-8"))
+    lectures = parse_lectures(sections(items)["2.4"], sk, slides)
     kit = build_kit(items, req, sk, lectures)
     run = build_run(req, sk)
     report = build_demo_report(run, kit, lectures)
@@ -377,6 +380,27 @@ def build(root: Path = ROOT) -> Dict[Path, str]:
     return out
 
 
+def build_zip(root: Path = ROOT) -> bytes:
+    """Тот же архив, что отдаёт бэкенд, но из уже записанных файлов демо: они совпадают с отдельными выгрузками."""
+    files_dir = root / FILES_DIR
+    lectures = json.loads((root / DATA_DIR / "lectures.json").read_text(encoding="utf-8"))
+    kit = json.loads((root / DATA_DIR / "kit.json").read_text(encoding="utf-8"))
+    report = json.loads((root / DATA_DIR / "project.json").read_text(encoding="utf-8"))["report"]["fullReport"]
+    data = json.loads((files_dir / "project.json").read_text(encoding="utf-8"))
+    sk = Skeleton.from_dict(data["run"]["skeleton"])
+
+    files = {"программа.docx": (files_dir / DOCX_NAME).read_bytes()}
+    for record in lectures:
+        files[f"слайды_{record['moduleId']}.pptx"] = (files_dir / pptx_name(record["moduleId"])).read_bytes()
+    for fmt, (_render, _media, name) in FORMATS.items():
+        files[LMS_NAMES[fmt]] = (files_dir / name).read_bytes()
+    files["карта_компетенций.csv"] = competency_map_csv(data["competencyMap"])
+    files["проект.json"] = (files_dir / "project.json").read_bytes()
+    files["отчёт_автопроверки.json"] = dump(report).encode("utf-8")
+    missing = missing_materials(sk, kit, lectures) + ["метрики.json: расход прогона по шагам не сохранился"]
+    return pack_archive(files, missing, report)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--source", type=Path, help="исходный .docx агента")
@@ -388,6 +412,14 @@ def main() -> None:
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(body, encoding="utf-8")
         print(path)
+    # .pptx пишется отдельно от build(): это двоичный файл с метками времени, тест сверяет тексты слайдов
+    req, sk = parse_document(list(blocks(ROOT / FILES_DIR / DOCX_NAME)))
+    for record in json.loads((ROOT / DATA_DIR / "lectures.json").read_text(encoding="utf-8")):
+        path = FILES_DIR / pptx_name(record["moduleId"])
+        (ROOT / path).write_bytes(build_pptx(sk, req, record))
+        print(path)
+    (ROOT / FILES_DIR / ARCHIVE_NAME).write_bytes(build_zip())
+    print(FILES_DIR / ARCHIVE_NAME)
 
 
 if __name__ == "__main__":

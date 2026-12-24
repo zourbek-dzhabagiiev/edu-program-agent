@@ -268,13 +268,21 @@ export interface LectureState {
   error?: string | null;
 }
 
+export interface Slide {
+  kind: string;
+  title: string;
+  bullets: string[];
+  code: string;
+  notes: string;
+}
+
 export interface Lecture {
   topicId: string;
   title: string;
   minutes: number;
   outcomeIds: string[];
   plan: { stage: string; share: number; minutes: number; content: string }[];
-  slides: { kind: string; title: string }[];
+  slides: Slide[];
   checkQuestions: string[];
 }
 

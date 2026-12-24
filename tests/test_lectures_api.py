@@ -46,7 +46,7 @@ def test_kit_builds_first_module_lectures_and_exports(tmp_path):
     r = c.get(f"/projects/{pid}/export/pptx?module=m1")
     assert r.status_code == 200 and r.headers["content-type"] == PPTX
     lectures = c.get(f"/projects/{pid}/lectures").json()[0]["lectures"]
-    assert len(Presentation(BytesIO(r.content)).slides) == 2 + len(lectures) + sum(len(l["slides"]) for l in lectures)
+    assert len(Presentation(BytesIO(r.content)).slides) == 2 + 2 * len(lectures) + sum(len(l["slides"]) for l in lectures)
     assert c.get(f"/projects/{pid}/export/pptx").status_code == 200
     assert c.get(f"/projects/{pid}/export/pptx?module=m2").status_code == 404
 

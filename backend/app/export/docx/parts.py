@@ -4,6 +4,7 @@ from __future__ import annotations
 from typing import Any, Dict, List
 
 from docx.enum.text import WD_ALIGN_PARAGRAPH
+from docx.shared import Pt
 
 from app.normative import CONFIRMED, normative_items
 from app.pipeline.extras import final_test_questions, requirement_status
@@ -19,15 +20,15 @@ STATUS_TEXT = {"ok": "пройден", "todo": "не выполнен", "warn": 
 
 def write_title(ctx: DocContext) -> None:
     doc, tpl = ctx.doc, get_template(ctx.template)
-    for line, bold in ((tpl["documentKind"], False), (f"«{ctx.req.topic}»", True)):
+    if tpl["approvalBlock"]:
+        for line in ("УТВЕРЖДЕНО", f"Приказ № {EMPTY} от {EMPTY}", f"Руководитель: {EMPTY}  подпись: {EMPTY}"):
+            doc.add_paragraph(line).alignment = WD_ALIGN_PARAGRAPH.RIGHT
+    for line, bold, size, before in ((tpl["documentKind"], False, 14, 110), (f"«{ctx.req.topic}»", True, 18, 12)):
         p = doc.add_paragraph()
         p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        p.paragraph_format.space_before, p.paragraph_format.space_after = Pt(before), Pt(12)
         r = p.add_run(line)
-        r.bold = bold
-    if tpl["approvalBlock"]:
-        doc.add_paragraph("УТВЕРЖДЕНО")
-        doc.add_paragraph(f"Приказ № {EMPTY} от {EMPTY}")
-        doc.add_paragraph(f"Руководитель: {EMPTY}  подпись: {EMPTY}")
+        r.bold, r.font.size = bold, Pt(size)
     p = doc.add_paragraph("Черновик, подготовленный агентом. Требует утверждения методистом.")
     p.runs[0].italic = True
     if tpl.get("normativePlacement") == "preamble":
@@ -91,7 +92,7 @@ def write_appendices(ctx: DocContext) -> None:
     kit, doc = ctx.kit, ctx.doc
     if not kit:
         return
-    doc.add_heading("Приложение. Оценочные материалы", level=2)
+    doc.add_heading("Приложение. Оценочные материалы", level=1).paragraph_format.page_break_before = True
     pending(doc, "[Ключи и критерии составлены ИИ-агентом и проверены вторым проходом ИИ. Методист подтверждает ключи до использования: "
                  "особенно в вопросах с расчётом по коду.]")
     titles = {m.id: m.title for m in ctx.sk.modules}
@@ -103,7 +104,7 @@ def write_appendices(ctx: DocContext) -> None:
 
 def write_draft_notes(ctx: DocContext, missing: List[str]) -> None:
     doc = ctx.doc
-    doc.add_heading("Сведения о черновике", level=2)
+    doc.add_heading("Сведения о черновике", level=1).paragraph_format.page_break_before = True
     m = ctx.metrics
     if m and m["generation"]["calls"]:
         g = m["generation"]
@@ -125,7 +126,7 @@ def write_report_appendix(ctx: DocContext) -> None:
     report, doc = ctx.report, ctx.doc
     if not report:
         return
-    doc.add_heading("Приложение. Отчёт автопроверки", level=2)
+    doc.add_heading("Приложение. Отчёт автопроверки", level=1).paragraph_format.page_break_before = True
     s = report["summary"]
     doc.add_paragraph(f"Пунктов проверки: {s['total']}. Пройдено: {s['ok']}. С замечаниями: {s['warn'] + s['todo']}. С ошибками: {s['error']}.")
     table(doc, ["Пункт", "Статус", "Пояснение"],

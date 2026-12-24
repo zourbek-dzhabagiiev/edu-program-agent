@@ -8,6 +8,8 @@ from app.normative import CONFIRMED, competency_standard
 from app.templates.registry import get_template
 from app.validators.competency_map import build_competency_map
 
+from .style import MUTED, style_table
+
 EMPTY = "____________"
 PENDING = "[Не сформировано агентом: заполняется методистом или на следующем шаге]"
 UNCONFIRMED = "не подтверждён"
@@ -21,20 +23,19 @@ def table(doc, header: List[str], rows: List[List[str]]) -> None:
     t = doc.add_table(rows=1, cols=len(header))
     t.style = "Table Grid"
     for i, h in enumerate(header):
-        cell = t.rows[0].cells[i]
-        cell.text = h
-        for r in cell.paragraphs[0].runs:
-            r.bold = True
+        t.rows[0].cells[i].text = h
     for row in rows:
         cells = t.add_row().cells
         for i, v in enumerate(row):
             cells[i].text = v
+    style_table(t, [header, *rows])
 
 
 def pending(doc, note: str = PENDING) -> None:
     p = doc.add_paragraph()
     r = p.add_run(note)
     r.italic = True
+    r.font.color.rgb = MUTED
 
 
 def plan_rows(sk: Skeleton, detailed: bool) -> List[List[str]]:

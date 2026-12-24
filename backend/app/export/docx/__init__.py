@@ -7,7 +7,6 @@ from io import BytesIO
 from typing import Any, Dict, List, Optional
 
 from docx import Document
-from docx.shared import Pt
 
 from app.metrics import build_metrics
 from app.models import Request, Skeleton
@@ -18,6 +17,7 @@ from app.validators.report import build_report
 from .context import DocContext
 from .parts import write_appendices, write_draft_notes, write_report_appendix, write_title
 from .sections import write_sections
+from .style import setup_document
 
 
 def build_docx(sk: Skeleton, req: Request, kit: Optional[Dict[str, Any]] = None,
@@ -26,8 +26,7 @@ def build_docx(sk: Skeleton, req: Request, kit: Optional[Dict[str, Any]] = None,
     sk, req = Skeleton.from_dict(xml_safe(sk.to_dict())), Request.from_dict(xml_safe(req.to_dict()))
     kit, lectures, report, references, metrics = (xml_safe(x) for x in (kit, lectures, report, references, metrics))
     doc = Document()
-    doc.styles["Normal"].font.name = "Times New Roman"
-    doc.styles["Normal"].font.size = Pt(12)
+    setup_document(doc)
     ctx = DocContext(doc, sk, req, req.template or default_template_id(), kit, lectures, report, references, metrics)
     write_title(ctx)
     missing = write_sections(ctx)

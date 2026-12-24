@@ -38,30 +38,48 @@ def build_archive(run: Dict[str, Any], kit: Optional[Dict[str, Any]], lectures: 
     ready = [r for r in lectures if r.get("lectures")]
     for rec in ready:
         files[f"слайды_{rec['moduleId']}.pptx"] = build_pptx(sk, req, rec)
-    ready_ids = {r["moduleId"] for r in ready}
-    lacking = [m.title for m in sk.modules if m.id not in ready_ids]
-    if not ready:
-        missing.append("слайды .pptx: лекции не созданы")
-    elif lacking:
-        missing.append("слайды .pptx для модулей без лекций: " + "; ".join(lacking))
+    missing += missing_materials(sk, kit, lectures)
 
     if kit is not None:
         for fmt, (render, _media, _name) in FORMATS.items():
             text = render(kit, titles)
             files[LMS_NAMES[fmt]] = text.encode("utf-8-sig" if fmt == "csv" else "utf-8")
-    else:
-        missing.append("тесты для LMS (GIFT, Moodle XML, CSV): комплект не создан")
 
     cmap = build_competency_map(sk, kit, lectures, (run.get("request") or {}).get("profstandardCandidates"))
     if cmap["competencies"]:
-        buf = StringIO()
-        csv.writer(buf, delimiter=";", lineterminator="\n").writerows(competency_map_csv_rows(cmap))
-        files["карта_компетенций.csv"] = buf.getvalue().encode("utf-8-sig")
+        files["карта_компетенций.csv"] = competency_map_csv(cmap)
     files["проект.json"] = _json_bytes({"run": run, "assessment": kit, "lectures": lectures, "competencyMap": cmap, "metrics": metrics})
     files["отчёт_автопроверки.json"] = _json_bytes(report)
     files["метрики.json"] = _json_bytes(metrics)
-    files["ПРОЧТИ.txt"] = _readme(sorted(files), missing, report).encode("utf-8")
+    return pack_archive(files, missing, report)
 
+
+def missing_materials(sk: Skeleton, kit: Optional[Dict[str, Any]], lectures: List[Dict[str, Any]]) -> List[str]:
+    missing: List[str] = []
+    ready = {r["moduleId"] for r in lectures if r.get("lectures")}
+    lacking = [m.title for m in sk.modules if m.id not in ready]
+    if not ready:
+        missing.append("слайды .pptx: лекции не созданы")
+    elif lacking:
+        missing.append("слайды .pptx для модулей без лекций: " + "; ".join(lacking))
+    if kit is None:
+        missing.append("тесты для LMS (GIFT, Moodle XML, CSV): комплект не создан")
+    else:
+        done = {m["moduleId"] for m in kit["modules"] if m.get("questions") or m.get("tasks")}
+        empty = [m.title for m in sk.modules if m.id not in done]
+        if empty:
+            missing.append("вопросы и задания модулей: " + "; ".join(empty))
+    return missing
+
+
+def competency_map_csv(cmap: Dict[str, Any]) -> bytes:
+    buf = StringIO()
+    csv.writer(buf, delimiter=";", lineterminator="\n").writerows(competency_map_csv_rows(cmap))
+    return buf.getvalue().encode("utf-8-sig")
+
+
+def pack_archive(files: Dict[str, bytes], missing: List[str], report: Dict[str, Any]) -> bytes:
+    files = {**files, "ПРОЧТИ.txt": _readme(sorted(files), missing, report).encode("utf-8")}
     buf = BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
         for name, data in files.items():

@@ -4,6 +4,7 @@ import type { KitModule, ModuleLectures, Project, Provenance } from '../domain/t
 import { saveBlob } from '../ui/download';
 import { AutoCheckBanner, Badge, Button, Note, TrustBadge } from '../ui/kit';
 import { Icon } from '../ui/Icon';
+import { SlideDeck } from '../ui/SlideDeck';
 import { EditPartsCard } from './EditParts';
 import { NavSlot, RunningPanel } from './Layout';
 import { plural } from '../domain/plural';
@@ -11,7 +12,7 @@ import { plural } from '../domain/plural';
 function lecturesPart(project: Project): { title: string; note: string; done: boolean } {
   const modules = (project.skeleton?.modules ?? []).filter(hasLectures);
   const ready = modules.filter((m) => project.lectures?.[m.id]?.status === 'done').length;
-  const title = DEMO ? 'Планы лекций' : 'Планы лекций и слайды';
+  const title = 'Планы лекций и слайды';
   const note = DEMO
     ? `Есть для ${ready} из ${modules.length} модулей`
     : modules.length === 0
@@ -81,10 +82,10 @@ function LecturesCard({ project, reload }: { project: Project; reload: () => voi
   }
   return (
     <div className="card">
-      <h2 className="t-title">{DEMO ? 'Планы лекций' : 'Лекции и слайды'}</h2>
+      <h2 className="t-title">Лекции и слайды</h2>
       <p className="t-caption t-secondary">
         {DEMO
-          ? 'От этого прогона сохранились планы лекций только первого модуля. Создать остальные в демо нельзя: нужна модель.'
+          ? 'Планы и слайды есть для первого модуля: его агент делает вместе с комплектом. Для остальных нужна модель, в демо она не вызывается.'
           : 'План и слайды создаются по одному модулю. Первый модуль агент делает вместе с комплектом, остальные по кнопке.'}{' '}
         Содержание составлено ИИ: перед занятием его проверяет методист.
       </p>
@@ -113,7 +114,7 @@ function LecturesCard({ project, reload }: { project: Project; reload: () => voi
                 )}
               </div>
               <div className="rows__actions">
-                {st?.status === 'done' && !DEMO && (
+                {st?.status === 'done' && (
                   <Button disabled={busy === m.id} onClick={() => download(m.id)} aria-label={`Скачать слайды: ${m.title}`}>
                     Скачать .pptx
                   </Button>
@@ -142,6 +143,20 @@ function LecturesCard({ project, reload }: { project: Project; reload: () => voi
                           </li>
                         ))}
                       </ol>
+                    </div>
+                  ))}
+                </details>
+              )}
+              {plan && plan.lectures.some((l) => l.slides.length > 0) && (
+                <details className="lecplan more">
+                  <summary>
+                    <Icon name="ChevronDown" />
+                    Слайды по темам
+                  </summary>
+                  {plan.lectures.map((l) => (
+                    <div key={l.topicId} className="lecplan__topic">
+                      <p className="t-strong">{l.title}</p>
+                      <SlideDeck slides={l.slides} />
                     </div>
                   ))}
                 </details>
