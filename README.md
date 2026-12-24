@@ -2,7 +2,7 @@
 
 Веб-сервис для методиста дополнительного образования. По свободному запросу («курс для учителей про нейросети, 36 часов») агент собирает черновик программы и материалы к ней: учебный план с часами, тесты с ключами, задания, планы лекций, слайды. Готовое выгружается в `.docx`, `.pptx` и форматы для LMS. Черновик утверждает человек.
 
-Демо: https://zourbek-dzhabagiiev.github.io/edu-program-agent/ · репозиторий: https://github.com/zourbek-dzhabagiiev/edu-program-agent
+Демо: https://zourbek-dzhabagiiev.github.io/edu-program-agent/ · репозиторий: https://github.com/zourbek-dzhabagiiev/edu-program-agent · [English version](https://github.com/zourbek-dzhabagiiev/edu-program-agent-en)
 
 Демо показывает запись одного настоящего прогона: модель не вызывается, свой запрос ввести нельзя.
 
